@@ -1,64 +1,78 @@
 # LisCine · Browser Video & Color Tools
 
-LisCine is a browser-first video post-production workspace. Phase 1 delivers reference-based color matching and 3D LUT export. It is designed for Safari on iPad and modern desktop browsers.
+LisCine is a browser-first post-production workspace. Phase 1 provides reference-based color matching and 3D LUT export. Processing runs locally in the browser; no image upload, backend, or paid API is used.
 
-## Phase 1 features
+## Phase 1
 
 - Load a source frame and a reference frame from Photos or Files.
-- Reinhard color transfer in CIE L*a*b* using per-channel means and standard deviations.
-- Optional gentle global neutralization / exposure preparation.
+- Reinhard color transfer in CIE L*a*b* with finite-value and flat-channel safeguards.
+- Optional gentle global balance.
 - Match intensity from 0–100%.
-- Before / After comparison slider.
-- Export 17³ or 33³ .cube LUT files for compatible grading applications.
-- Local processing in the browser. Images are not uploaded to a server.
+- Before / After comparison.
+- Export 17³ or 33³ .cube LUT files.
+- Image working dimensions are downscaled to a maximum 1800 px long edge to reduce memory pressure on iPadOS.
 
 ## Run locally
 
-Open `index.html` in a modern browser. For service-worker/PWA testing, serve this folder over localhost, for example:
+Serve this folder from localhost, for example:
 
-```bash
-python3 -m http.server 8000
-```
+    python3 -m http.server 8000
 
-Then open `http://localhost:8000`.
+Then open http://localhost:8000.
 
 ## Publish with GitHub Pages
 
-1. Open the repository **Settings → Pages**.
-2. Under **Build and deployment**, select **Deploy from a branch**.
-3. Choose branch **main** and folder **/(root)**, then save.
-4. After deployment, open `https://chungvu2505-prog.github.io/LisCine/` in Safari.
-5. On iPad, use **Share → Add to Home Screen** to install LisCine.
+1. Open repository Settings → Pages.
+2. Under Build and deployment, choose Deploy from a branch.
+3. Select branch main and folder /(root), then press Save.
 
-No build step, paid API, account, or server-side processing is required.
+After deployment, open https://chungvu2505-prog.github.io/LisCine/ in Safari. On iPad, use Share → Add to Home Screen.
 
-## Color transform
+## Quick verification
 
-For each image, LisCine samples pixels, converts sRGB to CIE Lab, and calculates the mean and standard deviation for L, a, and b. Each source Lab channel is normalized by its source distribution and remapped to the reference distribution. Intensity blends the original and transferred Lab values.
+### DaVinci Resolve
 
-The exported LUT applies the same transfer statistics to each RGB lattice point. .cube values are written in normalized RGB with red varying fastest.
+1. Export a .cube file from LisCine.
+2. In DaVinci Resolve, open the Color page and add the LUT file to the LUT folder using the LUT menu / Open LUT Folder, then refresh the LUT list.
+3. Apply the LisCine LUT from the LUT browser to a clip and confirm that it appears in the node graph. Menu wording may vary by Resolve version.
 
-## Notes and limitations
+### CapCut
 
-- Reinhard transfer matches global color statistics, not local objects or semantic regions. It is a practical starting point, not a full shot-matching system.
-- The optional balance stage is intentionally gentle and global.
-- A LUT encodes a fixed transform and may not reproduce every source-specific preview adjustment perfectly across footage with different scene content.
-- Safari memory is finite. For smoother iPad use, start with still frames around 4K or smaller.
-- Phase 2, including scene cut detection and JSON / EDL / XML timeline export, is planned but not part of this Phase 1 build.
+1. Export the .cube file from LisCine.
+2. Open a project and locate the app's LUT / custom-LUT import control if available in the installed CapCut version.
+3. Import the file and verify the effect on a clip. Custom LUT availability and import steps vary by CapCut platform and version.
 
-## Project structure
+### Offline PWA on Safari iPad A16
 
-```text
-LisCine/
-├── index.html
-├── styles.css
-├── app.js
-├── manifest.webmanifest
-├── sw.js
-├── README.md
-└── LICENSE
-```
+1. Open the deployed HTTPS site in Safari and wait for the page and assets to finish loading.
+2. Use Share → Add to Home Screen, then launch LisCine from the Home Screen once while online.
+3. Enable Airplane Mode and reopen LisCine. Confirm the app shell loads offline. Image processing still runs locally; newly selected images must be available on the device.
+
+## Color transform and LUT behavior
+
+Source and reference images are downscaled before processing. sRGB is linearized before conversion to XYZ and CIE Lab. Reinhard transfer uses per-channel mean and standard deviation, with safe fallbacks for flat or invalid channels.
+
+The exported .cube is a static transform derived from the current source/reference frame pair and selected intensity. It cannot adapt to a different scene, exposure, or lighting condition. Re-run matching for materially different shots.
+
+The LUT uses the standard header, exactly N³ RGB triplets, and red-fastest ordering (red varies in the innermost loop). Values are clamped to normalized finite RGB.
+
+## Limitations
+
+- Reinhard transfer matches global color statistics, not local objects or semantic regions.
+- The LUT is a static transform and may not reproduce a source-specific preview exactly on footage with different image statistics.
+- Browser and iPad memory limits still apply; the 1800 px working-edge cap reduces but cannot eliminate all device-specific memory limits.
+- Phase 2 scene detection and timeline export are intentionally out of scope for this Phase 1 revision.
+
+## Files
+
+- index.html
+- styles.css
+- app.js
+- manifest.webmanifest
+- sw.js
+- README.md
+- LICENSE
 
 ## License
 
-MIT. See `LICENSE`.
+MIT. See LICENSE.
