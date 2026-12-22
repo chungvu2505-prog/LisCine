@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#101114">
+  <meta name="description" content="LisCine browser-based reference color matching and 3D LUT export.">
+  <title>LisCine · Reference Color Match</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="./" aria-label="LisCine home"><span class="brand-mark">LC</span><span>LISCINE<small>REFERENCE COLOR WORKSPACE</small></span></a>
+    <div class="top-meta"><span class="live-dot"></span> LOCAL PROCESSING <span class="divider">/</span> PHASE 01</div>
+  </header>
+  <main class="workspace">
+    <section class="intro">
+      <div><p class="eyebrow">COLOR SCIENCE · 01</p><h1>Match the mood.<br><em>Keep your story.</em></h1>
+        <p class="subhead">Chuyển đặc tính màu từ frame tham chiếu sang footage của bạn. Toàn bộ ảnh được xử lý ngay trên thiết bị.</p></div>
+      <div class="privacy-chip"><span>⌁</span> 100% ON-DEVICE <small>Không tải ảnh lên server</small></div>
+    </section>
+    <section class="source-grid" aria-label="Nguồn ảnh">
+      <article class="source-card">
+        <div class="card-heading"><span class="step">01</span><div><h2>Source frame</h2><p>Ảnh gốc cần chỉnh màu</p></div><label class="upload-btn" for="sourceInput">＋ Chọn ảnh</label></div>
+        <input id="sourceInput" type="file" accept="image/*" hidden>
+        <div class="image-well" id="sourceWell"><div class="empty-state"><span class="upload-icon">↥</span><b>Thả ảnh vào đây</b><small>hoặc chạm để chọn từ Photos / Files</small></div><img id="sourceImage" alt="Source frame preview" hidden></div>
+        <div class="file-meta" id="sourceMeta">CHƯA CÓ SOURCE</div>
+      </article>
+      <article class="source-card">
+        <div class="card-heading"><span class="step">02</span><div><h2>Reference frame</h2><p>Ảnh có tông màu mong muốn</p></div><label class="upload-btn" for="referenceInput">＋ Chọn ảnh</label></div>
+        <input id="referenceInput" type="file" accept="image/*" hidden>
+        <div class="image-well" id="referenceWell"><div class="empty-state"><span class="upload-icon">↥</span><b>Thả ảnh vào đây</b><small>hoặc chạm để chọn từ Photos / Files</small></div><img id="referenceImage" alt="Reference frame preview" hidden></div>
+        <div class="file-meta" id="referenceMeta">CHƯA CÓ REFERENCE</div>
+      </article>
+    </section>
+    <section class="control-panel">
+      <div class="panel-title"><div><p class="eyebrow">PROCESSING ENGINE</p><h2>Color transfer</h2></div><span class="engine-tag">REINHARD · CIE LAB</span></div>
+      <div class="controls">
+        <div class="intensity-control"><div class="control-label"><label for="intensity">Cường độ áp màu</label><output id="intensityValue">100%</output></div><input id="intensity" type="range" min="0" max="100" value="100"><div class="range-labels"><span>ORIGINAL</span><span>FULL MATCH</span></div></div>
+        <label class="toggle-row"><input id="autoBalance" type="checkbox" checked><span class="switch"></span><span><b>Auto balance</b><small>Cân bằng sáng & trắng cơ bản trước khi match</small></span></label>
+        <div class="lut-control"><label for="lutSize">LUT resolution</label><select id="lutSize"><option value="17">17 × 17 × 17 · Faster</option><option value="33" selected>33 × 33 × 33 · High quality</option></select></div>
+      </div>
+      <div class="action-row"><p id="status" role="status">Nạp đủ hai frame để bắt đầu.</p><button id="matchButton" class="primary-btn" disabled>✦ &nbsp; AUTO COLOR MATCH</button></div>
+    </section>
+    <section class="result-section">
+      <div class="result-heading"><div><p class="eyebrow">OUTPUT MONITOR</p><h2>Before / After</h2></div><span id="resultBadge" class="result-badge">AWAITING MATCH</span></div>
+      <div class="comparison" id="comparison">
+        <div class="compare-empty" id="compareEmpty">Kết quả sẽ xuất hiện tại đây</div>
+        <canvas id="beforeCanvas" aria-label="Before image" hidden></canvas><canvas id="afterCanvas" aria-label="After image" hidden></canvas>
+        <div class="after-clip" id="afterClip"><canvas id="afterOverlay" hidden></canvas></div>
+        <div class="compare-line" id="compareLine" hidden><span>↔</span></div>
+        <span class="image-label before-label" id="beforeLabel" hidden>BEFORE</span><span class="image-label after-label" id="afterLabel" hidden>AFTER</span>
+      </div>
+      <div class="compare-control"><span>BEFORE</span><input id="compareRange" type="range" min="0" max="100" value="50" disabled aria-label="Before and after split"><span>AFTER</span></div>
+      <div class="export-row"><div><b>Ready for your timeline?</b><small>Xuất 3D LUT chuẩn .cube để sử dụng trong DaVinci Resolve / CapCut.</small></div><button id="exportButton" class="secondary-btn" disabled>↓ &nbsp; EXPORT .CUBE</button></div>
+    </section>
+    <footer><span>LISCINE / BROWSER COLOR TOOLS</span><span>NO UPLOAD · NO SUBSCRIPTION · NO SERVER</span></footer>
+  </main>
+  <script src="app.js"></script>
+  <script>if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('./sw.js').catch(()=>{});</script>
+</body>
+</html>
