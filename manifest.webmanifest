@@ -1,10 +1,10 @@
 {
-  "name": "LisCine Reference Color Match",
+  "name": "LisCine – Cân chỉnh màu theo ảnh tham chiếu",
   "short_name": "LisCine",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#101114",
   "theme_color": "#101114",
-  "description": "Browser-based reference color matching and 3D LUT export.",
+  "description": "Cân chỉnh màu theo ảnh tham chiếu và xuất LUT ngay trên thiết bị.",
   "icons": []
 }
