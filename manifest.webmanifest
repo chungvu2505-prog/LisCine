@@ -1,0 +1,10 @@
+{
+  "name": "LisCine Reference Color Match",
+  "short_name": "LisCine",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#101114",
+  "theme_color": "#101114",
+  "description": "Browser-based reference color matching and 3D LUT export.",
+  "icons": []
+}
