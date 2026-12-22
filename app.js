@@ -29,7 +29,7 @@ async function load(file,which){
   const large=scale<1;
   $("memoryNotice").hidden=!(large||state.source?.width>1500||state.reference?.width>1500);
   $("memoryNotice").textContent=large?"Ảnh có kích thước lớn, đã được thu nhỏ. Cạnh dài tối đa "+MAX_EDGE+" px để giảm mức sử dụng bộ nhớ.":"Ảnh được xử lý với cạnh dài tối đa "+MAX_EDGE+" px.";
-  state.lutText=null;$("exportButton").disabled=true;$("resultBadge").textContent="AWAITING MATCH";
+  state.lutText=null;$("exportButton").disabled=true;$("resultBadge").textContent="CHỜ CÂN CHỈNH";
   $("matchButton").disabled=!(state.source&&state.reference);
   status("Đã tải ảnh và tối ưu kích thước xử lý.");
  }catch(e){if(bitmap)bitmap.close();console.error(e);status("Không thể tải ảnh. Bố hãy thử định dạng khác hoặc ảnh có kích thước nhỏ hơn.");}
@@ -131,7 +131,7 @@ $("matchButton").addEventListener("click",()=>{
   updateSplit(+$("compareRange").value);
   state.lutStats={source:result.sourceStats,reference:result.referenceStats,intensity:+$("intensity").value/100};
   state.lutText=makeLut(result.sourceStats,result.referenceStats,state.lutStats.intensity,+$("lutSize").value);
-  $("exportButton").disabled=false;$("resultBadge").textContent="MATCH COMPLETE";
+  $("exportButton").disabled=false;$("resultBadge").textContent="ĐÃ CÂN CHỈNH";
   status("Đã cân chỉnh màu. Bố có thể xem kết quả hoặc xuất LUT.");
  }catch(e){console.error(e);state.lutText=null;$("exportButton").disabled=true;status("Đã xảy ra lỗi hoặc thiết bị không đủ bộ nhớ. Bố hãy thử ảnh nhỏ hơn.");}
  finally{$("matchButton").disabled=!(state.source&&state.reference)}
