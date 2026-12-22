@@ -1,66 +1,42 @@
-# LisCine – Cân chỉnh màu theo ảnh tham chiếu
+# LisCine – Áp màu cho video
 
-LisCine là công cụ cân chỉnh màu chạy trực tiếp trên trình duyệt. Ảnh được xử lý ngay trên thiết bị, không tải lên máy chủ.
+LisCine chạy trực tiếp trên trình duyệt, không tải video/ảnh lên máy chủ và không cần API trả phí.
 
-## Chức năng
+## Cách sử dụng
 
-- Chọn ảnh gốc và ảnh tham chiếu từ Ảnh hoặc Tệp.
-- Chuyển tông màu bằng thuật toán Reinhard trong không gian CIE Lab.
-- Tự động cân bằng sáng và sắc trắng.
-- Điều chỉnh cường độ áp màu từ 0–100%.
-- So sánh ảnh trước và sau.
-- Xuất LUT định dạng `.cube` ở mức 17³ hoặc 33³.
-- Tự thu nhỏ ảnh làm việc, cạnh dài tối đa 1800 px để giảm tải bộ nhớ.
+1. Chọn **Video của bạn** từ Ảnh hoặc Tệp.
+2. Chọn **Ảnh màu mẫu** có tông màu mong muốn.
+3. Bấm phát hoặc tua video để xem trước màu được áp lên từng khung hình.
+4. Điều chỉnh **Cường độ áp màu**, **Tự động cân bằng** và thanh **Trước / Sau**.
+5. Dừng tại khung hình cần lấy màu, chọn LUT 17³ hoặc 33³ rồi bấm **Xuất LUT (.cube)**.
+
+Có thể chọn một ảnh gốc thay cho video để thử nhanh. Chế độ mặc định vẫn là video.
+
+## Hiệu năng trên iPad
+
+Khung hình xử lý được thu nhỏ với cạnh dài tối đa 1280 px. Ứng dụng chỉ tạo ảnh làm việc tạm cho từng khung hình xem trước và giải phóng canvas sau khi đọc dữ liệu. Nên dùng video H.264/MP4 có độ phân giải phù hợp và đóng các ứng dụng nặng nếu Safari thiếu bộ nhớ.
+
+LisCine chỉ xem trước màu trên video, chưa xuất lại video thành MP4. LUT được tạo từ thống kê màu của khung hình hiện tại và ảnh mẫu; khi đổi cảnh hoặc ánh sáng, hãy cân chỉnh và xuất LUT lại.
 
 ## Bật GitHub Pages
 
-1. Mở repository LisCine trên GitHub, vào **Settings → Pages**.
-2. Trong **Build and deployment**, chọn **Deploy from a branch**.
+1. Mở repository, vào **Settings → Pages**.
+2. Chọn **Deploy from a branch**.
 3. Chọn nhánh **main**, thư mục **/(root)** rồi nhấn **Save**.
 
-Sau khi GitHub triển khai xong, mở:  
-https://chungvu2505-prog.github.io/LisCine/
+Mở ứng dụng: https://chungvu2505-prog.github.io/LisCine/
 
-Trên iPad, mở bằng Safari. Có thể chọn **Chia sẻ → Thêm vào màn hình chính** để cài LisCine như ứng dụng.
+## Kiểm tra LUT
 
-## Kiểm tra nhanh
+- **DaVinci Resolve:** mở trang Color → LUTs → Open LUT Folder, chép tệp .cube vào thư mục LUT, làm mới danh sách rồi áp LUT lên clip.
+- **CapCut:** tìm mục LUT/nhập LUT tùy phiên bản và nền tảng; khả năng hỗ trợ tùy phiên bản ứng dụng.
 
-### DaVinci Resolve
+## Kiểm tra PWA ngoại tuyến trên Safari iPad
 
-1. Trong LisCine, chọn ảnh gốc và ảnh tham chiếu, cân chỉnh rồi xuất tệp `.cube`.
-2. Trong DaVinci Resolve, mở trang **Color**, vào trình quản lý LUT và chọn **Open LUT Folder**.
-3. Chép tệp LUT vào thư mục LUT, làm mới danh sách rồi áp LUT lên một clip để kiểm tra.
+1. Mở LisCine bằng Safari khi có mạng và chờ tải xong.
+2. Chọn Chia sẻ → Thêm vào màn hình chính, mở ứng dụng một lần khi còn mạng.
+3. Bật Chế độ máy bay và mở lại để kiểm tra phần giao diện đã lưu ngoại tuyến.
 
-### CapCut
+## Phạm vi và chi phí
 
-1. Xuất tệp `.cube` từ LisCine.
-2. Mở dự án CapCut và tìm mục LUT hoặc nhập LUT tùy chỉnh nếu phiên bản đang dùng hỗ trợ.
-3. Nhập tệp và kiểm tra kết quả trên clip. Khả năng nhập LUT tùy nền tảng và phiên bản CapCut.
-
-### Kiểm tra ngoại tuyến trên Safari iPad A16
-
-1. Mở trang LisCine đã triển khai bằng Safari và chờ tải xong.
-2. Chọn **Chia sẻ → Thêm vào màn hình chính**, mở LisCine một lần khi vẫn có mạng.
-3. Bật Chế độ máy bay rồi mở lại LisCine. Kiểm tra giao diện có tải được khi ngoại tuyến hay không.
-
-## Lưu ý về LUT
-
-LUT `.cube` là phép biến đổi màu tĩnh được tạo từ cặp ảnh gốc và ảnh tham chiếu hiện tại. LUT không tự thích ứng khi đổi cảnh, độ sáng hoặc điều kiện ánh sáng. Hãy cân chỉnh lại với cảnh mới.
-
-## Chi phí và phạm vi
-
-LisCine xử lý ảnh cục bộ, không cần backend hoặc API trả phí. Bản này chỉ tập trung vào Phase 1; chưa triển khai phát hiện cảnh hay xuất dữ liệu timeline.
-
-## Chạy thử trên máy tính
-
-Nếu có Python, mở terminal tại thư mục dự án và chạy:
-
-```bash
-python3 -m http.server 8000
-```
-
-Sau đó mở http://localhost:8000.
-
-## Giấy phép
-
-MIT. Xem tệp LICENSE.
+Bản này tập trung Phase 1: video + ảnh màu mẫu → xem trước trực tiếp → xuất LUT. Không có backend, API trả phí, xuất MP4 hay chức năng Phase 2.
