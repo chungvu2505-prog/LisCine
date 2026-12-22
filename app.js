@@ -4,6 +4,8 @@ const s={video:null,videoUrl:null,sourceImage:null,reference:null,refStats:null,
 const clamp=(v,a=0,b=1)=>Number.isFinite(v)?Math.max(a,Math.min(b,v)):a;
 const finite=(v,f=0)=>Number.isFinite(v)?v:f;
 const status=t=>$("status").textContent=t;
+function diagnose(error){const v=$("videoPlayer"),states=["HAVE_NOTHING","HAVE_METADATA","HAVE_CURRENT_DATA","HAVE_FUTURE_DATA","HAVE_ENOUGH_DATA"];$("diagFile").textContent=s.video?s.video.name:"Chưa";$("diagSize").textContent=v.videoWidth?(`${v.videoWidth} × ${v.videoHeight}`):"Chưa có";$("diagReady").textContent=`${v.readyState} · ${states[v.readyState]||"UNKNOWN"}`;$("diagError").textContent=error||s.lastError||"Không có";$("playButton").disabled=!s.video||v.readyState<2;$("updateFrameButton").disabled=!s.video||v.readyState<2||!s.reference;}
+
 function canvas(w,h){const c=document.createElement("canvas");c.width=w;c.height=h;return c}
 function release(c){if(c){c.width=1;c.height=1}}
 function linear(v){v=clamp(v/255);return v<=.04045?v/12.92:((v+.055)/1.055)**2.4}
