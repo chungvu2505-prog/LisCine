@@ -1,21 +1,147 @@
 (()=>{"use strict";
-const $=id=>document.getElementById(id),state={source:null,reference:null,lut:null};
-const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
+const $=id=>document.getElementById(id);
+const MAX_EDGE=1800, EPS=1e-6;
+const state={source:null,reference:null,lutText:null,lutStats:null};
+const clamp=(v,a=0,b=1)=>Number.isFinite(v)?Math.max(a,Math.min(b,v)):a;
+const finite=(v,f=0)=>Number.isFinite(v)?v:f;
 function status(s){$("status").textContent=s}
-function load(file,which){if(!file||!file.type.startsWith("image/"))return status("Vui lòng chọn tệp ảnh hợp lệ.");const url=URL.createObjectURL(file),img=new Image();img.onload=()=>{state[which]={img};const target=$(which+"Image"),well=$(which+"Well");target.src=url;target.hidden=false;well.querySelector(".empty-state").hidden=true;$(which+"Meta").textContent=file.name+" · "+img.naturalWidth+" × "+img.naturalHeight;$("matchButton").disabled=!(state.source&&state.reference);status("Frame đã nạp. Sẵn sàng xử lý.");URL.revokeObjectURL(url)};img.onerror=()=>{URL.revokeObjectURL(url);status("Không thể đọc ảnh này.")};img.src=url}
-$("sourceInput").addEventListener("change",e=>load(e.target.files[0],"source"));$("referenceInput").addEventListener("change",e=>load(e.target.files[0],"reference"));
+function releaseCanvas(c){if(c){c.width=1;c.height=1}}
+function makeCanvas(w,h){const c=document.createElement("canvas");c.width=w;c.height=h;return c}
+async function load(file,which){
+ if(!file||!file.type.startsWith("image/"))return status("Vui lòng chọn tệp ảnh hợp lệ.");
+ status("Đang nạp và tối ưu kích thước ảnh…");
+ let bitmap;
+ try{
+  bitmap=await createImageBitmap(file);
+  const ow=bitmap.width,oh=bitmap.height,scale=Math.min(1,MAX_EDGE/Math.max(ow,oh));
+  const w=Math.max(1,Math.round(ow*scale)),h=Math.max(1,Math.round(oh*scale));
+  const c=makeCanvas(w,h),ctx=c.getContext("2d",{willReadFrequently:true});
+  ctx.drawImage(bitmap,0,0,w,h);bitmap.close();bitmap=null;
+  const previewBlob=await new Promise(resolve=>c.toBlob(resolve,"image/jpeg",.88));
+  const previewUrl=URL.createObjectURL(previewBlob);
+  const target=$(which+"Image"),well=$(which+"Well"),old=state[which];
+  if(old?.previewUrl)URL.revokeObjectURL(old.previewUrl);
+  target.src=previewUrl;target.hidden=false;well.querySelector(".empty-state").hidden=true;
+  state[which]={canvas:c,previewUrl,name:file.name,width:w,height:h};
+  $(which+"Meta").textContent=file.name+" · "+ow+" × "+oh+" → "+w+" × "+h;
+  const large=scale<1;
+  $("memoryNotice").hidden=!(large||state.source?.width>1500||state.reference?.width>1500);
+  $("memoryNotice").textContent=large?"Ảnh lớn đã được thu nhỏ còn tối đa "+MAX_EDGE+" px ở cạnh dài để giảm tải bộ nhớ.":"Ảnh được xử lý ở độ phân giải làm việc tối đa "+MAX_EDGE+" px.";
+  state.lutText=null;$("exportButton").disabled=true;$("resultBadge").textContent="AWAITING MATCH";
+  $("matchButton").disabled=!(state.source&&state.reference);
+  status("Đã nạp ảnh ở kích thước làm việc tối ưu.");
+ }catch(e){if(bitmap)bitmap.close();console.error(e);status("Không thể nạp ảnh. Hãy thử định dạng hoặc kích thước khác.");}
+}
+$("sourceInput").addEventListener("change",e=>load(e.target.files[0],"source"));
+$("referenceInput").addEventListener("change",e=>load(e.target.files[0],"reference"));
 [$("sourceWell"),$("referenceWell")].forEach((w,i)=>w.addEventListener("click",()=>$(i?"referenceInput":"sourceInput").click()));
-function canvasFor(img){const scale=Math.min(1,900/Math.max(img.naturalWidth,img.naturalHeight)),c=document.createElement("canvas");c.width=Math.max(1,Math.round(img.naturalWidth*scale));c.height=Math.max(1,Math.round(img.naturalHeight*scale));c.getContext("2d",{willReadFrequently:true}).drawImage(img,0,0,c.width,c.height);return c}
-function lin(v){v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4}function srgb(v){v=clamp(v);return 255*(v<=.0031308?12.92*v:1.055*v**(1/2.4)-.055)}
-function toLab(r,g,b){let R=lin(r),G=lin(g),B=lin(b),x=(R*.4124564+G*.3575761+B*.1804375)/.95047,y=R*.2126729+G*.7151522+B*.072175,z=(R*.0193339+G*.119192+B*.9503041)/1.08883,f=t=>t>.008856451679?Math.cbrt(t):7.787037*t+16/116,fx=f(x),fy=f(y),fz=f(z);return[116*fy-16,500*(fx-fy),200*(fy-fz)]}
-function toRgb(L,a,b){let fy=(L+16)/116,fx=fy+a/500,fz=fy-b/200,inv=t=>t**3>.008856451679?t**3:(t-16/116)/7.787037,x=.95047*inv(fx),y=inv(fy),z=1.08883*inv(fz);return[srgb(255*(x*3.2404542+y*-1.5371385+z*-.4985314)),srgb(255*(x*-.969266+y*1.8760108+z*.041556)),srgb(255*(x*.0556434+y*-.2040259+z*1.0572252))]}
-function stats(data){let sum=[0,0,0],sq=[0,0,0],n=0,d=data.data,stride=Math.max(1,Math.floor(Math.sqrt(d.length/4/18000)));for(let y=0;y<data.height;y+=stride)for(let x=0;x<data.width;x+=stride){let i=(y*data.width+x)*4;if(d[i+3]<16)continue;let p=toLab(d[i],d[i+1],d[i+2]);p.forEach((v,k)=>{sum[k]+=v;sq[k]+=v*v});n++}let mean=sum.map(v=>v/Math.max(1,n));return{mean,std:sq.map((v,k)=>Math.sqrt(Math.max(1e-8,v/Math.max(1,n)-mean[k]**2)))}}
-function balance(im){let d=im.data,s=[0,0,0],n=0;for(let i=0;i<d.length;i+=4)if(d[i+3]>=16){for(let k=0;k<3;k++)s[k]+=d[i+k];n++}if(!n)return;let a=s.map(v=>v/n),g=a.reduce((x,y)=>x+y,0)/3,gs=a.map(v=>clamp(g/Math.max(1,v),.82,1.2));for(let i=0;i<d.length;i+=4)for(let k=0;k<3;k++)d[i+k]=clamp(d[i+k]*gs[k]/255)*255}
-function match(src,ref,intensity,auto){if(auto){balance(src);balance(ref)}let s=stats(src),r=stats(ref),d=src.data,out=new Uint8ClampedArray(d.length);for(let i=0;i<d.length;i+=4){if(d[i+3]===0){out.set(d.subarray(i,i+4),i);continue}let p=toLab(d[i],d[i+1],d[i+2]),q=p.map((v,k)=>v+( ((v-s.mean[k])*r.std[k]/Math.max(s.std[k],1e-5)+r.mean[k])-v)*intensity),rgb=toRgb(...q);out[i]=rgb[0];out[i+1]=rgb[1];out[i+2]=rgb[2];out[i+3]=d[i+3]}return new ImageData(out,src.width,src.height)}
-function draw(c,d){c.width=d.width;c.height=d.height;c.getContext("2d").putImageData(d,0,0)}
-function lut(src,ref,intensity,size){let s=stats(src),r=stats(ref),lines=['TITLE "LisCine Reinhard CIE LAB Color Match"',"LUT_3D_SIZE "+size,"DOMAIN_MIN 0.0 0.0 0.0","DOMAIN_MAX 1.0 1.0 1.0"];for(let b=0;b<size;b++)for(let g=0;g<size;g++)for(let red=0;red<size;red++){let p=toLab(red/(size-1)*255,g/(size-1)*255,b/(size-1)*255),q=p.map((v,k)=>v+(((v-s.mean[k])*r.std[k]/Math.max(s.std[k],1e-5)+r.mean[k])-v)*intensity);lines.push(toRgb(...q).map(v=>(v/255).toFixed(6)).join(" "))}return lines.join("\n")+"\n"}
-$("matchButton").addEventListener("click",()=>{try{$("matchButton").disabled=true;status("Đang phân tích màu trong CIE LAB…");let sc=canvasFor(state.source.img),rc=canvasFor(state.reference.img),sd=sc.getContext("2d",{willReadFrequently:true}).getImageData(0,0,sc.width,sc.height),rd=rc.getContext("2d",{willReadFrequently:true}).getImageData(0,0,rc.width,rc.height),auto=$("autoBalance").checked,intensity=+$("intensity").value/100;if(auto){sd=new ImageData(new Uint8ClampedArray(sd.data),sd.width,sd.height);rd=new ImageData(new Uint8ClampedArray(rd.data),rd.width,rd.height)}let result=match(sd,rd,intensity,auto);draw($("beforeCanvas"),sd);draw($("afterCanvas"),result);draw($("afterOverlay"),result);$("compareEmpty").hidden=true;["beforeCanvas","afterOverlay","compareLine","beforeLabel","afterLabel"].forEach(id=>$(id).hidden=false);$("afterClip").style.display="block";$("compareRange").disabled=false;$("exportButton").disabled=false;updateSplit(+$("compareRange").value);state.lut=lut(sd,rd,intensity,+$("lutSize").value);$("resultBadge").textContent="MATCH COMPLETE";status("Color match hoàn tất. Có thể tinh chỉnh hoặc xuất LUT.")}catch(e){console.error(e);status("Có lỗi khi xử lý ảnh. Hãy thử ảnh nhỏ hơn.")}finally{$("matchButton").disabled=!(state.source&&state.reference)}});
-function updateSplit(v){$("afterClip").style.width=v+"%";$("compareLine").style.left=v+"%"}$("compareRange").addEventListener("input",e=>updateSplit(+e.target.value));
-$("intensity").addEventListener("input",e=>{$("intensityValue").textContent=e.target.value+"%"});["intensity","autoBalance","lutSize"].forEach(id=>$(id).addEventListener("change",()=>{if(state.source&&state.reference)$("matchButton").click()}));
-$("exportButton").addEventListener("click",()=>{if(!state.lut)return;let blob=new Blob([state.lut],{type:"text/plain;charset=utf-8"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="LisCine-ColorMatch-"+$("lutSize").value+"x.cube";a.click();URL.revokeObjectURL(url);status("Đã tạo file .cube. Import LUT vào DaVinci Resolve hoặc CapCut.")});
+function linearize(v){v=clamp(v/255);return v<=.04045?v/12.92:Math.pow((v+.055)/1.055,2.4)}
+function encodeSRGB(v){v=clamp(v);return 255*(v<=.0031308?12.92*v:1.055*Math.pow(v,1/2.4)-.055)}
+function labF(t){t=Math.max(0,finite(t));return t>216/24389?Math.cbrt(t):(841/108)*t+4/29}
+function labInv(t){return t>6/29?t*t*t:(108/841)*(t-4/29)}
+function toLab(r,g,b){
+ const R=linearize(r),G=linearize(g),B=linearize(b);
+ const x=(R*.4124564+G*.3575761+B*.1804375)/.95047;
+ const y=(R*.2126729+G*.7151522+B*.072175)/1;
+ const z=(R*.0193339+G*.119192+B*.9503041)/1.08883;
+ const fx=labF(x),fy=labF(y),fz=labF(z);
+ return [clamp(116*fy-16,0,100),clamp(500*(fx-fy),-160,160),clamp(200*(fy-fz),-160,160)];
+}
+function toRgb(L,a,b){
+ L=clamp(L,0,100);a=clamp(a,-160,160);b=clamp(b,-160,160);
+ const fy=(L+16)/116,fx=fy+a/500,fz=fy-b/200;
+ const x=.95047*labInv(fx),y=labInv(fy),z=1.08883*labInv(fz);
+ const R=x*3.2404542+y*-1.5371385+z*-.4985314;
+ const G=x*-.969266+y*1.8760108+z*.041556;
+ const B=x*.0556434+y*-.2040259+z*1.0572252;
+ return [encodeSRGB(R),encodeSRGB(G),encodeSRGB(B)];
+}
+function getImageData(c){return c.getContext("2d",{willReadFrequently:true}).getImageData(0,0,c.width,c.height)}
+function calcStats(im){
+ const sum=[0,0,0],sq=[0,0,0];let n=0;const d=im.data;
+ const stride=Math.max(1,Math.floor(Math.sqrt(d.length/4/18000)));
+ for(let y=0;y<im.height;y+=stride)for(let x=0;x<im.width;x+=stride){
+  const i=(y*im.width+x)*4;if(d[i+3]<16)continue;
+  const p=toLab(d[i],d[i+1],d[i+2]);
+  for(let k=0;k<3;k++){sum[k]+=p[k];sq[k]+=p[k]*p[k]}n++;
+ }
+ if(!n)return{mean:[0,0,0],std:[0,0,0]};
+ const mean=sum.map(v=>finite(v/n));
+ const std=sq.map((v,k)=>Math.sqrt(Math.max(0,finite(v/n-mean[k]*mean[k]))));
+ return{mean,std};
+}
+function safeRatio(sourceStd,refStd){
+ if(!Number.isFinite(sourceStd)||sourceStd<EPS||!Number.isFinite(refStd)||refStd<EPS)return 1;
+ return clamp(refStd/sourceStd,0,8);
+}
+function balanceImage(im){
+ const d=im.data,s=[0,0,0];let n=0;
+ for(let i=0;i<d.length;i+=4)if(d[i+3]>=16){for(let k=0;k<3;k++)s[k]+=d[i+k];n++}
+ if(!n)return;
+ const avg=s.map(v=>v/n),gray=(avg[0]+avg[1]+avg[2])/3;
+ const gains=avg.map(v=>clamp(gray/Math.max(v,1),.82,1.2));
+ for(let i=0;i<d.length;i+=4)if(d[i+3]>=16)for(let k=0;k<3;k++)d[i+k]=Math.round(clamp(d[i+k]*gains[k]/255)*255);
+}
+function transferLab(p,ss,rs,intensity){
+ return p.map((v,k)=>{
+  const ratio=safeRatio(ss.std[k],rs.std[k]);
+  const target=(v-ss.mean[k])*ratio+rs.mean[k];
+  return clamp(v+(finite(target,v)-v)*intensity,k===0?0:-160,k===0?100:160);
+ });
+}
+function matchImages(src,ref,intensity,auto){
+ if(auto){balanceImage(src);balanceImage(ref)}
+ const ss=calcStats(src),rs=calcStats(ref),out=new Uint8ClampedArray(src.data.length),d=src.data;
+ for(let i=0;i<d.length;i+=4){
+  if(d[i+3]===0){out.set(d.subarray(i,i+4),i);continue}
+  const rgb=toRgb(...transferLab(toLab(d[i],d[i+1],d[i+2]),ss,rs,intensity));
+  out[i]=rgb[0];out[i+1]=rgb[1];out[i+2]=rgb[2];out[i+3]=d[i+3];
+ }
+ return{image:new ImageData(out,src.width,src.height),sourceStats:ss,referenceStats:rs,sourceData:src};
+}
+function draw(canvas,data){canvas.width=data.width;canvas.height=data.height;canvas.getContext("2d").putImageData(data,0,0)}
+function makeLut(ss,rs,intensity,size){
+ const lines=['TITLE "LisCine Reinhard CIE LAB Color Match"',"LUT_3D_SIZE "+size,"DOMAIN_MIN 0.0 0.0 0.0","DOMAIN_MAX 1.0 1.0 1.0"];
+ for(let blue=0;blue<size;blue++)for(let green=0;green<size;green++)for(let red=0;red<size;red++){
+  const p=toLab(red/(size-1)*255,green/(size-1)*255,blue/(size-1)*255);
+  const rgb=toRgb(...transferLab(p,ss,rs,intensity));
+  const row=rgb.map(v=>(clamp(v/255)).toFixed(6));
+  if(row.some(v=>!Number.isFinite(Number(v))))throw new Error("Non-finite LUT value");
+  lines.push(row.join(" "));
+ }
+ const expected=size*size*size;
+ if(lines.length!==expected+4)throw new Error("Unexpected LUT row count");
+ const output=lines.join("\n")+"\n";
+ if(/NaN|Infinity/.test(output))throw new Error("Invalid LUT numeric value");
+ return output;
+}
+function updateSplit(v){$("afterClip").style.width=v+"%";$("compareLine").style.left=v+"%"}
+$("matchButton").addEventListener("click",()=>{
+ let srcData=null,refData=null;
+ try{
+  $("matchButton").disabled=true;status("Đang phân tích màu trong CIE LAB…");
+  srcData=getImageData(state.source.canvas);refData=getImageData(state.reference.canvas);
+  const result=matchImages(srcData,refData,+$("intensity").value/100,$("autoBalance").checked);
+  draw($("beforeCanvas"),result.sourceData);draw($("afterOverlay"),result.image);
+  $("compareEmpty").hidden=true;
+  ["beforeCanvas","afterOverlay","compareLine","beforeLabel","afterLabel"].forEach(id=>$(id).hidden=false);
+  $("afterClip").style.display="block";$("compareRange").disabled=false;
+  updateSplit(+$("compareRange").value);
+  state.lutStats={source:result.sourceStats,reference:result.referenceStats,intensity:+$("intensity").value/100};
+  state.lutText=makeLut(result.sourceStats,result.referenceStats,state.lutStats.intensity,+$("lutSize").value);
+  $("exportButton").disabled=false;$("resultBadge").textContent="MATCH COMPLETE";
+  status("Color match hoàn tất. Có thể tinh chỉnh hoặc xuất LUT.");
+ }catch(e){console.error(e);state.lutText=null;$("exportButton").disabled=true;status("Xử lý gặp lỗi hoặc thiếu bộ nhớ. Hãy thử ảnh nhỏ hơn.");}
+ finally{releaseCanvas(state.source?.canvas);releaseCanvas(state.reference?.canvas);if(state.source)state.source.canvas=null;if(state.reference)state.reference.canvas=null;$("matchButton").disabled=!(state.source&&state.reference)}
+});
+$("compareRange").addEventListener("input",e=>updateSplit(+e.target.value));
+$("intensity").addEventListener("input",e=>{$("intensityValue").textContent=e.target.value+"%"});
+["intensity","autoBalance"].forEach(id=>$(id).addEventListener("change",()=>{if(state.source&&state.reference){status("Hãy nạp lại hai frame để chạy match với thiết lập mới.");$("exportButton").disabled=true;state.lutText=null}}));
+$("lutSize").addEventListener("change",()=>{if(state.lutStats){try{state.lutText=makeLut(state.lutStats.source,state.lutStats.reference,state.lutStats.intensity,+$("lutSize").value);$("exportButton").disabled=false}catch(e){status("Không thể tạo LUT với cấu hình này.");$("exportButton").disabled=true}}});
+$("exportButton").addEventListener("click",()=>{
+ if(!state.lutText)return;
+ const blob=new Blob([state.lutText],{type:"text/plain;charset=utf-8"}),url=URL.createObjectURL(blob),a=document.createElement("a");
+ a.href=url;a.download="LisCine-ColorMatch-"+$("lutSize").value+"x.cube";a.click();
+ setTimeout(()=>URL.revokeObjectURL(url),1000);status("Đã tạo file .cube. Import LUT vào phần mềm hậu kỳ.");
+});
 })();
