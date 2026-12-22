@@ -17,12 +17,13 @@ async function load(file,which){
   const w=Math.max(1,Math.round(ow*scale)),h=Math.max(1,Math.round(oh*scale));
   const c=makeCanvas(w,h),ctx=c.getContext("2d",{willReadFrequently:true});
   ctx.drawImage(bitmap,0,0,w,h);bitmap.close();bitmap=null;
+  const workingData=ctx.getImageData(0,0,w,h);releaseCanvas(c);
   const previewBlob=await new Promise(resolve=>c.toBlob(resolve,"image/jpeg",.88));
   const previewUrl=URL.createObjectURL(previewBlob);
   const target=$(which+"Image"),well=$(which+"Well"),old=state[which];
   if(old?.previewUrl)URL.revokeObjectURL(old.previewUrl);
   target.src=previewUrl;target.hidden=false;well.querySelector(".empty-state").hidden=true;
-  state[which]={canvas:c,previewUrl,name:file.name,width:w,height:h};
+  state[which]={data:workingData,previewUrl,name:file.name,width:w,height:h};
   $(which+"Meta").textContent=file.name+" · "+ow+" × "+oh+" → "+w+" × "+h;
   const large=scale<1;
   $("memoryNotice").hidden=!(large||state.source?.width>1500||state.reference?.width>1500);
@@ -120,7 +121,7 @@ $("matchButton").addEventListener("click",()=>{
  let srcData=null,refData=null;
  try{
   $("matchButton").disabled=true;status("Đang phân tích màu trong CIE LAB…");
-  srcData=getImageData(state.source.canvas);refData=getImageData(state.reference.canvas);
+  srcData=new ImageData(new Uint8ClampedArray(state.source.data.data),state.source.data.width,state.source.data.height);refData=new ImageData(new Uint8ClampedArray(state.reference.data.data),state.reference.data.width,state.reference.data.height);
   const result=matchImages(srcData,refData,+$("intensity").value/100,$("autoBalance").checked);
   draw($("beforeCanvas"),result.sourceData);draw($("afterOverlay"),result.image);
   $("compareEmpty").hidden=true;
@@ -132,11 +133,11 @@ $("matchButton").addEventListener("click",()=>{
   $("exportButton").disabled=false;$("resultBadge").textContent="MATCH COMPLETE";
   status("Color match hoàn tất. Có thể tinh chỉnh hoặc xuất LUT.");
  }catch(e){console.error(e);state.lutText=null;$("exportButton").disabled=true;status("Xử lý gặp lỗi hoặc thiếu bộ nhớ. Hãy thử ảnh nhỏ hơn.");}
- finally{releaseCanvas(state.source?.canvas);releaseCanvas(state.reference?.canvas);if(state.source)state.source.canvas=null;if(state.reference)state.reference.canvas=null;$("matchButton").disabled=!(state.source&&state.reference)}
+ finally{$("matchButton").disabled=!(state.source&&state.reference)}
 });
 $("compareRange").addEventListener("input",e=>updateSplit(+e.target.value));
 $("intensity").addEventListener("input",e=>{$("intensityValue").textContent=e.target.value+"%"});
-["intensity","autoBalance"].forEach(id=>$(id).addEventListener("change",()=>{if(state.source&&state.reference){status("Hãy nạp lại hai frame để chạy match với thiết lập mới.");$("exportButton").disabled=true;state.lutText=null}}));
+["intensity","autoBalance"].forEach(id=>$(id).addEventListener("change",()=>{if(state.source&&state.reference)$("matchButton").click()}));
 $("lutSize").addEventListener("change",()=>{if(state.lutStats){try{state.lutText=makeLut(state.lutStats.source,state.lutStats.reference,state.lutStats.intensity,+$("lutSize").value);$("exportButton").disabled=false}catch(e){status("Không thể tạo LUT với cấu hình này.");$("exportButton").disabled=true}}});
 $("exportButton").addEventListener("click",()=>{
  if(!state.lutText)return;
