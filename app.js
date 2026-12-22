@@ -41,13 +41,13 @@ try{
  for(const c of [before,after]){if(c.width!==w)c.width=w;if(c.height!==h)c.height=h}
  const bctx=before.getContext("2d",{willReadFrequently:true}),actx=after.getContext("2d",{willReadFrequently:true});if(!bctx||!actx)throw Error("Không khởi tạo được canvas đầu ra.");
  bctx.putImageData(frame,0,0);
- let outputFrame=null,warning="";
- try{const source=new ImageData(new Uint8ClampedArray(frame.data),w,h);if($("autoBalance").checked)balance(source);const sourceStats=stats(source);outputFrame=transform(source,sourceStats,s.refStats,+$("intensity").value/100);if(!(outputFrame&&outputFrame.width===w&&outputFrame.height===h))throw Error("Kích thước frame sau xử lý không khớp.");}
+ let outputFrame=null,warning="",processedSourceStats=null;
+ try{const source=new ImageData(new Uint8ClampedArray(frame.data),w,h);if($("autoBalance").checked)balance(source);processedSourceStats=stats(source);outputFrame=transform(source,processedSourceStats,s.refStats,+$("intensity").value/100);if(!(outputFrame&&outputFrame.width===w&&outputFrame.height===h))throw Error("Kích thước frame sau xử lý không khớp.");}
  catch(processError){console.warn("LisCine color transform fallback:",processError);warning="Không thể áp phép biến đổi màu cho frame này. Đang hiển thị video gốc để tránh màn hình trống.";outputFrame=null}
  try{if(outputFrame)actx.putImageData(outputFrame,0,0);else{actx.clearRect(0,0,w,h);if(s.mode==="video"&&v&&v.videoWidth>0&&v.videoHeight>0)actx.drawImage(v,0,0,w,h);else actx.putImageData(frame,0,0)}}
  catch(paintError){console.warn("Canvas output fallback:",paintError);warning="Canvas không nhận dữ liệu màu đã xử lý. Đang chuyển sang vẽ trực tiếp khung hình gốc.";actx.clearRect(0,0,w,h);if(s.mode==="video"&&v&&v.readyState>=2&&v.videoWidth>0&&v.videoHeight>0)actx.drawImage(v,0,0,w,h);else throw paintError;outputFrame=null}
  before.hidden=false;after.hidden=false;$("compareEmpty").hidden=true;$("compareRange").disabled=false;$("compareLine").hidden=false;clip.style.setProperty("--wipe",(+ $("compareRange").value)+"%");clip.style.clipPath="inset(0 0 0 "+$("compareRange").value+"%)";$("resultBadge").textContent=outputFrame?"ĐÃ ÁP MÀU · OUTPUT":"FALLBACK · VIDEO GỐC";
- s.lastStats=outputFrame?{source:stats(frame),reference:s.refStats,intensity:+$("intensity").value/100}:null;s.lutText=null;$("exportButton").disabled=!outputFrame;
+ s.lastStats=outputFrame?{source:processedSourceStats,reference:s.refStats,intensity:+$("intensity").value/100}:null;s.lutText=null;$("exportButton").disabled=!outputFrame;
  const rect=comparison.getBoundingClientRect();for(const c of [before,after]){c.style.width=rect.width+"px";c.style.height=rect.height+"px"}
  if(warning){s.lastError=warning;status(warning)}else{s.lastError="";status("Đã cập nhật khung hình video "+(s.mode==="video"&&Number.isFinite(v.currentTime)?v.currentTime.toFixed(2)+" giây":"")+" · "+w+" × "+h+".")}
  diagnose(warning||""); 
