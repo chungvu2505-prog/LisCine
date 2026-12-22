@@ -8,8 +8,8 @@ function status(s){$("status").textContent=s}
 function releaseCanvas(c){if(c){c.width=1;c.height=1}}
 function makeCanvas(w,h){const c=document.createElement("canvas");c.width=w;c.height=h;return c}
 async function load(file,which){
- if(!file||!file.type.startsWith("image/"))return status("Vui lòng chọn tệp ảnh hợp lệ.");
- status("Đang nạp và tối ưu kích thước ảnh…");
+ if(!file||!file.type.startsWith("image/"))return status("Vui lòng chọn một tệp hình ảnh hợp lệ.");
+ status("Đang tải ảnh và tối ưu kích thước…");
  let bitmap;
  try{
   bitmap=await createImageBitmap(file);
@@ -17,8 +17,9 @@ async function load(file,which){
   const w=Math.max(1,Math.round(ow*scale)),h=Math.max(1,Math.round(oh*scale));
   const c=makeCanvas(w,h),ctx=c.getContext("2d",{willReadFrequently:true});
   ctx.drawImage(bitmap,0,0,w,h);bitmap.close();bitmap=null;
-  const workingData=ctx.getImageData(0,0,w,h);releaseCanvas(c);
-  const previewBlob=await new Promise(resolve=>c.toBlob(resolve,"image/jpeg",.88));
+  const workingData=ctx.getImageData(0,0,w,h);
+  const previewBlob=await new Promise(resolve=>c.toBlob(resolve,"image/jpeg",.88));releaseCanvas(c);
+  if(!previewBlob)throw new Error("Không thể tạo ảnh xem trước");
   const previewUrl=URL.createObjectURL(previewBlob);
   const target=$(which+"Image"),well=$(which+"Well"),old=state[which];
   if(old?.previewUrl)URL.revokeObjectURL(old.previewUrl);
@@ -27,11 +28,11 @@ async function load(file,which){
   $(which+"Meta").textContent=file.name+" · "+ow+" × "+oh+" → "+w+" × "+h;
   const large=scale<1;
   $("memoryNotice").hidden=!(large||state.source?.width>1500||state.reference?.width>1500);
-  $("memoryNotice").textContent=large?"Ảnh lớn đã được thu nhỏ còn tối đa "+MAX_EDGE+" px ở cạnh dài để giảm tải bộ nhớ.":"Ảnh được xử lý ở độ phân giải làm việc tối đa "+MAX_EDGE+" px.";
+  $("memoryNotice").textContent=large?"Ảnh có kích thước lớn, đã được thu nhỏ. Cạnh dài tối đa "+MAX_EDGE+" px để giảm mức sử dụng bộ nhớ.":"Ảnh được xử lý với cạnh dài tối đa "+MAX_EDGE+" px.";
   state.lutText=null;$("exportButton").disabled=true;$("resultBadge").textContent="AWAITING MATCH";
   $("matchButton").disabled=!(state.source&&state.reference);
-  status("Đã nạp ảnh ở kích thước làm việc tối ưu.");
- }catch(e){if(bitmap)bitmap.close();console.error(e);status("Không thể nạp ảnh. Hãy thử định dạng hoặc kích thước khác.");}
+  status("Đã tải ảnh và tối ưu kích thước xử lý.");
+ }catch(e){if(bitmap)bitmap.close();console.error(e);status("Không thể tải ảnh. Bố hãy thử định dạng khác hoặc ảnh có kích thước nhỏ hơn.");}
 }
 $("sourceInput").addEventListener("change",e=>load(e.target.files[0],"source"));
 $("referenceInput").addEventListener("change",e=>load(e.target.files[0],"reference"));
@@ -120,7 +121,7 @@ function updateSplit(v){$("afterClip").style.width=v+"%";$("compareLine").style.
 $("matchButton").addEventListener("click",()=>{
  let srcData=null,refData=null;
  try{
-  $("matchButton").disabled=true;status("Đang phân tích màu trong CIE LAB…");
+  $("matchButton").disabled=true;status("Đang phân tích và cân chỉnh màu (CIE Lab)…");
   srcData=new ImageData(new Uint8ClampedArray(state.source.data.data),state.source.data.width,state.source.data.height);refData=new ImageData(new Uint8ClampedArray(state.reference.data.data),state.reference.data.width,state.reference.data.height);
   const result=matchImages(srcData,refData,+$("intensity").value/100,$("autoBalance").checked);
   draw($("beforeCanvas"),result.sourceData);draw($("afterOverlay"),result.image);
@@ -131,18 +132,18 @@ $("matchButton").addEventListener("click",()=>{
   state.lutStats={source:result.sourceStats,reference:result.referenceStats,intensity:+$("intensity").value/100};
   state.lutText=makeLut(result.sourceStats,result.referenceStats,state.lutStats.intensity,+$("lutSize").value);
   $("exportButton").disabled=false;$("resultBadge").textContent="MATCH COMPLETE";
-  status("Color match hoàn tất. Có thể tinh chỉnh hoặc xuất LUT.");
- }catch(e){console.error(e);state.lutText=null;$("exportButton").disabled=true;status("Xử lý gặp lỗi hoặc thiếu bộ nhớ. Hãy thử ảnh nhỏ hơn.");}
+  status("Đã cân chỉnh màu. Bố có thể xem kết quả hoặc xuất LUT.");
+ }catch(e){console.error(e);state.lutText=null;$("exportButton").disabled=true;status("Đã xảy ra lỗi hoặc thiết bị không đủ bộ nhớ. Bố hãy thử ảnh nhỏ hơn.");}
  finally{$("matchButton").disabled=!(state.source&&state.reference)}
 });
 $("compareRange").addEventListener("input",e=>updateSplit(+e.target.value));
 $("intensity").addEventListener("input",e=>{$("intensityValue").textContent=e.target.value+"%"});
 ["intensity","autoBalance"].forEach(id=>$(id).addEventListener("change",()=>{if(state.source&&state.reference)$("matchButton").click()}));
-$("lutSize").addEventListener("change",()=>{if(state.lutStats){try{state.lutText=makeLut(state.lutStats.source,state.lutStats.reference,state.lutStats.intensity,+$("lutSize").value);$("exportButton").disabled=false}catch(e){status("Không thể tạo LUT với cấu hình này.");$("exportButton").disabled=true}}});
+$("lutSize").addEventListener("change",()=>{if(state.lutStats){try{state.lutText=makeLut(state.lutStats.source,state.lutStats.reference,state.lutStats.intensity,+$("lutSize").value);$("exportButton").disabled=false}catch(e){status("Không thể tạo LUT với thiết lập này.");$("exportButton").disabled=true}}});
 $("exportButton").addEventListener("click",()=>{
  if(!state.lutText)return;
  const blob=new Blob([state.lutText],{type:"text/plain;charset=utf-8"}),url=URL.createObjectURL(blob),a=document.createElement("a");
  a.href=url;a.download="LisCine-ColorMatch-"+$("lutSize").value+"x.cube";a.click();
- setTimeout(()=>URL.revokeObjectURL(url),1000);status("Đã tạo file .cube. Import LUT vào phần mềm hậu kỳ.");
+ setTimeout(()=>URL.revokeObjectURL(url),1000);status("Đã xuất tệp .cube. Bố có thể nhập LUT vào phần mềm dựng phim.");
 });
 })();
