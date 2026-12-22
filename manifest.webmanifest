@@ -1,10 +1,11 @@
 {
-  "name": "LisCine – Cân chỉnh màu theo ảnh tham chiếu",
+  "name": "LisCine – Áp màu cho video",
   "short_name": "LisCine",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#101114",
   "theme_color": "#101114",
-  "description": "Cân chỉnh màu theo ảnh tham chiếu và xuất LUT ngay trên thiết bị.",
+  "description": "Áp màu từ ảnh mẫu lên video và xuất LUT ngay trên thiết bị.",
+  "lang": "vi",
   "icons": []
 }
