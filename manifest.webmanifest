@@ -5,7 +5,7 @@
   "display": "standalone",
   "background_color": "#101114",
   "theme_color": "#101114",
-  "description": "Áp màu từ ảnh mẫu lên video và xuất LUT ngay trên thiết bị.",
+  "description": "Sao chép style màu từ video hoặc ảnh mẫu sang video gốc và xuất LUT ngay trên thiết bị.",
   "lang": "vi",
   "icons": []
 }
