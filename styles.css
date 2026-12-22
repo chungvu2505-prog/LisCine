@@ -45,3 +45,8 @@ video#videoPlayer{display:block;width:100%;max-height:260px;background:#08090b;o
 .image-label{z-index:5;pointer-events:none}
 #compareEmpty{position:absolute;inset:0;display:grid;place-items:center;z-index:1}
 #compareEmpty[hidden]{display:none}
+
+/* v7: compact controls and reference-safe color workflow */
+.output-controls{grid-template-columns:auto minmax(220px,1.4fr) minmax(180px,1.5fr) minmax(180px,1fr) minmax(180px,1fr)}
+.output-controls .toggle-row{align-items:flex-start;min-width:0}
+@media(max-width:1050px){.output-controls{grid-template-columns:1fr 1fr}.output-controls .intensity-control,.output-controls .toggle-row{grid-column:span 2}}
