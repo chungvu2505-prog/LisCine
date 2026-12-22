@@ -58,6 +58,6 @@
     <footer><span>LISCINE / BROWSER COLOR TOOLS</span><span>NO UPLOAD · NO SUBSCRIPTION · NO SERVER</span></footer>
   </main>
   <script src="app.js"></script>
-  <script>if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('./sw.js').catch(()=>{});</script>
+  <script>if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(reg=>reg.update()).catch(()=>{});</script>
 </body>
 </html>
