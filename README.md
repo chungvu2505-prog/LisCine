@@ -4,10 +4,10 @@ LisCine chạy trực tiếp trên trình duyệt, không tải video/ảnh lên
 
 ## Cách sử dụng
 
-1. Chọn **Video của bạn** từ Ảnh hoặc Tệp.
-2. Chọn **Ảnh màu mẫu** có tông màu mong muốn.
-3. Bấm phát hoặc tua video để xem trước màu được áp lên từng khung hình.
-4. Điều chỉnh **Cường độ áp màu**, **Tự động cân bằng** và thanh **Trước / Sau**.
+1. Chọn **Video gốc của bạn** từ Ảnh hoặc Tệp.
+2. Chọn **Video màu mẫu** làm Reference Video mặc định. LisCine lấy 5 khung hình rải đều, thu nhỏ cạnh dài tối đa 420 px và gộp thống kê màu. Có thể chọn **Ảnh màu mẫu** làm phương án dự phòng.
+3. Bấm phát hoặc tua video gốc để xem trước style màu.
+4. Chọn **Tự nhiên cân bằng**, **Điện ảnh dịu** hoặc **Trong trẻo giữ da**; điều chỉnh Cường độ style, Saturation, tương phản và mức giữ sáng gốc.
 5. Dừng tại khung hình cần lấy màu, chọn LUT 17³ hoặc 33³ rồi bấm **Xuất LUT (.cube)**.
 
 Có thể chọn một ảnh gốc thay cho video để thử nhanh. Chế độ mặc định vẫn là video.
@@ -16,7 +16,7 @@ Có thể chọn một ảnh gốc thay cho video để thử nhanh. Chế độ
 
 Khung hình xử lý được thu nhỏ với cạnh dài tối đa 1280 px. Ứng dụng chỉ tạo ảnh làm việc tạm cho từng khung hình xem trước và giải phóng canvas sau khi đọc dữ liệu. Nên dùng video H.264/MP4 có độ phân giải phù hợp và đóng các ứng dụng nặng nếu Safari thiếu bộ nhớ.
 
-LisCine chỉ xem trước màu trên video, chưa xuất lại video thành MP4. LUT được tạo từ thống kê màu của khung hình hiện tại và ảnh mẫu; khi đổi cảnh hoặc ánh sáng, hãy cân chỉnh và xuất LUT lại.
+LisCine chỉ xem trước màu trên video, chưa xuất lại video thành MP4. LUT được tạo từ thống kê màu của khung hình video gốc và thống kê gộp của video mẫu (hoặc ảnh mẫu); khi đổi cảnh hoặc ánh sáng, hãy cân chỉnh và xuất LUT lại.
 
 ## Bật GitHub Pages
 
