@@ -52,7 +52,7 @@ try{
  const rect=comparison.getBoundingClientRect();for(const c of [before,after]){c.style.width=rect.width+"px";c.style.height=rect.height+"px"}
  if(warning){s.lastError=warning;status(warning)}else{s.lastError="";status("Đã cập nhật khung hình video "+(s.mode==="video"&&Number.isFinite(v.currentTime)?v.currentTime.toFixed(2)+" giây":"")+" · "+w+" × "+h+".")}
  diagnose(warning||""); 
- }catch(e){console.error(e);const msg="Không thể dựng canvas đầu ra: "+(e.message||"lỗi canvas");s.lastError=msg;diagnose(msg);status(msg)}finally{s.isProcessing=false}
+ }catch(e){console.error(e);const msg="Không thể dựng canvas đầu ra: "+(e.message||"lỗi canvas");s.lastError=msg;diagnose(msg);status(msg)}finally{s.isProcessing=false}}catch(outerError){console.error(outerError);s.lastError="Lỗi xem trước: "+(outerError.message||"không xác định");diagnose(s.lastError);status(s.lastError)}finally{s.isProcessing=false}
 }
 $("updateFrameButton").addEventListener("click",()=>{renderFrame();});
 $("playButton").addEventListener("click",async()=>{const v=$("videoPlayer");if(v.paused){try{await v.play();$("playButton").textContent="Ⅱ TẠM DỪNG"}catch(e){const msg="Safari không thể phát video: "+(e.message||"hãy chạm trực tiếp nút phát trên trình phát video.");s.lastError=msg;diagnose(msg);status(msg)}}else{v.pause();$("playButton").textContent="▶ PHÁT"}});
