@@ -41,7 +41,7 @@
         <label class="toggle-row"><input id="autoBalance" type="checkbox" checked><span class="switch"></span><span><b>Auto balance</b><small>Cân bằng sáng & trắng cơ bản trước khi match</small></span></label>
         <div class="lut-control"><label for="lutSize">LUT resolution</label><select id="lutSize"><option value="17">17 × 17 × 17 · Faster</option><option value="33" selected>33 × 33 × 33 · High quality</option></select></div>
       </div>
-      <div class="action-row"><p id="status" role="status">Nạp đủ hai frame để bắt đầu.</p><button id="matchButton" class="primary-btn" disabled>✦ &nbsp; AUTO COLOR MATCH</button></div>
+      <p id="memoryNotice" class="memory-notice" hidden></p><div class="action-row"><p id="status" role="status">Nạp đủ hai frame để bắt đầu.</p><button id="matchButton" class="primary-btn" disabled>✦ &nbsp; AUTO COLOR MATCH</button></div>
     </section>
     <section class="result-section">
       <div class="result-heading"><div><p class="eyebrow">OUTPUT MONITOR</p><h2>Before / After</h2></div><span id="resultBadge" class="result-badge">AWAITING MATCH</span></div>
@@ -53,7 +53,7 @@
         <span class="image-label before-label" id="beforeLabel" hidden>BEFORE</span><span class="image-label after-label" id="afterLabel" hidden>AFTER</span>
       </div>
       <div class="compare-control"><span>BEFORE</span><input id="compareRange" type="range" min="0" max="100" value="50" disabled aria-label="Before and after split"><span>AFTER</span></div>
-      <div class="export-row"><div><b>Ready for your timeline?</b><small>Xuất 3D LUT chuẩn .cube để sử dụng trong DaVinci Resolve / CapCut.</small></div><button id="exportButton" class="secondary-btn" disabled>↓ &nbsp; EXPORT .CUBE</button></div>
+      <div class="export-row"><div><b>Ready for your timeline?</b><small>Xuất 3D LUT .cube cho DaVinci Resolve / CapCut. LUT là ảnh chụp màu tĩnh theo cặp frame hiện tại; đổi cảnh hoặc điều kiện sáng thì nên match lại.</small></div><button id="exportButton" class="secondary-btn" disabled>↓ &nbsp; EXPORT .CUBE</button></div>
     </section>
     <footer><span>LISCINE / BROWSER COLOR TOOLS</span><span>NO UPLOAD · NO SUBSCRIPTION · NO SERVER</span></footer>
   </main>
