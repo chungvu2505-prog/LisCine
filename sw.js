@@ -1,14 +1,5 @@
-const CACHE_NAME="liscine-shell-v3";
+const CACHE_NAME="liscine-shell-v4";
 const SHELL=["./","./index.html","./styles.css","./app.js","./manifest.webmanifest"];
-self.addEventListener("install",event=>{event.waitUntil((async()=>{const cache=await caches.open(CACHE_NAME);await cache.addAll(SHELL);await self.skipWaiting()})())});
-self.addEventListener("activate",event=>{event.waitUntil((async()=>{const keys=await caches.keys();await Promise.all(keys.filter(key=>key.startsWith("liscine-")&&key!==CACHE_NAME).map(key=>caches.delete(key)));await self.clients.claim()})())});
-self.addEventListener("fetch",event=>{
- const request=event.request;
- if(request.method!=="GET"||new URL(request.url).origin!==self.location.origin)return;
- const url=new URL(request.url),isShell=url.pathname.endsWith("/")||/\/(index\.html|manifest\.webmanifest|app\.js|styles\.css|sw\.js)$/.test(url.pathname);
- if(isShell){
-  event.respondWith((async()=>{const cache=await caches.open(CACHE_NAME);try{const fresh=await fetch(request,{cache:"no-store"});if(fresh.ok)await cache.put(request,fresh.clone());return fresh}catch(error){const cached=await cache.match(request)||await cache.match("./index.html");if(cached)return cached;throw error}})());
- }else{
-  event.respondWith((async()=>{const cache=await caches.open(CACHE_NAME);const cached=await cache.match(request);if(cached)return cached;const response=await fetch(request);if(response.ok)await cache.put(request,response.clone());return response})());
- }
-});
+self.addEventListener("install",event=>{event.waitUntil((async()=>{const c=await caches.open(CACHE_NAME);await c.addAll(SHELL);await self.skipWaiting()})())});
+self.addEventListener("activate",event=>{event.waitUntil((async()=>{const keys=await caches.keys();await Promise.all(keys.filter(k=>k.startsWith("liscine-shell-")&&k!==CACHE_NAME).map(k=>caches.delete(k)));await self.clients.claim()})())});
+self.addEventListener("fetch",event=>{const r=event.request;if(r.method!=="GET"||new URL(r.url).origin!==self.location.origin)return;const u=new URL(r.url),shell=u.pathname.endsWith("/")||/\/(index\.html|manifest\.webmanifest|app\.js|styles\.css|sw\.js)$/.test(u.pathname);if(shell){event.respondWith((async()=>{const c=await caches.open(CACHE_NAME);try{const fresh=await fetch(r,{cache:"no-store"});if(fresh.ok)await c.put(r,fresh.clone());return fresh}catch(e){const old=await c.match(r)||await c.match("./index.html");if(old)return old;throw e}})())}else event.respondWith((async()=>{const c=await caches.open(CACHE_NAME),hit=await c.match(r);if(hit)return hit;const res=await fetch(r);if(res.ok)await c.put(r,res.clone());return res})())});
