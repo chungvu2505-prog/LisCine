@@ -50,3 +50,6 @@ video#videoPlayer{display:block;width:100%;max-height:260px;background:#08090b;o
 .output-controls{grid-template-columns:auto minmax(220px,1.4fr) minmax(180px,1.5fr) minmax(180px,1fr) minmax(180px,1fr)}
 .output-controls .toggle-row{align-items:flex-start;min-width:0}
 @media(max-width:1050px){.output-controls{grid-template-columns:1fr 1fr}.output-controls .intensity-control,.output-controls .toggle-row{grid-column:span 2}}
+
+/* v8 luminance protection controls */
+.protection-control{min-width:160px}.protection-control .control-label{font-size:11px}.protection-control input{width:100%;accent-color:var(--accent);margin:12px 0 4px}.protection-control small{display:block;color:var(--green);font:9px "DM Mono";line-height:1.5}.tone-only{white-space:normal;line-height:1.5;padding:10px 12px;min-width:150px}@media(max-width:1050px){.protection-control,.tone-only{grid-column:span 2}}@media(max-width:700px){.protection-control,.tone-only{grid-column:auto}.tone-only{width:100%}}
