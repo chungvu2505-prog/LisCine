@@ -490,6 +490,64 @@ $("manualReset").addEventListener("click",()=>{const before=readManualState();fo
 document.querySelectorAll("[data-adjust-tab]").forEach(btn=>btn.addEventListener("click",()=>{const tab=btn.dataset.adjustTab;document.querySelectorAll("[data-adjust-tab]").forEach(b=>{const active=b===btn;b.classList.toggle("is-active",active);b.setAttribute("aria-selected",active?"true":"false")});$("manualAdjustments").hidden=tab!=="basic";$("outputControls").hidden=tab!=="copy"}));
 document.querySelectorAll("[data-adjust-mode]").forEach(btn=>btn.addEventListener("click",()=>{const mode=btn.dataset.adjustMode;document.querySelectorAll("[data-adjust-mode]").forEach(b=>{const active=b===btn;b.classList.toggle("is-active",active);b.setAttribute("aria-pressed",active?"true":"false")});$("manualAdjustments").dataset.mode=mode;$("manualAdvancedNote").hidden=mode!=="advanced";manualIds.forEach(id=>{$(id).step=id==="manualExposure"?(mode==="advanced"?"0.01":"0.05"):"1"})}));
 
+
+/* LisCine V55 · independent undo/redo/reset history for every adjustment */
+(function installPerControlHistory(){
+ const selectors=[
+  "#manualAdjustments input[type=range]",
+  "#outputControls input[type=range]",
+  ".advanced-controls input[type=range]",
+  ".advanced-controls input[type=checkbox]",
+  ".advanced-controls select"
+ ];
+ const controls=[...new Set(selectors.flatMap(q=>Array.from(document.querySelectorAll(q))))];
+ const read=el=>el.type==="checkbox"?!!el.checked:String(el.value);
+ const write=(el,value)=>{
+  if(el.type==="checkbox")el.checked=!!value;
+  else el.value=String(value);
+  el.dispatchEvent(new Event("input",{bubbles:true}));
+  el.dispatchEvent(new Event("change",{bubbles:true}));
+ };
+ const labelFor=el=>{
+  if(el.id){const l=document.querySelector('label[for="'+el.id+'"]');if(l)return l.textContent.trim()}
+  const wrap=el.closest("label");if(wrap)return wrap.textContent.trim();
+  return el.getAttribute("aria-label")||el.id||"Thông số";
+ };
+ controls.forEach(el=>{
+  if(el.dataset.historyReady==="true")return;
+  el.dataset.historyReady="true";
+  const state={undo:[],redo:[],last:read(el),busy:false};
+  const host=el.closest(".manual-slider,.intensity-control,.style-select,.protection-control,.mask-field,.toggle-row")||el.parentElement;
+  const head=host.querySelector(".manual-slider-heading,.control-label")||host;
+  const bar=document.createElement("span");
+  bar.className="setting-history";
+  bar.setAttribute("role","group");
+  bar.setAttribute("aria-label","Lịch sử riêng: "+labelFor(el));
+  const make=(kind,glyph,title,fn)=>{
+   const b=document.createElement("button");b.type="button";b.className="setting-history-button";b.textContent=glyph;b.title=title;b.setAttribute("aria-label",title+" · "+labelFor(el));b.addEventListener("click",fn);bar.appendChild(b);return b;
+  };
+  const update=()=>{
+   bar.children[0].disabled=!state.undo.length;
+   bar.children[1].disabled=!state.redo.length;
+   bar.children[2].disabled=String(read(el))===String(el.type==="checkbox"?el.defaultChecked:(el.defaultValue??el.getAttribute("value")??""));
+  };
+  const push=(stack,value)=>{stack.push(value);if(stack.length>40)stack.shift()};
+  const resetValue=()=>el.type==="checkbox"?el.defaultChecked:(el.defaultValue??el.getAttribute("value")??"");
+  const apply=value=>{
+   state.busy=true;write(el,value);state.last=read(el);state.busy=false;update();
+  };
+  make("undo","↶","Hoàn tác",()=>{if(!state.undo.length)return;push(state.redo,read(el));apply(state.undo.pop())});
+  make("redo","↷","Làm lại",()=>{if(!state.redo.length)return;push(state.undo,read(el));apply(state.redo.pop())});
+  make("reset","⟲","Đặt lại mục này",()=>{const now=read(el),initial=resetValue();if(String(now)===String(initial))return;push(state.undo,now);state.redo=[];apply(initial)});
+  if(head===host)host.appendChild(bar);else head.appendChild(bar);
+  el.addEventListener("change",()=>{
+   const now=read(el);if(!state.busy&&String(now)!==String(state.last)){push(state.undo,state.last);state.redo=[];state.last=now}update();
+  });
+  el.addEventListener("input",update);
+  update();
+ });
+})();
+
 function updateLabels(){$("intensityValue").textContent=$("intensity").value+"%";$("saturationValue").textContent=$("saturation").value+"%";$("styleIntensityValue").textContent=$("styleIntensity").value+"%"}
 function rerender(){updateLabels();invalidate();if(s.mode==="video"&&s.sourceStats&&s.refStats){renderFrame({playing:!$("videoPlayer").paused})}else if(s.mode==="image"&&s.refStats&&s.sourceImage)renderFrame()}
 ["intensity","saturation","styleIntensity","stylePreset"].forEach(id=>$(id).addEventListener(id==="stylePreset"?"change":"input",rerender));
