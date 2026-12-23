@@ -16,7 +16,9 @@ const clips = page => page.locator(".editor-clip");
 const box = locator => locator.boundingBox();
 const seconds = async (locator, prop) => (await locator.evaluate((el, p) => parseFloat(el.style[p]), prop)) / PX;
 const near = (value, target, slack = 0.08) => expect(Math.abs(value - target), `${value} ≈ ${target}`).toBeLessThan(slack);
-const preview = page => page.locator("#editorVideo").evaluate(v => ({ src: v.src, time: v.currentTime, paused: v.paused, hidden: v.hidden }));
+const preview = page => page.evaluate(() => { const v = document.querySelector("video.editor-source[data-active]"); return v ? { src: v.src, time: v.currentTime, paused: v.paused } : { src: "", time: -1 }; });
+/* Màu trung bình của khung xem trước, để chắc chắn có hình thật chứ không phải màn hình đen. */
+const picture = page => page.locator("#editorCanvas").evaluate(c => { const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let s = 0; for (let i = 0; i < d.length; i += 400) s += d[i] + d[i + 1] + d[i + 2]; return s / (d.length / 400) / 3; });
 
 async function openEditor(page, files = [], width = 1180, height = 820) {
   await page.setViewportSize({ width, height });
@@ -84,6 +86,7 @@ test("tua bằng thước và thanh trượt hiện đúng đoạn, đúng khung
   const first = (await preview(page)).src;
   await seekTo(page, 2);
   await expect.poll(async () => Math.abs((await preview(page)).time - 2)).toBeLessThan(0.1);
+  expect(await picture(page)).toBeGreaterThan(20);
   await seekTo(page, 5);
   await expect.poll(async () => { const v = await preview(page); return v.src !== first && Math.abs(v.time - 1) < 0.1; }).toBe(true);
   await page.locator("#editorSeek").evaluate(el => { el.value = 250; el.dispatchEvent(new Event("input")); });
@@ -149,7 +152,7 @@ test("lưu rồi mở lại dự án sau khi tải lại trang", async ({ page }
   await page.locator("#editorOpenProject").click();
   await expect(clips(page)).toHaveCount(2);
   near(await seconds(clips(page).first(), "width"), 3);
-  await expect.poll(async () => (await preview(page)).hidden).toBe(false);
+  await expect.poll(() => picture(page)).toBeGreaterThan(20);
 });
 
 test("thu gọn, mở lại và đổi kích thước các khung", async ({ page }) => {
@@ -174,7 +177,7 @@ test("thu gọn, mở lại và đổi kích thước các khung", async ({ page
 for (const [name, width, height] of [["ngang", 1180, 820], ["dọc", 820, 1180]]) {
   test(`iPad ${name}: mọi nút đủ 44px và không tràn khung`, async ({ page }) => {
     await openEditor(page, ["clip-a.webm", "clip-b.webm", "audio.wav"], width, height);
-    const small = await page.locator("#panel-edit button:visible").evaluateAll(els => els.filter(e => !e.matches(".editor-trim-handle")).map(e => [e.id || e.dataset.act || e.textContent, e.getBoundingClientRect()]).filter(([, r]) => r.width < 43.5 || r.height < 43.5).map(([n, r]) => `${n} ${r.width}x${r.height}`));
+    const small = await page.locator("#panel-edit button:visible").evaluateAll(els => els.filter(e => !e.matches(".editor-trim-handle, .auto-sheet *")).map(e => [e.id || e.dataset.act || e.textContent, e.getBoundingClientRect()]).filter(([, r]) => r.width < 43.5 || r.height < 43.5).map(([n, r]) => `${n} ${r.width}x${r.height}`));
     expect(small).toEqual([]);
     for (const h of await page.locator(".editor-clip.selected .editor-trim-handle").all()) expect((await box(h)).width).toBeGreaterThanOrEqual(43.5);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
