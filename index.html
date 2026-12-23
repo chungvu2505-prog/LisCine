@@ -37,11 +37,11 @@
 <section class="mask-tools" aria-labelledby="maskToolsTitle">
  <div class="mask-tools-heading"><div><h4 id="maskToolsTitle">AI Mask · Khoanh vùng tự động</h4><p>Tách người và phông nền trực tiếp trên thiết bị.</p></div><label class="mask-enable"><input id="maskEnabled" type="checkbox"><span>Tách vùng</span></label></div>
  <div class="mask-controls" id="maskControls">
-  <label class="mask-field">Vùng áp dụng<select id="maskTarget"><option value="subject">Chủ thể / nhân vật</option><option value="background">Background</option></select></label>
-  <label class="mask-field"><span>Phơi sáng <output id="maskExposureValue">0.0 EV</output></span><input id="maskExposure" type="range" min="-2" max="2" step="0.1" value="0"></label>
-  <label class="mask-field"><span>Tương phản <output id="maskContrastValue">0</output></span><input id="maskContrast" type="range" min="-100" max="100" step="1" value="0"></label>
-  <label class="mask-field"><span>Độ mềm biên <output id="maskFeatherValue">35%</output></span><input id="maskFeather" type="range" min="0" max="100" step="1" value="35"></label>
-  <label class="mask-field"><span>Cường độ vùng <output id="maskStrengthValue">100%</output></span><input id="maskStrength" type="range" min="0" max="100" step="1" value="100"></label>
+  <label class="mask-field">Vùng áp dụng<select id="maskTarget"><option value="background" selected>Background</option><option value="subject">Chủ thể / nhân vật</option></select></label>
+  <label class="mask-field"><span>Phơi sáng <output id="maskExposureValue">-0.4 EV</output></span><input id="maskExposure" type="range" min="-2" max="2" step="0.1" value="-0.4"></label>
+  <label class="mask-field"><span>Tương phản <output id="maskContrastValue">18</output></span><input id="maskContrast" type="range" min="-100" max="100" step="1" value="18"></label>
+  <label class="mask-field"><span>Độ mềm biên <output id="maskFeatherValue">45%</output></span><input id="maskFeather" type="range" min="0" max="100" step="1" value="45"></label>
+  <label class="mask-field"><span>Cường độ vùng <output id="maskStrengthValue">80%</output></span><input id="maskStrength" type="range" min="0" max="100" step="1" value="80"></label>
  </div>
  <p id="maskStatus" class="mask-status" role="status">Tắt. Bật “Tách vùng” để tải mô hình AI miễn phí và nhận diện người.</p>
  <p class="mask-note">Hiện hỗ trợ tự động tách người / background trong video. Khoanh chọn vật thể bất kỳ và theo dõi mask riêng sẽ được bổ sung ở giai đoạn tiếp theo.</p>
