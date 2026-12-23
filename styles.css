@@ -680,3 +680,19 @@ button:disabled{opacity:1;color:var(--text-secondary)}
 #panel-color .manual-history button:not(:disabled):hover{background:#302b3b;border-color:#81729b}
 #panel-color .manual-history button:disabled{opacity:.48!important;color:#8d8798!important;background:#1b1a20!important;border-color:#35323d!important;cursor:not-allowed}
 @media(max-width:760px){#panel-color .manual-history button{width:31px;min-width:31px;height:31px;min-height:31px}}
+
+/* LisCine v31: danh sách nhiều video, chọn từng clip để xem trước */
+#panel-color .video-queue-heading{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:4px;color:var(--text-secondary);font-size:12px;line-height:1.2}
+#panel-color .video-queue-heading output{color:var(--text-accent);font-size:11px;white-space:nowrap}
+#panel-color .source-picker-label{font-size:11px;line-height:1.1;color:var(--text-secondary)}
+#panel-color .video-queue{display:grid;gap:5px;max-height:220px;overflow:auto;overscroll-behavior:contain}
+#panel-color .video-queue-empty{margin:0;padding:10px 8px;border:1px dashed #45404f;border-radius:8px;color:var(--text-secondary);font-size:11px;line-height:1.35;text-align:center}
+#panel-color .video-queue-row{display:flex;align-items:stretch;gap:5px;min-width:0}
+#panel-color .video-queue-select{display:flex;align-items:center;gap:8px;flex:1;min-width:0;padding:7px 8px;border:1px solid #393541;border-radius:8px;background:#17161d;color:var(--text-primary);text-align:left}
+#panel-color .video-queue-row.is-active .video-queue-select{border-color:var(--text-accent);background:#24202b}
+#panel-color .video-queue-number{flex:0 0 27px;color:var(--text-accent);font-size:11px;font-variant-numeric:tabular-nums}
+#panel-color .video-queue-meta{display:grid;gap:2px;min-width:0;flex:1}
+#panel-color .video-queue-name{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;line-height:1.2}
+#panel-color .video-queue-size{color:var(--text-secondary);font-size:10px;line-height:1.1}
+#panel-color .video-queue-remove{flex:0 0 30px;width:30px;min-width:30px;padding:0;border:1px solid #393541;border-radius:8px;background:#17161d;color:var(--text-secondary);font-size:18px;line-height:1}
+#panel-color .video-queue-remove:active{background:#302640}

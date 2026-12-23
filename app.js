@@ -1,6 +1,6 @@
 (()=>{"use strict";
 const $=id=>document.getElementById(id),MAX_EDGE=1280,SAMPLE_EDGE=420,EPS=1e-5;
-const s={video:null,videoUrl:null,sourceFile:null,sourceImage:null,reference:null,refStats:null,refBalanceGains:[1,1,1],referenceUrl:null,referenceFile:null,sourceFrames:[],sourceStats:null,sourceGains:[1,1,1],analysisToken:0,isAnalyzing:false,analysisPromise:null,analysisPromiseKey:null,analysisCompletedKey:null,analysisRunCount:0,previewSamples:[],lastLutAudit:null,raf:0,frameCallback:0,lastPaint:0,isProcessing:false,lastStats:null,mode:"video",lastError:"",webgl:null,webglProgram:null,webglVideoTexture:null,webglLutTexture:null,webglVao:null,webglError:"",webglLutKey:"",webglBypass:false,webglReady:false};
+const s={video:null,videoUrl:null,sourceFile:null,sourceQueue:[],activeSourceIndex:-1,sourceImage:null,reference:null,refStats:null,refBalanceGains:[1,1,1],referenceUrl:null,referenceFile:null,sourceFrames:[],sourceStats:null,sourceGains:[1,1,1],analysisToken:0,isAnalyzing:false,analysisPromise:null,analysisPromiseKey:null,analysisCompletedKey:null,analysisRunCount:0,previewSamples:[],lastLutAudit:null,raf:0,frameCallback:0,lastPaint:0,isProcessing:false,lastStats:null,mode:"video",lastError:"",webgl:null,webglProgram:null,webglVideoTexture:null,webglLutTexture:null,webglVao:null,webglError:"",webglLutKey:"",webglBypass:false,webglReady:false};
 const clamp=(v,a=0,b=1)=>Number.isFinite(v)?Math.max(a,Math.min(b,v)):a;
 const status=t=>{$("status").textContent=t};
 function diagnose(error){const v=$("videoPlayer"),states=["Chưa có dữ liệu","Đã nhận thông tin","Có khung hình hiện tại","Có dữ liệu phát tiếp","Đủ dữ liệu phát"];$("diagFile").textContent=s.video?s.video.name:"Chưa";$("diagSize").textContent=v.videoWidth?v.videoWidth+" × "+v.videoHeight:"Chưa có";$("diagReady").textContent=v.readyState+" · "+(states[v.readyState]||"Không xác định");$("diagError").textContent=error||s.lastError||"Không có";$("playButton").disabled=!s.video||v.readyState<2;$("updateFrameButton").disabled=!s.video||v.readyState<2||!s.refStats}
@@ -79,8 +79,35 @@ async function loadReferenceVideo(file){
  }catch(e){console.error(e);s.refStats=null;invalidate();status("Lỗi phân tích video mẫu: "+(e.message||"Không đọc được video."))}
  finally{if(url)URL.revokeObjectURL(url);v.removeAttribute("src");v.load()}
 }
+function renderVideoQueue(){
+ const list=$("videoQueue"),count=$("videoQueueCount");if(!list||!count)return;list.replaceChildren();count.textContent=s.sourceQueue.length+" video";
+ if(!s.sourceQueue.length){const empty=document.createElement("p");empty.className="video-queue-empty";empty.textContent="Chưa có video. Bấm dấu cộng để thêm một hoặc nhiều video.";list.append(empty);return}
+ s.sourceQueue.forEach((file,index)=>{const row=document.createElement("div");row.className="video-queue-row"+(index===s.activeSourceIndex?" is-active":"");
+ const select=document.createElement("button");select.type="button";select.className="video-queue-select";select.setAttribute("aria-pressed",index===s.activeSourceIndex?"true":"false");select.title="Xem trước "+file.name;
+ const number=document.createElement("span");number.className="video-queue-number";number.textContent=String(index+1).padStart(2,"0");
+ const name=document.createElement("span");name.className="video-queue-name";name.textContent=file.name;
+ const size=document.createElement("small");size.className="video-queue-size";size.textContent=formatFileSize(file.size);
+ const meta=document.createElement("span");meta.className="video-queue-meta";meta.append(name,size);select.append(number,meta);select.addEventListener("click",()=>{if(s.sourceFile!==file)setVideo(file)});
+ const remove=document.createElement("button");remove.type="button";remove.className="video-queue-remove";remove.textContent="×";remove.setAttribute("aria-label","Xóa "+file.name+" khỏi danh sách");remove.addEventListener("click",()=>removeQueuedVideo(index));row.append(select,remove);list.append(row);
+ });
+}
+function removeQueuedVideo(index){
+ if(index<0||index>=s.sourceQueue.length)return;const wasActive=s.sourceQueue[index]===s.sourceFile;s.sourceQueue.splice(index,1);
+ if(wasActive){const next=s.sourceQueue[Math.min(index,s.sourceQueue.length-1)];if(next){setVideo(next)}else{stopLoop();s.analysisToken++;s.isAnalyzing=false;s.analysisCompletedKey=null;const v=$("videoPlayer");v.pause();v.removeAttribute("src");v.load();if(s.videoUrl)URL.revokeObjectURL(s.videoUrl);s.videoUrl=null;s.video=null;s.sourceFile=null;s.sourceFrames=[];s.sourceStats=null;s.lastStats=null; s.mode="video";$("videoMeta").textContent="Chưa chọn video";$("playbackPlaceholder").hidden=false;$("playbackPlaceholder").textContent="Thêm video vào danh sách để xem trước";invalidate();diagnose();status("Danh sách video đã được làm trống.")}}
+ else if(s.activeSourceIndex>index)s.activeSourceIndex--;
+ renderVideoQueue();
+}
+function addVideos(files){
+ const incoming=Array.from(files||[]),allowed=incoming.filter(file=>{const ext=(file.name.split(".").pop()||"").toLowerCase();return file.type.startsWith("video/")||["mp4","mov","m4v","webm"].includes(ext)});
+ const invalid=incoming.length-allowed.length;let added=0;
+ for(const file of allowed){if(s.sourceQueue.some(item=>item.name===file.name&&item.size===file.size&&item.lastModified===file.lastModified))continue;s.sourceQueue.push(file);added++}
+ renderVideoQueue();if(invalid)status(invalid+" tệp không phải video đã được bỏ qua.");
+ if(!s.sourceFile&&s.sourceQueue.length)setVideo(s.sourceQueue[0]);else if(added)status("Đã thêm "+added+" video vào danh sách. Chọn từng video để xem trước và áp màu.");else if(!invalid)status("Các video đã có trong danh sách.");
+}
 function setVideo(file){
  if(!file)return;
+ s.activeSourceIndex=s.sourceQueue.indexOf(file);if(s.activeSourceIndex<0){s.sourceQueue.push(file);s.activeSourceIndex=s.sourceQueue.length-1}
+ renderVideoQueue();
  const ext=(file.name.split(".").pop()||"").toLowerCase(),allowed=["mp4","mov","m4v","webm"];
  if(!file.type.startsWith("video/")&&!allowed.includes(ext)){status("Tệp không có định dạng video được hỗ trợ.");return}
  stopLoop();s.analysisToken++;s.isAnalyzing=false;s.analysisCompletedKey=null;s.sourceFile=file;s.sourceFrames=[];s.sourceStats=null;s.sourceGains=[1,1,1];s.lastStats=null;
@@ -156,7 +183,7 @@ async function maybeAutoProcess(){
 }
 $("pickVideoButton").addEventListener("click",()=>{const input=$("videoInput");input.value="";input.click()});
 $("pickReferenceButton").addEventListener("click",()=>{const input=$("referenceVideoInput");input.value="";input.click()});
-$("videoInput").addEventListener("change",e=>{const file=e.target.files&&e.target.files[0];e.target.value="";if(file)setVideo(file)});
+$("videoInput").addEventListener("change",e=>{const files=Array.from(e.target.files||[]);e.target.value="";if(files.length)addVideos(files)});
 $("referenceInput").addEventListener("change",e=>loadReferenceImage(e.target.files[0]));
 $("referenceVideoInput").addEventListener("change",e=>{const file=e.target.files&&e.target.files[0];e.target.value="";if(file)loadReferenceVideo(file)});
 $("stillInput").addEventListener("change",e=>loadStill(e.target.files[0]));
