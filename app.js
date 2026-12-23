@@ -107,7 +107,7 @@ function navigateSourceSlide(direction){
 }
 function removeQueuedVideo(index){
  if(index<0||index>=s.sourceQueue.length)return;const wasActive=s.sourceQueue[index]===s.sourceFile;s.sourceQueue.splice(index,1);
- if(wasActive){const next=s.sourceQueue[Math.min(index,s.sourceQueue.length-1)];if(next){setVideo(next)}else{stopLoop();s.analysisToken++;s.isAnalyzing=false;s.analysisCompletedKey=null;const v=$("videoPlayer");v.pause();v.removeAttribute("src");v.load();if(s.videoUrl)URL.revokeObjectURL(s.videoUrl);s.videoUrl=null;s.video=null;s.sourceFile=null;s.sourceFrames=[];s.sourceStats=null;s.lastStats=null; s.mode="video";$("videoMeta").textContent="Chưa chọn video";$("playbackPlaceholder").hidden=false;$("playbackPlaceholder").textContent="Thêm video vào danh sách để xem trước";invalidate();diagnose();status("Danh sách video đã được làm trống.")}}
+ if(wasActive){const next=s.sourceQueue[Math.min(index,s.sourceQueue.length-1)];if(next){setVideo(next)}else{stopLoop();s.analysisToken++;s.isAnalyzing=false;s.analysisCompletedKey=null;const v=$("videoPlayer");v.pause();v.removeAttribute("src");v.load();if(s.videoUrl)URL.revokeObjectURL(s.videoUrl);s.videoUrl=null;s.video=null;s.sourceFile=null;s.activeSourceIndex=-1;s.sourceFrames=[];s.sourceStats=null;s.lastStats=null; s.mode="video";$("videoMeta").textContent="Chưa chọn video";$("playbackPlaceholder").hidden=false;$("playbackPlaceholder").textContent="Thêm video vào danh sách để xem trước";invalidate();diagnose();status("Danh sách video đã được làm trống.")}}
  else if(s.activeSourceIndex>index)s.activeSourceIndex--;
  renderVideoQueue();
 }
