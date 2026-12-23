@@ -1180,3 +1180,41 @@ button:disabled{opacity:1;color:var(--text-secondary)}
   transform:translateY(-50%)!important;
  }
 }
+
+
+/* LisCine V48: drive preview panel from the document scroll on iPad/tablet.
+   The grid spacer preserves layout; JS positions the actual preview in the viewport. */
+@media(min-width:761px){
+ #panel-color .color-stage-grid{
+  display:grid!important;
+  grid-template-columns:minmax(0,1.35fr) minmax(280px,.85fr)!important;
+  grid-template-areas:"preview controls"!important;
+  align-items:start!important;
+  column-gap:12px!important;
+  row-gap:0!important;
+ }
+ #panel-color .color-stage-grid>.result-section{
+  grid-area:preview!important;
+  position:relative!important;
+  top:auto!important;
+  align-self:start!important;
+  min-width:0!important;
+  margin-top:12px!important;
+ }
+ #panel-color .color-stage-grid>.control-panel{
+  grid-area:controls!important;
+  align-self:stretch!important;
+  min-width:0!important;
+  margin-top:12px!important;
+ }
+ #panel-color .preview-follow-spacer{grid-area:preview;visibility:hidden;pointer-events:none;min-width:0}
+ #panel-color .result-section.is-scroll-following{
+  position:fixed!important;
+  z-index:60!important;
+  margin:0!important;
+  align-self:start!important;
+  max-height:calc(100dvh - 96px - env(safe-area-inset-top));
+  overflow:visible!important;
+ }
+}
+@media(max-width:760px){#panel-color .preview-follow-spacer{display:none!important}}
