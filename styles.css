@@ -1100,3 +1100,49 @@ button:disabled{opacity:1;color:var(--text-secondary)}
  height:16px!important;
  font-size:8px!important;
 }
+
+
+/* LisCine V46: keep preview panel and its purple scroll rail attached to page scroll */
+@media(min-width:1001px){
+ #panel-color{
+  grid-template-areas:
+   "nav nav nav"
+   "sources preview controls"
+   "export export export"
+   "status status status"
+   "footer footer footer"!important;
+  align-items:stretch!important;
+ }
+ #panel-color .result-section{
+  grid-area:preview!important;
+  position:sticky!important;
+  top:max(88px,calc(env(safe-area-inset-top) + 82px))!important;
+  align-self:start!important;
+  height:max-content!important;
+  z-index:30!important;
+ }
+ #panel-color .control-panel{grid-area:controls!important;align-self:stretch!important}
+ #panel-color .preview-scroll-rail{position:absolute!important;top:50%!important;transform:translateY(-50%)!important}
+}
+@media(min-width:761px) and (max-width:1000px){
+ #panel-color{
+  grid-template-areas:
+   "nav nav"
+   "sources sources"
+   "preview controls"
+   "export export"
+   "status status"
+   "footer footer"!important;
+  align-items:stretch!important;
+ }
+ #panel-color .result-section{
+  grid-area:preview!important;
+  position:sticky!important;
+  top:max(88px,calc(env(safe-area-inset-top) + 82px))!important;
+  align-self:start!important;
+  height:max-content!important;
+  z-index:30!important;
+ }
+ #panel-color .control-panel{grid-area:controls!important;align-self:stretch!important}
+ #panel-color .preview-scroll-rail{position:absolute!important;top:50%!important;transform:translateY(-50%)!important}
+}
