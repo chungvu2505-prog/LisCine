@@ -11,7 +11,7 @@ const state = {
   files: [], clips: [],
   tracks: [newTrack("t1", "T1 · Chữ", "text"), newTrack("v1", "V1 · Hình ảnh", "video"), newTrack("v2", "V2 · Hình ảnh", "video"), newTrack("a1", "A1 · Âm thanh", "audio")],
   selected: null, playhead: 0, zoom: 70, duration: 30, playing: false, raf: 0, lastFrame: 0, stalled: 0,
-  history: [], future: [], audioPlayers: new Map(), drawer: "", aspect: "16:9", auto: null, holding: 0
+  history: [], future: [], audioPlayers: new Map(), drawer: "", aspect: "16:9", auto: null
 };
 
 /* ---------- Tiện ích ---------- */
@@ -152,7 +152,8 @@ function makeThumbs(files) {
     if (f.thumbs || kind === "audio" || !state.files.includes(f)) return;
     try { f.thumbs = kind === "image" ? [{ t: 0, url: await imageThumb(getUrl(f)) }] : (await analyzeFootage(getUrl(f), { quick: true })).thumbs; } catch { f.thumbs = []; }
     renderMedia();
-    if (!state.holding) renderTimeline();
+    /* Chỉ thay ảnh trong từng đoạn, không vẽ lại cả dòng thời gian kẻo làm hụt thao tác chạm. */
+    for (const el of $("editorTracks").querySelectorAll(".editor-clip")) { const c = getClip(el.dataset.clip); if (c?.fileId === f.id) el.querySelector(".editor-clip-film").innerHTML = filmOf(c, state.zoom); }
   });
 }
 const thumbAt = (file, t) => file?.thumbs?.reduce((a, b) => Math.abs(b.t - t) < Math.abs(a.t - t) ? b : a, file.thumbs[0])?.url;
@@ -209,9 +210,7 @@ function lockedNotice(c) { if (!isLocked(c)) return false; setStatus("Lớp đan
 /* ---------- Kéo và cắt đoạn ---------- */
 function trackPointer(el, e, onMove, onEnd) {
   el.setPointerCapture(e.pointerId);
-  state.holding++;
   const finish = cancelled => ev => {
-    state.holding--;
     el.removeEventListener("pointermove", onMove);
     el.removeEventListener("pointerup", up);
     el.removeEventListener("pointercancel", cancel);
