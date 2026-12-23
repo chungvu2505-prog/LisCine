@@ -230,10 +230,11 @@ function makeThumbs(files) {
     const kind = kindOf(f.type);
     if (f.thumbs || kind === "audio" || !state.files.includes(f)) return;
     try { f.thumbs = kind === "image" ? [{ t: 0, url: await imageThumb(getUrl(f)) }] : (await analyzeFootage(getUrl(f), { quick: true })).thumbs; } catch { f.thumbs = []; }
-    renderMedia();
-    /* Chỉ thay ảnh trong từng đoạn, không vẽ lại cả dòng thời gian kẻo làm hụt thao tác chạm. */
+    /* Chỉ thay ảnh của đúng mục, không vẽ lại danh sách kẻo làm hụt thao tác chạm. */
+    const item = $("editorMediaList").querySelector(`[data-file="${f.id}"] .thumb`), url = thumbAt(f, (f.duration || 0) / 2);
+    if (item && url) { item.style.backgroundImage = `url(${url})`; item.textContent = ""; }
     for (const node of $("editorTracks").querySelectorAll(".clip")) { const c = getClip(node.dataset.clip); if (c?.fileId === f.id) node.querySelector(".film").innerHTML = filmOf(c, state.zoom); }
-    grade.onThumb();
+    grade.onThumb(f.id);
   });
 }
 const thumbAt = (file, t) => file?.thumbs?.reduce((a, b) => Math.abs(b.t - t) < Math.abs(a.t - t) ? b : a, file.thumbs[0])?.url;
@@ -257,7 +258,7 @@ function renderMedia() {
   if (!found.length) list.innerHTML = '<p class="hint">Không có file khớp từ khóa.</p>';
   for (const file of found) {
     const kind = kindOf(file.type), thumb = thumbAt(file, (file.duration || 0) / 2);
-    const b = el(`<button type="button" class="media-item" title="Thêm vào cuối dòng thời gian"><span class="thumb"${thumb ? ` style="background-image:url(${thumb})"` : ""}>${thumb ? "" : { audio: "♫", image: "▧", video: "▶" }[kind]}</span><span class="media-text"><strong>${esc(file.name)}</strong><small class="mono">${file.duration ? fmt(file.duration) : "Ảnh"}</small><small>${labelsOf(file).slice(0, 4).map(esc).join(" · ")}</small></span></button>`);
+    const b = el(`<button type="button" class="media-item" data-file="${file.id}" title="Thêm vào cuối dòng thời gian"><span class="thumb"${thumb ? ` style="background-image:url(${thumb})"` : ""}>${thumb ? "" : { audio: "♫", image: "▧", video: "▶" }[kind]}</span><span class="media-text"><strong>${esc(file.name)}</strong><small class="mono">${file.duration ? fmt(file.duration) : "Ảnh"}</small><small>${labelsOf(file).slice(0, 4).map(esc).join(" · ")}</small></span></button>`);
     b.addEventListener("click", () => {
       const before = snap(), clip = appendClip(file);
       if (!clip) return;

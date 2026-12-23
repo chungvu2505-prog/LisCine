@@ -171,7 +171,7 @@ export function initGrade(api) {
     host.innerHTML = list.length ? "" : '<p class="hint">Chưa có cảnh. Dựng ở bước 2 trước.</p>';
     list.forEach((c, i) => {
       const thumb = api.thumbAt(api.getFile(c.fileId), c.sourceIn + api.spanOf(c) / 2), hand = isManual(c.grade);
-      const b = el(`<button type="button" class="grade-clip" aria-pressed="${c.id === state.selected}"><span class="thumb"${thumb ? ` style="background-image:url(${thumb})"` : ""}></span><span class="media-text"><strong>Cảnh ${i + 1}</strong><small>${esc(c.name)}</small></span><span class="badge ${hand ? "" : c.grade ? "ok" : "none"}">${hand ? "Đã chỉnh tay" : c.grade ? "AI" : "Chưa chỉnh"}</span></button>`);
+      const b = el(`<button type="button" class="grade-clip" data-clip="${c.id}" aria-pressed="${c.id === state.selected}"><span class="thumb"${thumb ? ` style="background-image:url(${thumb})"` : ""}></span><span class="media-text"><strong>Cảnh ${i + 1}</strong><small>${esc(c.name)}</small></span><span class="badge ${hand ? "" : c.grade ? "ok" : "none"}">${hand ? "Đã chỉnh tay" : c.grade ? "AI" : "Chưa chỉnh"}</span></button>`);
       b.addEventListener("click", () => { state.selected = c.id; api.setPlayhead(c.start + Math.min(0.5, c.duration / 2)); api.refresh(); });
       host.append(b);
     });
@@ -222,5 +222,5 @@ export function initGrade(api) {
     x.stroke();
   }
   ready = true;
-  return { lutOf, render, onFrame, manual: c => isManual(c.grade), onThumb: () => { if (state.step === 3) renderClips(); } };
+  return { lutOf, render, onFrame, manual: c => isManual(c.grade), onThumb: id => { for (const b of $("gradeClips").querySelectorAll("[data-clip]")) { const c = api.getClip(b.dataset.clip), url = c?.fileId === id && api.thumbAt(api.getFile(id), c.sourceIn + api.spanOf(c) / 2); if (url) b.querySelector(".thumb").style.backgroundImage = `url(${url})`; } } };
 }
