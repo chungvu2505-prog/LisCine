@@ -105,6 +105,8 @@ function currentAnalysisKey(){
  return [analysisFileId(s.sourceFile),analysisFileId(reference),Number($("referenceCropTop").value)||0,Number($("referenceCropBottom").value)||0].join("|")
 }
 async function analyzeSourceVideo(){
+ const v=$("videoPlayer");
+ if(!s.video||!s.refStats||!v||v.readyState<2||!v.videoWidth||s.isAnalyzing)return;
  const key=currentAnalysisKey();
  if(s.analysisCompletedKey===key){console.info("[LisCine][ANALYSIS] SKIP already completed",key);return}
  if(s.analysisPromise&&s.analysisPromiseKey===key){console.info("[LisCine][ANALYSIS] SKIP duplicate request",key);return s.analysisPromise}
