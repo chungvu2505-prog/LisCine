@@ -27,7 +27,7 @@ test("tách đoạn tại đầu phát và hít dính khi kéo",async({page})=>{
   await openEditor(page);
   await page.locator("#editorFiles").setInputFiles([fixture("clip-a.webm"),fixture("clip-b.webm")]);
   await expect(page.locator(".editor-clip")).toHaveCount(2);
-  const lane=page.locator(".editor-track-lane").first(),box=await lane.boundingBox();
+  await page.locator(".editor-clip").first().click();\n  const lane=page.locator(".editor-track-lane").first(),box=await lane.boundingBox();
   await page.mouse.click(box.x+70,box.y+25);
   await page.locator("#editorSplit").click();
   await expect(page.locator(".editor-clip")).toHaveCount(3);
