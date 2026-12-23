@@ -1182,10 +1182,11 @@ button:disabled{opacity:1;color:var(--text-secondary)}
 }
 
 
-/* LisCine V48: drive preview panel from the document scroll on iPad/tablet.
-   The grid spacer preserves layout; JS positions the actual preview in the viewport. */
+/* LisCine V49: position preview in grid coordinates from the document scroll.
+   This avoids fixed-position containing-block behavior in iPad Safari. */
 @media(min-width:761px){
  #panel-color .color-stage-grid{
+  position:relative!important;
   display:grid!important;
   grid-template-columns:minmax(0,1.35fr) minmax(280px,.85fr)!important;
   grid-template-areas:"preview controls"!important;
@@ -1209,7 +1210,7 @@ button:disabled{opacity:1;color:var(--text-secondary)}
  }
  #panel-color .preview-follow-spacer{grid-area:preview;visibility:hidden;pointer-events:none;min-width:0}
  #panel-color .result-section.is-scroll-following{
-  position:fixed!important;
+  position:absolute!important;
   z-index:60!important;
   margin:0!important;
   align-self:start!important;

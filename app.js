@@ -384,6 +384,8 @@ function syncPreviewFollow(){
  previewFollowSpacer.style.width=slot.width+"px";
  const pageY=window.scrollY||document.documentElement.scrollTop||0;
  const panelStart=slot.top+pageY;
+ const gridRect=previewFollowGrid.getBoundingClientRect();
+ const controlsRect=previewFollowControls.getBoundingClientRect();
  const stickyTop=Math.max(82,(window.visualViewport?.offsetTop||0)+82);
  if(pageY<panelStart-stickyTop){
   previewFollowPanel.classList.remove("is-scroll-following");
@@ -392,11 +394,12 @@ function syncPreviewFollow(){
   previewFollowPanel.style.removeProperty("width");
   return;
  }
- const controlsBottom=previewFollowControls.getBoundingClientRect().bottom+pageY;
- const top=Math.min(stickyTop,controlsBottom-pageY-panelHeight);
+ // Absolute positioning inside the grid avoids iOS Safari's fixed-position
+ // containing-block quirks. Recompute against viewport coordinates on every scroll.
+ const targetViewportTop=Math.min(stickyTop,controlsRect.bottom-panelHeight);
  previewFollowPanel.classList.add("is-scroll-following");
- previewFollowPanel.style.top=top+"px";
- previewFollowPanel.style.left=slot.left+"px";
+ previewFollowPanel.style.top=(targetViewportTop-gridRect.top)+"px";
+ previewFollowPanel.style.left=(slot.left-gridRect.left)+"px";
  previewFollowPanel.style.width=slot.width+"px";
 }
 if("ResizeObserver" in window&&previewFollowGrid&&previewFollowControls){
