@@ -1,6 +1,6 @@
 (()=>{"use strict";
 const $=id=>document.getElementById(id),MAX_EDGE=1280,SAMPLE_EDGE=420,EPS=1e-5;
-const s={video:null,videoUrl:null,sourceFile:null,sourceImage:null,reference:null,refStats:null,refBalanceGains:[1,1,1],referenceUrl:null,referenceFile:null,sourceFrames:[],sourceStats:null,sourceGains:[1,1,1],analysisToken:0,isAnalyzing:false,analysisPromise:null,analysisPromiseKey:null,analysisCompletedKey:null,analysisRunCount:0,previewSamples:[],lastLutAudit:null,raf:0,frameCallback:0,lastPaint:0,isProcessing:false,lastStats:null,mode:"video",lastError:""};
+const s={video:null,videoUrl:null,sourceFile:null,sourceImage:null,reference:null,refStats:null,refBalanceGains:[1,1,1],referenceUrl:null,referenceFile:null,sourceFrames:[],sourceStats:null,sourceGains:[1,1,1],analysisToken:0,isAnalyzing:false,analysisPromise:null,analysisPromiseKey:null,analysisCompletedKey:null,analysisRunCount:0,previewSamples:[],lastLutAudit:null,raf:0,frameCallback:0,lastPaint:0,isProcessing:false,lastStats:null,mode:"video",lastError:"",webgl:null,webglProgram:null,webglVideoTexture:null,webglLutTexture:null,webglVao:null,webglError:"",webglLutKey:"",webglBypass:false,webglReady:false};
 const clamp=(v,a=0,b=1)=>Number.isFinite(v)?Math.max(a,Math.min(b,v)):a;
 const status=t=>{$("status").textContent=t};
 function diagnose(error){const v=$("videoPlayer"),states=["HAVE_NOTHING","HAVE_METADATA","HAVE_CURRENT_DATA","HAVE_FUTURE_DATA","HAVE_ENOUGH_DATA"];$("diagFile").textContent=s.video?s.video.name:"Chưa";$("diagSize").textContent=v.videoWidth?v.videoWidth+" × "+v.videoHeight:"Chưa có";$("diagReady").textContent=v.readyState+" · "+(states[v.readyState]||"UNKNOWN");$("diagError").textContent=error||s.lastError||"Không có";$("playButton").disabled=!s.video||v.readyState<2;$("updateFrameButton").disabled=!s.video||v.readyState<2||!s.refStats}
@@ -161,9 +161,41 @@ $("videoPlayer").addEventListener("error",()=>{const code=$("videoPlayer").error
 $("videoPlayer").addEventListener("play",()=>{diagnose();startLoop()});
 $("videoPlayer").addEventListener("pause",()=>{stopLoop();if(!s.isAnalyzing)renderFrame();diagnose()});
 $("videoPlayer").addEventListener("seeked",()=>{if(!s.isAnalyzing)renderFrame();diagnose()});
-$("videoPlayer").addEventListener("timeupdate",()=>{if($("videoPlayer").paused&&!s.isAnalyzing)renderFrame();diagnose()});
+$("videoPlayer").addEventListener("timeupdate",()=>{if($("videoPlayer").paused&&!s.isAnalyzing)renderFrame();updatePlaybackTime();diagnose()});$("videoPlayer").addEventListener("durationchange",updatePlaybackTime);
 function stopLoop(){if(s.raf)cancelAnimationFrame(s.raf);s.raf=0;const v=$("videoPlayer");if(s.frameCallback&&v.cancelVideoFrameCallback){v.cancelVideoFrameCallback(s.frameCallback);s.frameCallback=0}}
-function startLoop(){stopLoop();s.lastPaint=0;const v=$("videoPlayer");if(typeof v.requestVideoFrameCallback==="function"){const tick=now=>{s.frameCallback=0;if(v.paused||v.ended)return;if(now-s.lastPaint>=120&&!s.isProcessing&&v.readyState>=2){renderFrame({playing:true});s.lastPaint=now}if(!v.paused&&!v.ended)s.frameCallback=v.requestVideoFrameCallback(tick)};s.frameCallback=v.requestVideoFrameCallback(tick);return}const tick=t=>{if(v.paused||v.ended){s.raf=0;return}if(t-s.lastPaint>=120&&!s.isProcessing){if(v.readyState>=2)renderFrame({playing:true});s.lastPaint=t}s.raf=requestAnimationFrame(tick)};s.raf=requestAnimationFrame(tick)}
+function startLoop(){stopLoop();s.lastPaint=0;const v=$("videoPlayer");if(typeof v.requestVideoFrameCallback==="function"){const tick=now=>{s.frameCallback=0;if(v.paused||v.ended)return;if(v.readyState>=2){drawLutVideoFrame();if(now-s.lastPaint>=120&&!s.isProcessing){renderFrame({playing:true});s.lastPaint=now}}if(!v.paused&&!v.ended)s.frameCallback=v.requestVideoFrameCallback(tick)};s.frameCallback=v.requestVideoFrameCallback(tick);return}const tick=t=>{if(v.paused||v.ended){s.raf=0;return}if(v.readyState>=2){drawLutVideoFrame();if(t-s.lastPaint>=120&&!s.isProcessing){renderFrame({playing:true});s.lastPaint=t}}s.raf=requestAnimationFrame(tick)};s.raf=requestAnimationFrame(tick)}
+
+function updatePlaybackTime(){const v=$("videoPlayer"),fmt=t=>{if(!Number.isFinite(t)||t<0)return"00:00";return String(Math.floor(t/60)).padStart(2,"0")+":"+String(Math.floor(t%60)).padStart(2,"0")};$("previewCurrentTime").textContent=fmt(v.currentTime);$("previewDuration").textContent=fmt(v.duration);if(Number.isFinite(v.duration)&&v.duration>0&&!$("previewSeek").matches(":active"))$("previewSeek").value=String(Math.round(v.currentTime/v.duration*1000));$("previewSeek").disabled=!Number.isFinite(v.duration)||v.duration<=0}
+function showNativeVideoFallback(message){s.webglReady=false;const v=$("videoPlayer");$("playbackFrame").classList.add("webgl-unavailable");$("videoLutCanvas").hidden=true;$("playbackPlaceholder").hidden=true;v.controls=true;v.hidden=false;v.muted=false;$("webglStatus").textContent=message+" Có thể phát bản gốc bằng trình phát thiết bị; không có xem trước LUT.";}
+function compileWebGLShader(gl,type,source){const sh=gl.createShader(type);gl.shaderSource(sh,source);gl.compileShader(sh);if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS)){const msg=gl.getShaderInfoLog(sh)||"Không biên dịch được bộ đổ bóng WebGL.";gl.deleteShader(sh);throw Error(msg)}return sh}
+function initVideoLutWebGL(){
+ if(s.webglReady)return true;if(s.webglError)return false;
+ try{const cv=$("videoLutCanvas"),gl=cv.getContext("webgl2",{alpha:false,antialias:false,preserveDrawingBuffer:false,powerPreference:"high-performance"});
+  if(!gl)throw Error("Thiết bị hoặc trình duyệt không hỗ trợ WebGL 2. Không thể xem trước LUT 33³ trên video.");
+  if(gl.getParameter(gl.MAX_3D_TEXTURE_SIZE)<33)throw Error("Thiết bị không hỗ trợ kết cấu LUT 3D kích thước 33³.");
+  const vertex=`#version 300 es
+precision highp float;out vec2 vUV;void main(){vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));vUV=p*0.5;gl_Position=vec4(p*2.0-1.0,0.0,1.0);}`;
+  const fragment=`#version 300 es
+precision highp float;precision highp sampler3D;uniform sampler2D uVideo;uniform sampler3D uLut;uniform int uLutSize;uniform bool uBypass;in vec2 vUV;out vec4 outColor;
+vec3 lutSample(vec3 rgb){float n=float(uLutSize-1);vec3 p=clamp(rgb,0.0,1.0)*n;ivec3 lo=ivec3(floor(p));ivec3 hi=min(lo+ivec3(1),ivec3(uLutSize-1));vec3 f=fract(p);
+vec3 c000=texelFetch(uLut,ivec3(lo.x,lo.y,lo.z),0).rgb;vec3 c100=texelFetch(uLut,ivec3(hi.x,lo.y,lo.z),0).rgb;vec3 c010=texelFetch(uLut,ivec3(lo.x,hi.y,lo.z),0).rgb;vec3 c110=texelFetch(uLut,ivec3(hi.x,hi.y,lo.z),0).rgb;
+vec3 c001=texelFetch(uLut,ivec3(lo.x,lo.y,hi.z),0).rgb;vec3 c101=texelFetch(uLut,ivec3(hi.x,lo.y,hi.z),0).rgb;vec3 c011=texelFetch(uLut,ivec3(lo.x,hi.y,hi.z),0).rgb;vec3 c111=texelFetch(uLut,ivec3(hi.x,hi.y,hi.z),0).rgb;
+return mix(mix(mix(c000,c100,f.x),mix(c010,c110,f.x),f.y),mix(mix(c001,c101,f.x),mix(c011,c111,f.x),f.y),f.z);}
+void main(){vec4 src=texture(uVideo,vUV);outColor=vec4(uBypass?src.rgb:lutSample(src.rgb),src.a);}`;
+  const vs=compileWebGLShader(gl,gl.VERTEX_SHADER,vertex),fs=compileWebGLShader(gl,gl.FRAGMENT_SHADER,fragment),program=gl.createProgram();gl.attachShader(program,vs);gl.attachShader(program,fs);gl.linkProgram(program);gl.deleteShader(vs);gl.deleteShader(fs);
+  if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program)||"Không liên kết được chương trình WebGL.");
+  const vao=gl.createVertexArray();gl.bindVertexArray(vao);const vt=gl.createTexture();gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,vt);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  const lt=gl.createTexture();gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_3D,lt);gl.texParameteri(gl.TEXTURE_3D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_3D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_3D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_3D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_3D,gl.TEXTURE_WRAP_R,gl.CLAMP_TO_EDGE);
+  gl.useProgram(program);gl.uniform1i(gl.getUniformLocation(program,"uVideo"),0);gl.uniform1i(gl.getUniformLocation(program,"uLut"),1);gl.uniform1i(gl.getUniformLocation(program,"uLutSize"),33);
+  s.webgl=gl;s.webglProgram=program;s.webglVideoTexture=vt;s.webglLutTexture=lt;s.webglVao=vao;s.webglReady=true;cv.hidden=false;$("playbackPlaceholder").hidden=true;$("webglStatus").textContent="WebGL 2 sẵn sàng. LUT 33³ dùng cùng dữ liệu sáu chữ số với tệp .cube.";return true;
+ }catch(e){s.webglError=e.message||"Không khởi tạo được WebGL 2.";showNativeVideoFallback(s.webglError);return false}
+}
+function syncWebGLLut(snapshot){if(!s.webglReady||!snapshot)return false;const n=Number($("lutSize").value)||33,key=JSON.stringify([snapshot.source,snapshot.reference,snapshot.params,snapshot.autoBalance,snapshot.sourceGains,n]);if(key===s.webglLutKey)return true;
+try{if(n!==17&&n!==33)throw Error("Kích thước LUT xem trước không được hỗ trợ.");const ctx=validateLutContext(snapshot),data=new Float32Array(n*n*n*4);let i=0;for(let b=0;b<n;b++)for(let g=0;g<n;g++)for(let r=0;r<n;r++){const rgb=mappedLutRgb(r/(n-1)*255,g/(n-1)*255,b/(n-1)*255,ctx).map(v=>Number(v.toFixed(6)));data[i++]=rgb[0];data[i++]=rgb[1];data[i++]=rgb[2];data[i++]=1}
+const gl=s.webgl;gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_3D,s.webglLutTexture);gl.texImage3D(gl.TEXTURE_3D,0,gl.RGBA32F,n,n,n,0,gl.RGBA,gl.FLOAT,data);gl.uniform1i(gl.getUniformLocation(s.webglProgram,"uLutSize"),n);const err=gl.getError();if(err!==gl.NO_ERROR)throw Error("Không thể nạp LUT "+n+"³ vào GPU (mã WebGL "+err+").");s.webglLutKey=key;$("webglStatus").textContent="Đang xem toàn bộ video bằng LUT "+n+"³ · cùng dữ liệu với tệp .cube.";return true}catch(e){s.webglError=e.message||"Không thể tạo LUT xem trước.";showNativeVideoFallback(s.webglError);status(s.webglError);return false}}
+function drawLutVideoFrame(){const gl=s.webgl,v=$("videoPlayer"),cv=$("videoLutCanvas");if(!s.webglReady||!gl||!v||v.readyState<2||!v.videoWidth||!s.lastStats)return;if(!syncWebGLLut(s.lastStats))return;
+try{const wh=fit(v.videoWidth,v.videoHeight,1920);if(cv.width!==wh[0]||cv.height!==wh[1]){cv.width=wh[0];cv.height=wh[1]}gl.viewport(0,0,cv.width,cv.height);gl.useProgram(s.webglProgram);gl.bindVertexArray(s.webglVao);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,s.webglVideoTexture);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,1);gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL,gl.NONE);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,v);gl.uniform1i(gl.getUniformLocation(s.webglProgram,"uBypass"),s.webglBypass?1:0);gl.drawArrays(gl.TRIANGLES,0,3)}catch(e){s.webglError=e.message||"Lỗi khi xử lý video bằng WebGL.";showNativeVideoFallback(s.webglError);status(s.webglError)}}
+function prepareLutPlayback(){if(s.mode!=="video"||!s.video||!s.refStats||!s.sourceStats){status("Hãy chọn video của bạn và video màu mẫu, rồi chờ phân tích hoàn tất.");return false}if(!s.lastStats){renderFrame();if(!s.lastStats){status("Chưa có dữ liệu màu để tạo LUT xem trước.");return false}}if(!initVideoLutWebGL())return false;if(!syncWebGLLut(s.lastStats))return false;drawLutVideoFrame();$("originalHoldButton").disabled=false;$("previewSeek").disabled=false;return true}
 function getFrame(maxEdge){const v=$("videoPlayer");if(s.mode==="image"&&s.sourceImage)return s.sourceImage.getContext("2d",{willReadFrequently:true}).getImageData(0,0,s.sourceImage.width,s.sourceImage.height);if(!v||v.readyState<2||v.videoWidth<=0)return null;const wh=fit(v.videoWidth,v.videoHeight,maxEdge||MAX_EDGE),c=canvas(wh[0],wh[1]),ctx=c.getContext("2d",{willReadFrequently:true});if(!ctx)throw Error("Không tạo được canvas đọc video.");ctx.drawImage(v,0,0,wh[0],wh[1]);const im=ctx.getImageData(0,0,wh[0],wh[1]);release(c);return im}
 function renderFrame(options){
  if(s.isProcessing||s.isAnalyzing)return;s.isProcessing=true;
@@ -183,7 +215,7 @@ function renderFrame(options){
   clip.style.clipPath="inset(0 0 0 "+$("compareRange").value+"%)";$("resultBadge").textContent="ĐÃ ÁP MÀU · LUT DÙNG CHUNG";
   const rect=comparison.getBoundingClientRect();for(const cv of [before,after]){cv.style.width=rect.width+"px";cv.style.height=rect.height+"px"}
   const sample=[];for(let gy=0;gy<5;gy++)for(let gx=0;gx<5;gx++){const x=Math.min(w-1,Math.floor((gx+.5)*w/5)),y=Math.min(h-1,Math.floor((gy+.5)*h/5)),i=(y*w+x)*4;sample.push([frame.data[i],frame.data[i+1],frame.data[i+2]])}s.previewSamples=sample;
-  s.lastStats={source:sourceStats,reference:s.refStats,params:p,autoBalance:$("autoBalance").checked,sourceGains:gains};
+  s.lastStats={source:sourceStats,reference:s.refStats,params:p,autoBalance:$("autoBalance").checked,sourceGains:gains};if(s.webglReady)syncWebGLLut(s.lastStats);if(!playing&&s.webglReady)drawLutVideoFrame();
   $("exportButton").disabled=false;$("exportHaldButton").disabled=false;
   if(!playing)status("Đã tự áp màu · "+(s.mode==="video"?"LUT thống nhất cho toàn video":"ảnh gốc thử nghiệm")+" · "+w+" × "+h+".");
   diagnose()
@@ -191,8 +223,16 @@ function renderFrame(options){
  finally{s.isProcessing=false}
 }
 $("updateFrameButton").addEventListener("click",()=>renderFrame());
-$("playButton").addEventListener("click",async()=>{const v=$("videoPlayer");if(v.paused){try{await v.play()}catch(e){status("Safari không thể phát video. Hãy chạm nút phát trên trình phát.")}}else v.pause()});
+$("playButton").addEventListener("click",()=>{const v=$("videoPlayer");if(v.paused){const ready=prepareLutPlayback();v.muted=false;if(!ready&&s.webglError){const p=v.play();if(p&&p.catch)p.catch(()=>status("Trình duyệt không thể phát video nguồn."));return}if(!ready)return;const p=v.play();if(p&&p.catch)p.catch(()=>status("Safari không thể phát video. Hãy chạm lại nút phát."))}else v.pause()});
 $("videoPlayer").addEventListener("play",()=>{$("playButton").textContent="Ⅱ TẠM DỪNG"});$("videoPlayer").addEventListener("pause",()=>{$("playButton").textContent="▶ PHÁT"});
+
+$("lutSize").addEventListener("change",()=>{s.webglLutKey="";if(s.webglReady&&s.lastStats){syncWebGLLut(s.lastStats);drawLutVideoFrame()}});
+$("previewSeek").addEventListener("input",()=>{const v=$("videoPlayer");if(Number.isFinite(v.duration)&&v.duration>0){v.currentTime=Number($("previewSeek").value)/1000*v.duration;updatePlaybackTime()}});
+$("previewFullscreen").addEventListener("click",async()=>{const box=$("playbackFrame");try{if(document.fullscreenElement)await document.exitFullscreen();else if(box.requestFullscreen)await box.requestFullscreen();else if(box.webkitRequestFullscreen)box.webkitRequestFullscreen();else status("Trình duyệt này chưa hỗ trợ toàn màn hình cho khung xem.")}catch(e){status("Không thể mở toàn màn hình trên thiết bị này.")}});
+function setOriginalBypass(value){s.webglBypass=!!value;if(s.webglReady)drawLutVideoFrame();$("originalHoldButton").setAttribute("aria-pressed",s.webglBypass?"true":"false")}
+$("originalHoldButton").addEventListener("pointerdown",e=>{e.preventDefault();setOriginalBypass(true);try{$("originalHoldButton").setPointerCapture(e.pointerId)}catch(_){}});
+["pointerup","pointercancel","pointerleave","lostpointercapture"].forEach(name=>$("originalHoldButton").addEventListener(name,()=>setOriginalBypass(false)));
+$("originalHoldButton").addEventListener("contextmenu",e=>e.preventDefault());
 $("compareRange").addEventListener("input",()=>{$("afterClip").style.clipPath="inset(0 0 0 "+$("compareRange").value+"%)";$("compareLine").style.left=$("compareRange").value+"%"});
 function updateLabels(){$("intensityValue").textContent=$("intensity").value+"%";$("saturationValue").textContent=$("saturation").value+"%";$("styleIntensityValue").textContent=$("styleIntensity").value+"%"}
 function rerender(){updateLabels();invalidate();if(s.mode==="video"&&s.sourceStats&&s.refStats){if($("videoPlayer").paused)renderFrame()}else if(s.mode==="image"&&s.refStats&&s.sourceImage)renderFrame()}
@@ -256,9 +296,9 @@ $("exportButton").addEventListener("click",()=>{
   const errors=[];for(const rgb of s.previewSamples){const direct=mappedLutRgb(rgb[0],rgb[1],rgb[2],ctx).map(v=>Math.round(v*255)/255),lut=interpolateCube(values,size,rgb);for(let k=0;k<3;k++)errors.push(Math.abs(direct[k]-lut[k])*255)}
   const mean=errors.reduce((sum,x)=>sum+x,0)/errors.length,max=Math.max(...errors);
   s.lastLutAudit={size,points:s.previewSamples.length,meanAbsoluteChannelError:mean,maxAbsoluteChannelError:max,unit:"8-bit RGB",method:"Trilinear interpolation of generated .cube versus direct preview transform",timestamp:new Date().toISOString()};
-  const audit=$("lutAudit");if(audit)audit.textContent="Sai số .cube so với xem trước: MAE "+mean.toFixed(3)+" / 255 · Max "+max.toFixed(3)+" / 255 · "+s.previewSamples.length+" điểm.";
+  const audit=$("lutAudit");if(audit)audit.textContent="Sai số .cube so với xem trước: Trung bình "+mean.toFixed(3)+" / 255 · Lớn nhất "+max.toFixed(3)+" / 255 · "+s.previewSamples.length+" điểm.";
   downloadBlob(blob,size===33?"liscine33.cube":"liscine17.cube");
-  status("Đã xuất "+(size===33?"liscine33.cube":"liscine17.cube")+" · "+expected.toLocaleString("en-US")+" điểm màu · Sai số xem trước: MAE "+mean.toFixed(3)+" / 255, Max "+max.toFixed(3)+" / 255.")
+  status("Đã xuất "+(size===33?"liscine33.cube":"liscine17.cube")+" · "+expected.toLocaleString("en-US")+" điểm màu · Sai số xem trước: Trung bình "+mean.toFixed(3)+" / 255, lớn nhất "+max.toFixed(3)+" / 255.")
  }catch(e){console.error(e);status("Không thể xuất LUT: "+(e.message||"lỗi không xác định"))}
 });
 $("exportButton").disabled=true;
