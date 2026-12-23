@@ -810,3 +810,59 @@ button:disabled{opacity:1;color:var(--text-secondary)}
   #panel-color .mask-tools{grid-column:1}
   #panel-color .mask-controls{grid-template-columns:minmax(0,1fr)}
 }
+
+
+/* LisCine v36: one central monitor for comparison and full-video playback */
+#panel-color .comparison{position:relative;isolation:isolate;overflow:hidden}
+#panel-color .preview-playback-frame{position:absolute;inset:0;z-index:5;width:100%;height:100%;min-height:0;max-height:none;margin:0;padding:0;border:0;border-radius:inherit;background:#090a0d!important;box-shadow:none!important}
+#panel-color .preview-playback-frame[hidden]{display:none!important}
+#panel-color .preview-playback-frame #videoLutCanvas{display:block;width:100%;height:100%;max-width:100%;max-height:100%;object-fit:contain;background:#090a0d}
+#panel-color .comparison.is-playback-view>canvas,
+#panel-color .comparison.is-playback-view>.after-clip,
+#panel-color .comparison.is-playback-view>.compare-line,
+#panel-color .comparison.is-playback-view>.image-label{visibility:hidden}
+#panel-color .preview-fullscreen-button{position:absolute;right:8px;bottom:8px;z-index:8;display:grid;place-items:center;width:36px;height:36px;min-width:36px;min-height:36px;padding:0;border:1px solid rgba(255,255,255,.3);border-radius:9px;background:rgba(12,13,18,.78);color:#fff;font-size:22px;line-height:1;backdrop-filter:blur(8px)}
+#panel-color .preview-fullscreen-button:active{background:rgba(74,62,94,.9)}
+#panel-color .preview-inline-controls{display:grid;grid-template-columns:auto auto minmax(70px,1fr) auto;align-items:center;gap:6px;margin:6px 0 0;padding:0;border:0;background:transparent}
+#panel-color .preview-inline-controls #playButton{grid-column:1;min-width:78px;min-height:36px;padding:0 12px}
+#panel-color .preview-inline-controls .playback-time{font-size:10px;white-space:nowrap}
+#panel-color .preview-inline-controls #previewSeek{grid-column:3;min-width:0;width:100%;min-height:30px;margin:0;accent-color:#c9b5ed}
+#panel-color .preview-inline-controls #previewCurrentTime{grid-column:2}
+#panel-color .preview-inline-controls #previewDuration{grid-column:4}
+#panel-color .preview-inline-controls .original-hold{grid-column:1/-1;width:100%;min-height:32px;margin:0;font-size:10px}
+#panel-color .preview-inline-status{margin:5px 1px 0;font-size:9px;line-height:1.25}
+#panel-color:fullscreen{width:100vw;height:100vh;max-width:none;padding:0;background:#050506}
+#panel-color .comparison:fullscreen{width:100vw;height:100vh;max-height:none;border:0;border-radius:0;background:#050506}
+#panel-color .comparison:fullscreen .preview-playback-frame{position:absolute;inset:0;width:100%;height:100%;border-radius:0}
+#panel-color .comparison:fullscreen .preview-fullscreen-button{right:18px;bottom:18px;width:44px;height:44px}
+#panel-color .result-section:fullscreen{width:100vw;height:100vh;padding:0;background:#050506}
+@media(min-width:1001px){
+ #panel-color{grid-template-areas:"nav nav nav" "sources preview controls" "export export export" "status status status" "footer footer footer"}
+ #panel-color .result-section{grid-area:preview;position:sticky;top:max(8px,calc(50svh - 185px));align-self:start;z-index:20;min-width:0}
+ #panel-color .control-panel{grid-area:controls;align-self:start}
+ #panel-color .input-area{grid-area:sources;align-self:start}
+ #panel-color .export-area{grid-area:export}
+ #panel-color .comparison{height:clamp(220px,34vh,340px);min-height:210px}
+}
+@media(min-width:761px) and (max-width:1000px){
+ #panel-color{display:grid;grid-template-columns:minmax(0,.88fr) minmax(0,1.12fr);grid-template-areas:"nav nav" "sources sources" "preview controls" "export export" "status status" "footer footer";align-items:start;column-gap:10px;row-gap:9px}
+ #panel-color>.section-nav{grid-area:nav}
+ #panel-color .input-area{grid-area:sources}
+ #panel-color .result-section{grid-area:preview;position:sticky;top:max(8px,calc(50svh - 175px));align-self:start;z-index:20;min-width:0}
+ #panel-color .control-panel{grid-area:controls;align-self:start;max-width:none;width:100%}
+ #panel-color .export-area{grid-area:export}
+ #panel-color>.status-line{grid-area:status}
+ #panel-color>footer{grid-area:footer}
+ #panel-color .comparison{height:clamp(210px,30vh,350px);min-height:200px}
+ #panel-color .manual-slider-list{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:760px){
+ #panel-color .result-section{position:sticky;top:8px;z-index:20;align-self:stretch}
+ #panel-color .comparison{height:clamp(190px,48vw,310px);min-height:180px}
+ #panel-color .preview-inline-controls{grid-template-columns:auto auto minmax(45px,1fr) auto;gap:4px}
+ #panel-color .preview-inline-controls #playButton{min-width:66px;padding:0 8px;font-size:11px}
+ #panel-color .preview-fullscreen-button{width:32px;height:32px;min-width:32px;min-height:32px;font-size:19px}
+}
+@media (orientation:landscape) and (min-width:761px){
+ #panel-color .result-section{top:max(8px,calc(50svh - 175px))}
+}

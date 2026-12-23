@@ -347,7 +347,11 @@ function renderFrame(options){
 
 $("updateFrameButton").addEventListener("click",()=>maybeAutoProcess());
 $("playButton").addEventListener("click",()=>{const v=$("videoPlayer");if(v.paused){const ready=prepareLutPlayback();v.muted=false;if(!ready&&s.webglError){const p=v.play();if(p&&p.catch)p.catch(()=>status("Trình duyệt không thể phát video nguồn."));return}if(!ready)return;const p=v.play();if(p&&p.catch)p.catch(()=>status("Safari không thể phát video. Hãy chạm lại nút phát."))}else v.pause()});
-$("videoPlayer").addEventListener("play",()=>{$("playButton").textContent="Ⅱ Tạm dừng"});$("videoPlayer").addEventListener("pause",()=>{$("playButton").textContent="▶ Phát"});
+function setPreviewPlaybackView(show){const box=$("comparison"),frame=$("playbackFrame");if(show){frame.hidden=false;box.classList.add("is-playback-view")}else if(document.fullscreenElement!==box){frame.hidden=true;box.classList.remove("is-playback-view")}}
+$("videoPlayer").addEventListener("play",()=>{$("playButton").textContent="Ⅱ Tạm dừng";setPreviewPlaybackView(true)});
+$("videoPlayer").addEventListener("pause",()=>{$("playButton").textContent="▶ Phát";setPreviewPlaybackView(false)});
+document.addEventListener("fullscreenchange",()=>{if(document.fullscreenElement!==$("comparison")&&$("videoPlayer").paused)setPreviewPlaybackView(false)});
+document.addEventListener("webkitfullscreenchange",()=>{if(!document.webkitFullscreenElement&&$("videoPlayer").paused)setPreviewPlaybackView(false)});
 
 function updateMaskLabels(){
  $("maskExposureValue").textContent=(Number($("maskExposure").value)>0?"+":"")+Number($("maskExposure").value).toFixed(1)+" EV";
@@ -371,7 +375,7 @@ $("maskEnabled").addEventListener("change",async()=>{
 updateMaskLabels();
 $("lutSize").addEventListener("change",()=>{s.webglLutKey="";if(s.webglReady&&s.lastStats){syncWebGLLut(s.lastStats);drawLutVideoFrame()}});
 $("previewSeek").addEventListener("input",()=>{const v=$("videoPlayer");if(Number.isFinite(v.duration)&&v.duration>0){v.currentTime=Number($("previewSeek").value)/1000*v.duration;updatePlaybackTime()}});
-$("previewFullscreen").addEventListener("click",async()=>{const box=$("playbackFrame");try{if(document.fullscreenElement)await document.exitFullscreen();else if(box.requestFullscreen)await box.requestFullscreen();else if(box.webkitRequestFullscreen)box.webkitRequestFullscreen();else status("Trình duyệt này chưa hỗ trợ toàn màn hình cho khung xem.")}catch(e){status("Không thể mở toàn màn hình trên thiết bị này.")}});
+$("previewFullscreen").addEventListener("click",async()=>{const box=$("comparison");if(!s.webglReady&&s.lastStats)prepareLutPlayback();if(s.webglReady)drawLutVideoFrame();setPreviewPlaybackView(true);try{if(document.fullscreenElement)await document.exitFullscreen();else if(box.requestFullscreen)await box.requestFullscreen();else if(box.webkitRequestFullscreen)box.webkitRequestFullscreen();else status("Trình duyệt này chưa hỗ trợ toàn màn hình cho khung xem.")}catch(e){status("Không thể mở toàn màn hình trên thiết bị này.")}});
 function setOriginalBypass(value){s.webglBypass=!!value;if(s.webglReady)drawLutVideoFrame();$("originalHoldButton").setAttribute("aria-pressed",s.webglBypass?"true":"false")}
 $("originalHoldButton").addEventListener("pointerdown",e=>{e.preventDefault();setOriginalBypass(true);try{$("originalHoldButton").setPointerCapture(e.pointerId)}catch(_){}});
 ["pointerup","pointercancel","pointerleave","lostpointercapture"].forEach(name=>$("originalHoldButton").addEventListener(name,()=>setOriginalBypass(false)));
