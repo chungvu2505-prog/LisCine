@@ -15,6 +15,14 @@ test("LUT 3D được nạp với cờ lật ảnh GPU đặt về 0 trước te
   assert.ok(reset >= 0, "phải đặt UNPACK_FLIP_Y_WEBGL về 0 trước khi nạp LUT 3D");
 });
 
+test("luồng nạp khung hình video đặt lại cờ lật về 1 trước texImage2D", () => {
+  const start = app.indexOf("function drawLutVideoFrame");
+  const upload = app.indexOf("gl.texImage2D", start);
+  const reset = app.slice(start, upload).search(/gl\.pixelStorei\(gl\.UNPACK_FLIP_Y_WEBGL,\s*1\)/);
+  assert.ok(start >= 0 && upload > start, "phải tìm thấy luồng nạp khung hình video");
+  assert.ok(reset >= 0, "phải đặt lại cờ lật ảnh video về 1 trước texImage2D");
+});
+
 test("mục Dựng không còn ký tự tiếng Trung", () => {
   assert.doesNotMatch(editor, /[\u3400-\u9fff]/u);
 });
