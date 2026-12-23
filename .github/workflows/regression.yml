@@ -17,18 +17,17 @@ jobs:
           node-version: 22
       - run: node --test tests/*.test.mjs
   browser-e2e:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Cài Chromium và công cụ tạo video thử
+      - name: Cài Playwright và công cụ tạo video thử
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg
           npm install --no-save @playwright/test@1.56.1
-          npx playwright install --with-deps chromium
       - name: Tạo video và âm thanh thử nghiệm thật
         run: |
           mkdir -p tests/fixtures
@@ -36,6 +35,8 @@ jobs:
           ffmpeg -hide_banner -loglevel error -f lavfi -i testsrc2=size=640x360:rate=24 -f lavfi -i sine=frequency=660 -t 2 -c:v libvpx -b:v 500k -c:a libopus tests/fixtures/clip-b.webm
           ffmpeg -hide_banner -loglevel error -f lavfi -i sine=frequency=880 -t 3 tests/fixtures/audio.wav
       - name: Thao tác thật trên Chromium
+        env:
+          CHROMIUM_PATH: /usr/bin/google-chrome
         run: npx playwright test
       - uses: actions/upload-artifact@v4
         if: always()
