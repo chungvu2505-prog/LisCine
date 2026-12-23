@@ -529,3 +529,26 @@ button:disabled{opacity:1;color:var(--text-secondary)}
   #panel-color>footer{order:6;display:flex;flex-wrap:wrap;gap:8px;width:100%;margin:0}
   #panel-color .source-grid{grid-template-columns:minmax(0,1fr)!important}
 }
+
+
+/* Tối giản hai thẻ chọn nguồn video */
+#panel-color .input-area{padding:14px}
+#panel-color .compact-source-heading{align-items:flex-start;margin:0;gap:10px}
+#panel-color .compact-source-heading .step{flex:0 0 auto;min-width:34px;text-align:center;padding:5px 7px}
+#panel-color .compact-source-heading>div{min-width:0}
+#panel-color .compact-source-heading h3{margin:0;font-size:var(--type-card);font-weight:600;line-height:1.15}
+#panel-color .compact-source-heading p{margin:3px 0 0;color:var(--text-secondary);font-size:var(--type-caption);line-height:1.3}
+#panel-color .source-card{gap:7px;padding:12px}
+#panel-color .source-picker{min-height:68px;padding:0;gap:0}
+#panel-color .source-picker-plus{width:56px;height:56px;min-width:56px;min-height:56px;font-size:30px}
+#panel-color .file-meta{margin:0;color:var(--text-secondary);font-size:var(--type-caption);line-height:1.35;overflow-wrap:anywhere;min-width:0}
+#panel-color .reference-well{min-height:0}
+#panel-color .reference-well video,#panel-color .reference-well img{display:block;max-width:100%;max-height:180px;object-fit:contain}
+#panel-color .source-options{margin-top:10px}
+#panel-color .source-options-content{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;padding-top:12px}
+#panel-color .source-option-group{min-width:0;padding:10px;border:1px solid var(--line);border-radius:8px}
+#panel-color .source-option-group h4{margin:0 0 5px;font-size:var(--type-body);font-weight:600}
+#panel-color .source-option-group .crop-grid{grid-template-columns:1fr}
+#panel-color .source-option-group .crop-grid p{font-size:var(--type-caption)}
+#panel-color .source-option-group .diagnostic-grid{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:7px 10px}
+@media(max-width:600px){#panel-color .source-options-content{grid-template-columns:1fr}}
