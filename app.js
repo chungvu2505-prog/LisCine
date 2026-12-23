@@ -146,7 +146,7 @@ async function performSourceAnalysis(){
  finally{
   if(token===s.analysisToken){s.isAnalyzing=false;try{if(Number.isFinite(originalTime)&&Math.abs(v.currentTime-originalTime)>.02)await seekTo(v,originalTime)}catch(e){console.error(e);status("Đã phân tích nhưng không thể quay lại vị trí phát ban đầu: "+(e.message||"lỗi tua video."))}}
  }
- if(token===s.analysisToken&&s.sourceStats&&s.refStats){renderFrame();$("playButton").disabled=false;status("Đã tự áp màu · thống kê chung từ "+s.sourceFrames.length+" khung hình video của tôi và video mẫu.");if(!wasPaused)try{await v.play()}catch(e){status("Đã phân tích xong. Chạm nút phát để tiếp tục video.")}}
+ if(token===s.analysisToken&&s.sourceStats&&s.refStats){renderFrame();if(s.lastStats)prepareLutPlayback();$("playButton").disabled=false;status("Đã tự áp màu · thống kê chung từ "+s.sourceFrames.length+" khung hình video của tôi và video mẫu.");if(!wasPaused)try{await v.play()}catch(e){status("Đã phân tích xong. Chạm nút phát để tiếp tục video.")}}
 }
 async function maybeAutoProcess(){
  if(!s.refStats)return;

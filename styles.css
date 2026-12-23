@@ -499,3 +499,33 @@ button:disabled{opacity:1;color:var(--text-secondary)}
 
 .home-card strong,.card-copy strong{font-size:var(--type-card);font-weight:600}
 .compare-line span{background:#302640;color:var(--text-primary)}
+
+
+/* LisCine · Sửa bố cục theo phản hồi Tech Lead */
+#panel-color .source-grid{grid-template-columns:minmax(0,1fr)!important}
+#panel-color .source-card{width:100%;min-width:0}
+#panel-color .advanced-controls>summary{white-space:normal;overflow-wrap:normal;word-break:normal;hyphens:none}
+#panel-color .stage-heading{display:flex;align-items:center;gap:12px;min-width:0}
+#panel-color .stage-heading h2{min-width:0;overflow-wrap:normal;word-break:normal}
+#panel-color .result-section>.stage-heading{margin:0 0 12px}
+#panel-color button:disabled,
+#panel-color .copy-color-button:disabled,
+#panel-color .export-main-button:disabled{opacity:1!important;color:var(--text-primary)!important;filter:none!important;background:#292630!important;border-color:#817b8b!important}
+#panel-color .status-line{color:var(--text-primary)}
+@media(min-width:1001px){
+  #panel-color{grid-template-columns:minmax(280px,25%) minmax(340px,1fr) minmax(320px,31%);grid-template-areas:"nav nav nav" "sources preview controls" "sources playback controls" "export export export" "status status status" "footer footer footer"}
+  #panel-color .source-grid{grid-template-columns:minmax(0,1fr)!important}
+  #panel-color>.status-line{grid-area:status;order:5}
+  #panel-color>footer{grid-area:footer;display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;width:100%;margin:0}
+}
+@media(max-width:1000px){
+  #panel-color{display:flex;flex-direction:column;gap:9px}
+  #panel-color .input-area{order:0}
+  #panel-color .result-section{order:1}
+  #panel-color .control-panel{order:2}
+  #panel-color .playback-area{order:3}
+  #panel-color .export-area{order:4}
+  #panel-color>.status-line{order:5;width:100%;margin:0}
+  #panel-color>footer{order:6;display:flex;flex-wrap:wrap;gap:8px;width:100%;margin:0}
+  #panel-color .source-grid{grid-template-columns:minmax(0,1fr)!important}
+}
