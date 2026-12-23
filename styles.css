@@ -1444,11 +1444,16 @@ button:disabled{opacity:1;color:var(--text-secondary)}
 #panel-color .wb-inline code{overflow-wrap:anywhere}
 @media(max-width:520px){#panel-color .wb-inline .pair{grid-template-columns:1fr}}
 
-/* LisCine V64: màn hình review độc lập cho cân bằng trắng và chỉnh sáng */
-#panel-color .wb-review-section{margin-top:20px;padding-top:14px;border-top:1px solid var(--line);min-width:0}
-#panel-color .wb-review-section .preview-panel-label{display:flex;align-items:center;gap:7px;min-height:23px;margin:0 0 7px;color:var(--text-primary);font-size:12px;font-weight:600}
-#panel-color .wb-review-section .result-badge{margin-left:auto;max-width:58%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#panel-color .wb-review-comparison{height:clamp(220px,40vw,390px);margin-top:6px}
+
+/* LisCine V65: chuyển hai chế độ review trong cùng một khung xem trước */
+#panel-color .preview-mode-switch{display:flex;align-items:center;gap:7px;min-height:34px;margin:3px 0 7px;padding:5px 7px;border:1px solid var(--line);background:var(--panel);border-radius:8px}
+#panel-color .preview-mode-button{appearance:none;border:0;background:transparent;color:var(--text-secondary);padding:6px 8px;min-height:30px;font:inherit;font-size:11px;line-height:1.25;border-radius:5px;cursor:pointer}
+#panel-color .preview-mode-button.is-active{background:var(--accent);color:var(--text-primary);font-weight:650}
+#panel-color .preview-mode-separator{color:var(--text-secondary);opacity:.65;font-size:12px}
+#panel-color .preview-mode-switch .result-badge{margin-left:auto;max-width:34%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:9px;padding:5px 6px}
+#panel-color #lutReviewMode[hidden],#panel-color .wb-review-section[hidden]{display:none!important}
+#panel-color .wb-review-section{margin:0;padding:0;border:0;min-width:0}
+#panel-color .wb-review-comparison{height:clamp(230px,43vw,440px);margin-top:14px}
 #panel-color .wb-review-comparison video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#101114}
 #panel-color .wb-review-after-layer{position:absolute;inset:0;overflow:hidden;pointer-events:none}
 #panel-color .wb-review-after-layer[hidden]{display:none!important}
@@ -1460,4 +1465,11 @@ button:disabled{opacity:1;color:var(--text-secondary)}
 #panel-color .wb-review-playback button{min-height:36px;padding:6px 10px}
 #panel-color .wb-review-playback input{flex:1;min-width:35px}
 #panel-color .wb-review-note{margin:8px 0 0;font-size:10px}
-@media(max-width:520px){#panel-color .wb-review-comparison{height:245px}#panel-color .wb-review-playback{gap:5px}#panel-color .wb-review-playback .playback-time{font-size:9px}}
+@media(max-width:520px){
+ #panel-color .preview-mode-switch{gap:3px;flex-wrap:wrap}
+ #panel-color .preview-mode-button{font-size:10px;padding:6px 5px}
+ #panel-color .preview-mode-switch .result-badge{max-width:100%;margin-left:auto}
+ #panel-color .wb-review-comparison{height:250px}
+ #panel-color .wb-review-playback{gap:5px}
+ #panel-color .wb-review-playback .playback-time{font-size:9px}
+}
