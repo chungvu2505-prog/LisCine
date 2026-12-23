@@ -114,3 +114,47 @@ body.editor-mode .workspace{max-width:none;width:100%;height:100dvh;margin:0;pad
  .editor-toolbar{height:38px;flex-basis:38px}.editor-zoom input{width:70px}
 }
 @media(orientation:portrait) and (max-width:900px){#panel-edit.editor-workspace{height:100dvh}.editor-main{grid-template-rows:minmax(160px,1fr) 5px var(--timeline-h,230px)}}
+
+/* Phase 2 · responsive portrait workspace */
+.editor-nav{position:relative;flex-wrap:nowrap;white-space:nowrap;overflow:visible}
+.editor-nav #editorAddMenu{background:#292e36;border:1px solid #3b424d;color:#e5e9ef}
+.editor-add-menu{display:none;position:absolute;z-index:30;top:34px;left:88px;min-width:205px;padding:7px;background:#242830;border:1px solid #424a56;border-radius:7px;box-shadow:0 12px 30px #0009}
+.editor-add-menu span{display:block;padding:8px 10px;color:#9ba5b2;font-size:12px;white-space:nowrap}
+#panel-edit.show-add-menu .editor-add-menu{display:block}
+.portrait-drawer-button{display:none}
+.editor-track-controls{width:176px;flex-basis:176px}
+.editor-track-name{white-space:nowrap;overflow:visible;text-overflow:clip;font-size:11px;flex:1}
+.editor-trim-handle{position:absolute;z-index:3;top:0;bottom:0;width:9px;border:0;padding:0;background:#d4ffff88;touch-action:none}
+.editor-trim-handle.left{left:0;border-radius:3px 0 0 3px;cursor:ew-resize}
+.editor-trim-handle.right{right:0;border-radius:0 3px 3px 0;cursor:ew-resize}
+.editor-clip-head{padding-left:12px;padding-right:12px}
+#editorUndo:disabled,#editorRedo:disabled{opacity:.35;cursor:not-allowed}
+@media (orientation:portrait) and (min-width:651px) and (max-width:900px){
+ #panel-edit.editor-workspace{height:100dvh;min-height:0}
+ .editor-topbar{height:44px;flex:0 0 44px;gap:6px;padding:0 8px;white-space:nowrap;flex-wrap:nowrap}
+ .editor-brand{letter-spacing:.04em;font-size:12px}
+ .editor-project-name{min-width:80px;width:118px;max-width:20vw;padding:5px 6px;font-size:11px}
+ .editor-save-state{font-size:10px;white-space:nowrap}
+ .editor-top-action{padding:5px 7px;font-size:10px;white-space:nowrap}
+ .editor-nav{height:36px;flex:0 0 36px;gap:3px;padding:0 7px;overflow:visible}
+ .editor-nav button{height:28px;padding:0 8px;font-size:11px;white-space:nowrap}
+ .editor-main{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(220px,1fr) 5px minmax(245px,34dvh);gap:0}
+ .editor-preview{grid-column:1;grid-row:1;min-width:0}
+ .editor-timeline{grid-column:1;grid-row:3}
+ .editor-media,.editor-inspector{display:none;position:absolute;z-index:20;left:0;right:0;bottom:0;height:min(43dvh,470px);width:100%;box-shadow:0 -12px 35px #0009;border:1px solid #424954;border-bottom:0;border-radius:10px 10px 0 0}
+ .editor-media.drawer-open,.editor-inspector.drawer-open{display:flex}
+ .editor-media.drawer-open{grid-column:auto;grid-row:auto}
+ .editor-inspector.drawer-open{grid-column:auto;grid-row:auto}
+ .editor-splitter.vertical{display:none}
+ .editor-splitter.horizontal{grid-column:1;grid-row:2}
+ .portrait-drawer-button{display:inline-flex}
+ .editor-toolbar{gap:3px;padding:0 6px;white-space:nowrap;overflow-x:auto;scrollbar-width:none}
+ .editor-toolbar .editor-tool{padding:0 6px;font-size:10px;white-space:nowrap}
+ .editor-timeline-toolbar{gap:5px;padding:0 6px}
+ .editor-timeline-toolbar small{display:none}
+ .editor-zoom input{width:82px}
+ .editor-track-controls{width:176px;flex-basis:176px;gap:6px}
+ .editor-track-name{font-size:11px;white-space:nowrap;overflow:visible;text-overflow:clip}
+ .editor-track-labels{width:176px;flex-basis:176px}
+ .editor-preview-stage{padding:8px}
+}
