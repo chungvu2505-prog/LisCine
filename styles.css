@@ -910,3 +910,25 @@ button:disabled{opacity:1;color:var(--text-secondary)}
  #panel-color .preview-scroll-rail{right:-8px;width:7px;height:min(42vh,320px)}
  #panel-color .preview-scroll-thumb{width:4px}
 }
+
+
+/* LisCine v38: keep the complete preview monitor in view while the page scrolls */
+@media (min-width:761px){
+  #panel-color .result-section{
+    position:sticky;
+    top:clamp(10px,calc(50svh - 310px),150px);
+    align-self:start;
+    z-index:20;
+  }
+  #panel-color .preview-scroll-rail{
+    position:absolute;
+    top:50%;
+    transform:translateY(-50%);
+  }
+}
+@media (max-width:760px){
+  #panel-color .result-section{
+    position:relative;
+    top:auto;
+  }
+}
