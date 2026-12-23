@@ -14,18 +14,24 @@ figure{margin:0}
 label{display:block;margin:14px 0}
 input[type=range]{width:100%}
 </style></head><body><main>
-<p><a href="./">← LisCine</a> <small>V60</small></p>
+<p><a href="./">← LisCine</a></p>
 <h1>Bước 1 · Cân bằng trắng &amp; chỉnh sáng</h1>
 <p>Dành cho footage SDR (Rec.709). Mỗi clip xuất một LUT riêng. Áp LUT cân bằng trước, LUT màu sau.</p>
 <input id="files" type="file" accept="video/*" multiple hidden>
-<p><button id="add">＋ Thêm video</button> <button id="run" disabled>Cân bằng tất cả</button> <button id="export" disabled>Xuất LUT (.zip)</button></p>
+<p><button id="add">＋ Thêm video</button></p>
+<p><button id="wbOne" disabled>Cân bằng trắng clip này</button> <button id="wbAll" disabled>Cân bằng trắng hàng loạt</button></p>
+<p><button id="lightOne" disabled>Chỉnh sáng clip này</button> <button id="lightAll" disabled>Chỉnh sáng hàng loạt</button></p>
+<p><button id="export" disabled>Xuất LUT (.zip)</button></p>
 <p id="status" role="status">Chọn một hoặc nhiều video.</p>
 <div id="list"></div>
 <section id="editor" hidden>
 <div class="pair"><figure><canvas id="before"></canvas><figcaption>Trước</figcaption></figure><figure><canvas id="after"></canvas><figcaption>Sau</figcaption></figure></div>
+<p id="meter"></p>
 <label>Nhiệt độ <output id="tempValue">0</output><input id="temp" type="range" min="-100" max="100" step="1"></label>
 <label>Tông màu <output id="tintValue">0</output><input id="tint" type="range" min="-100" max="100" step="1"></label>
 <label>Phơi sáng (EV) <output id="evValue">0</output><input id="ev" type="range" min="-2" max="2" step="0.05"></label>
+<label>Điểm đen <output id="blackValue">0</output><input id="black" type="range" min="0" max="0.1" step="0.001"></label>
+<label><input id="roll" type="checkbox"> Nén mềm highlight</label>
 <p><button id="reset">Về kết quả tự động</button></p>
 <p>Tên LUT: <code id="lutName"></code></p>
 </section>
