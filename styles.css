@@ -1221,3 +1221,45 @@ button:disabled{opacity:1;color:var(--text-secondary)}
 @media(max-width:760px){
  #panel-color .color-stage-grid{display:grid!important;grid-template-columns:1fr!important}
 }
+
+
+/* LisCine V51: rebalance the three-column color workspace.
+   Source rail 18.4%, preview takes the central majority, controls stay right. */
+@media(min-width:1001px){
+ #panel-color{
+  grid-template-columns:minmax(0,18.4%) minmax(0,1fr)!important;
+  grid-template-areas:
+   "nav nav"
+   "sources stage"
+   "sources stage"
+   "export export"
+   "status status"!important;
+  column-gap:14px!important;
+  row-gap:10px!important;
+  padding-left:10px!important;
+  padding-right:10px!important;
+ }
+ #panel-color .input-area{
+  grid-area:sources!important;
+  min-width:0!important;
+  width:100%!important;
+  margin:0!important;
+ }
+ #panel-color .color-stage-grid{
+  grid-area:stage!important;
+  grid-template-columns:minmax(0,1.65fr) minmax(0,.65fr)!important;
+  column-gap:14px!important;
+  min-width:0!important;
+  width:100%!important;
+ }
+ #panel-color .color-stage-grid>.result-section{
+  grid-area:preview!important;
+  min-width:0!important;
+ }
+ #panel-color .color-stage-grid>.control-panel{
+  grid-area:controls!important;
+  min-width:0!important;
+  width:100%!important;
+  justify-self:stretch!important;
+ }
+}
