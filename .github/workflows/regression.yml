@@ -32,9 +32,9 @@ jobs:
       - name: Tạo video và âm thanh thử nghiệm thật
         run: |
           mkdir -p tests/fixtures
-          ffmpeg -hide_banner -loglevel error -f lavfi -i testsrc=size=320x180:rate=24 -f lavfi -i sine=frequency=440:sample_rate=48000 -t 2 -c:v libvpx -b:v 300k -c:a libopus -b:a 32k -shortest tests/fixtures/clip-a.webm
-          ffmpeg -hide_banner -loglevel error -f lavfi -i testsrc2=size=320x180:rate=24 -f lavfi -i sine=frequency=660:sample_rate=48000 -t 2 -c:v libvpx -b:v 300k -c:a libopus -b:a 32k -shortest tests/fixtures/clip-b.webm
-          ffmpeg -hide_banner -loglevel error -f lavfi -i sine=frequency=880:sample_rate=48000 -t 2 -c:a libopus -b:a 32k tests/fixtures/audio.webm
+          ffmpeg -hide_banner -loglevel error -f lavfi -i testsrc=size=640x360:rate=24 -f lavfi -i sine=frequency=440 -t 4 -c:v libvpx -b:v 500k -c:a libopus tests/fixtures/clip-a.webm
+          ffmpeg -hide_banner -loglevel error -f lavfi -i testsrc2=size=640x360:rate=24 -f lavfi -i sine=frequency=660 -t 2 -c:v libvpx -b:v 500k -c:a libopus tests/fixtures/clip-b.webm
+          ffmpeg -hide_banner -loglevel error -f lavfi -i sine=frequency=880 -t 3 tests/fixtures/audio.wav
       - name: Thao tác thật trên Chromium
         run: npx playwright test
       - uses: actions/upload-artifact@v4

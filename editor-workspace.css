@@ -158,3 +158,40 @@ body.editor-mode .workspace{max-width:none;width:100%;height:100dvh;margin:0;pad
  .editor-track-labels{width:176px;flex-basis:176px}
  .editor-preview-stage{padding:8px}
 }
+
+/* v69 · vùng chạm tối thiểu 44px và cột tên lớp dùng chung một bề rộng */
+.editor-topbar{height:52px;flex:0 0 52px}
+.editor-nav{height:48px;flex:0 0 48px}.editor-nav button{height:44px}
+.editor-toolbar{height:46px;flex:0 0 46px}.editor-tool{height:44px;min-width:44px;flex-shrink:0}
+.editor-panel-head{height:44px;flex:0 0 44px}.editor-panel-head button{min-width:44px;padding:0}
+.editor-preview-controls{height:52px;flex:0 0 52px}
+.editor-preview-controls button{width:44px;height:44px;flex:0 0 44px}.editor-preview-full{min-width:44px}
+.editor-timeline-toolbar{height:46px;flex:0 0 46px}.editor-timeline-toolbar button{min-width:44px}
+.editor-panel-restore{min-width:44px}
+.editor-splitter:before{content:"";position:absolute;inset:0;z-index:4}
+.editor-splitter.vertical:before{left:-10px;right:-10px}.editor-splitter.horizontal:before{top:-10px;bottom:-10px}
+.editor-track-labels,.editor-track-controls{width:148px;flex:0 0 148px}
+.editor-track-controls{z-index:7;display:grid;grid-template-columns:repeat(3,44px);grid-template-rows:18px 44px;justify-content:center;align-content:center;gap:0;padding:0}
+.editor-track-name{grid-column:1/-1;padding-left:6px;line-height:18px}
+.editor-track-controls button{width:44px;height:44px;padding:0;display:grid;place-items:center}
+.editor-track-controls svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.editor-track-controls button[aria-pressed=true]{color:#20c4ce}
+.editor-ruler{cursor:pointer;touch-action:none}
+.editor-clip{min-width:0;height:52px;touch-action:pan-x pan-y}.editor-clip.selected{touch-action:none}
+.editor-clip.dragging{z-index:8;opacity:.85;pointer-events:none}
+.editor-trim-handle{width:var(--handle,22px);min-height:0;height:100%;background:none}
+.editor-trim-handle:after{content:"";position:absolute;top:0;bottom:0;width:min(9px,100%);background:#d4ffff88}
+.editor-trim-handle.left:after{left:0}.editor-trim-handle.right:after{right:0}
+.editor-clip.selected .editor-trim-handle:after{background:#e6ffff}
+.is-locked .editor-trim-handle{display:none}
+.editor-clip-length{color:#8993a0;font-size:11px}
+#applyClipTiming{background:#2a3038;border-color:#3a424d;width:100%}
+.portrait-drawer-button{align-items:center;justify-content:center}
+@media (orientation:portrait) and (min-width:651px) and (max-width:900px){
+ .editor-topbar{height:50px;flex:0 0 50px}.editor-nav{height:46px;flex:0 0 46px}.editor-nav button{height:44px}
+ .editor-toolbar{height:46px;flex:0 0 46px}
+ .editor-main{grid-template-rows:minmax(220px,1fr) 5px var(--timeline-h,34dvh)}
+ .editor-track-labels,.editor-track-controls{width:148px;flex:0 0 148px}.editor-track-controls{gap:0}
+ .editor-panel-restore{display:none}
+}
+.editor-ruler-mark{white-space:nowrap}.editor-clip-film{padding-left:14px}
