@@ -54,80 +54,113 @@ $("luminanceProtection").addEventListener("input",()=>{$("luminanceProtectionVal
 function updateProtectionState(){const locked=$("keepLuminance").checked;$("luminanceProtection").disabled=!locked;$("luminanceState").textContent=locked?"GIỮ CẤU TRÚC SÁNG GỐC · "+$("luminanceProtection").value+"%":"CHO PHÉP STYLE ĐIỀU CHỈNH ĐỘ SÁNG"}
 $("toneOnlyButton").addEventListener("click",()=>{$("keepLuminance").checked=true;$("luminanceProtection").value=96;$("luminanceProtectionValue").textContent="96%";$("autoBalance").checked=false;updateProtectionState();rerender();status("Đã bật chế độ ưu tiên màu, giữ cấu trúc sáng gốc.")});
 const LUT_3D_SIZE=33;
+function validateLutContext(snapshot){
+ if(!snapshot)throw Error("Chưa có kết quả xem trước. Hãy nạp nguồn, reference và cập nhật khung hình trước khi xuất LUT.");
+ const validTriplet=x=>Array.isArray(x)&&x.length===3&&x.every(Number.isFinite);
+ for(const key of ["source","reference"]){
+  const item=snapshot[key];
+  if(!item||!validTriplet(item.mean)||!validTriplet(item.std)||item.std.some(v=>v<0))throw Error("Thiếu hoặc sai thống kê màu "+key+". Hãy phân tích lại nguồn và reference.");
+ }
+ const p=snapshot.params;
+ if(!p||!["intensity","protection","saturation","contrast"].every(k=>Number.isFinite(p[k])))throw Error("Thiếu thông số chỉnh màu hiện tại.");
+ if(snapshot.autoBalance&&(!validTriplet(snapshot.sourceGains)||snapshot.sourceGains.some(v=>v<=0)))throw Error("Thiếu dữ liệu cân bằng màu hợp lệ.");
+ return{ss:snapshot.source,rs:snapshot.reference,p,auto:!!snapshot.autoBalance,gains:snapshot.sourceGains||[1,1,1]};
+}
+function mappedLutRgb(r,g,b,ctx){
+ const input=[r,g,b],balanced=ctx.auto?input.map((v,k)=>clamp(v*ctx.gains[k],0,255)):input;
+ const rgb=mapPixel(balanced[0],balanced[1],balanced[2],ctx.ss,ctx.rs,ctx.p);
+ if(!Array.isArray(rgb)||rgb.length!==3||!rgb.every(Number.isFinite))throw Error("LUT chứa giá trị RGB không hữu hạn.");
+ const out=rgb.map(v=>clamp(v/255));
+ if(!out.every(v=>Number.isFinite(v)&&v>=0&&v<=1))throw Error("LUT chứa NaN, Infinity hoặc giá trị ngoài miền 0–1.");
+ return out;
+}
+function downloadBlob(blob,name){
+ const url=URL.createObjectURL(blob),a=document.createElement("a");
+ a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();
+ setTimeout(()=>URL.revokeObjectURL(url),1500);
+}
 $("exportButton").addEventListener("click",()=>{
- if(!s.lastStats)return;
  try{
   const size=Number($("lutSize").value)||LUT_3D_SIZE;
   if(size!==17&&size!==33)throw Error("Kích thước LUT không được hỗ trợ.");
-  const ss=s.lastStats.source,rs=s.lastStats.reference,p=s.lastStats.params,auto=s.lastStats.autoBalance,gains=s.lastStats.sourceGains;
-  const safeTitle='LisCine Video Style '+size;
-  const header=[
-   'TITLE "'+safeTitle+'"',
-   'LUT_3D_SIZE '+size,
-   'DOMAIN_MIN 0.0 0.0 0.0',
-   'DOMAIN_MAX 1.0 1.0 1.0'
+  const ctx=validateLutContext(s.lastStats),expected=size**3,header=[
+   'TITLE "LisCine Video Style '+size+'"',
+   "LUT_3D_SIZE "+size,
+   "DOMAIN_MIN 0.0 0.0 0.0",
+   "DOMAIN_MAX 1.0 1.0 1.0"
   ];
   const data=[];
-  // .cube ordering: Blue outer, Green middle, Red inner (R changes fastest).
+  // .cube order: Blue outer, Green middle, Red inner. Red changes fastest.
   for(let blue=0;blue<size;blue++){
    for(let green=0;green<size;green++){
     for(let red=0;red<size;red++){
-     const original=[red/(size-1)*255,green/(size-1)*255,blue/(size-1)*255];
-     const balanced=auto?original.map((v,k)=>clamp(v*gains[k],0,255)):original;
-     const mapped=mapPixel(balanced[0],balanced[1],balanced[2],ss,rs,p);
-     if(!mapped.every(Number.isFinite))throw Error("LUT chứa giá trị màu không hữu hạn.");
-     const values=mapped.map(v=>clamp(v/255));
-     if(!values.every(Number.isFinite))throw Error("LUT chứa NaN hoặc Infinity.");
-     data.push(values.map(v=>v.toFixed(6)).join(" "));
+     const rgb=mappedLutRgb(red/(size-1)*255,green/(size-1)*255,blue/(size-1)*255,ctx);
+     data.push(rgb.map(v=>v.toFixed(6)).join(" "));
     }
    }
   }
-  const expected=size**3;
-  const hasInvalidNumber=data.some(line=>!/^\d+\.\d{6} \d+\.\d{6} \d+\.\d{6}$/.test(line)||line.split(" ").some(v=>!Number.isFinite(Number(v))));
-  if(data.length!==expected)throw Error("Số dòng dữ liệu LUT không đúng: "+data.length+"/"+expected);
-  if(hasInvalidNumber)throw Error("Dữ liệu LUT có số không hợp lệ.");
+  if(data.length!==expected)throw Error("Nguồn LUT không đầy đủ: nhận "+data.length+" / "+expected+" bộ RGB. Không tự nội suy hoặc bù dữ liệu.");
+  const rowPattern=/^(?:0|1)\.\d{6} (?:0|1)\.\d{6} (?:0|1)\.\d{6}$/;
+  for(let i=0;i<data.length;i++){
+   const row=data[i];
+   if(!rowPattern.test(row)||row.split(" ").length!==3||row.split(" ").some(v=>!Number.isFinite(Number(v))||Number(v)<0||Number(v)>1))throw Error("Dữ liệu RGB không hợp lệ tại dòng LUT "+(i+1)+".");
+  }
   const cubeText=header.join("\n")+"\n"+data.join("\n")+"\n";
-  if(header.length!==4||!/^[\x20-\x7E]+$/.test(header[0])||!cubeText.endsWith("\n"))throw Error("Header hoặc kết thúc tệp LUT không hợp lệ.");
-  const rows=cubeText.trimEnd().split("\n");
-  if(rows.length!==expected+4)throw Error("Tổng số dòng LUT không đúng.");
-  if(cubeText.charCodeAt(0)===0xFEFF||cubeText.includes("\r")||cubeText.startsWith("\n")||cubeText.includes("\n\n")||!cubeText.endsWith("\n")||!cubeText.endsWith("\n")||cubeText.slice(0,-1).endsWith("\n"))throw Error("Tệp LUT có BOM, xuống dòng hoặc dòng trống không hợp lệ.");
+  if(header.length!==4||header[0]!=='TITLE "LisCine Video Style '+size+'" ' .trim()||header[1]!=="LUT_3D_SIZE "+size||header[2]!=="DOMAIN_MIN 0.0 0.0 0.0"||header[3]!=="DOMAIN_MAX 1.0 1.0 1.0")throw Error("Header LUT không đúng chuẩn.");
+  if(cubeText.charCodeAt(0)===0xFEFF||cubeText.includes("\r")||cubeText.startsWith("\n")||cubeText.includes("\n\n")||!cubeText.endsWith("\n")||cubeText.slice(0,-1).endsWith("\n"))throw Error("LUT có BOM, CR hoặc dòng trống đầu/cuối.");
+  const lines=cubeText.slice(0,-1).split("\n");
+  if(lines.length!==expected+4||lines.slice(4).length!==expected)throw Error("Tổng số dòng LUT sai: "+lines.length+"; cần "+(expected+4)+".");
+  // Blob is intentionally created only after all content and line-count checks pass.
   const blob=new Blob([cubeText],{type:"application/octet-stream"});
-  const url=URL.createObjectURL(blob),a=document.createElement("a");
-  a.href=url;a.download="liscine"+size+".cube";a.click();
-  setTimeout(()=>URL.revokeObjectURL(url),1200);
-  status("Đã xuất LUT "+size+"³ hợp lệ · "+expected+" điểm màu · "+(size===33?"mặc định":"chế độ nhẹ")+".");
- }catch(e){console.error(e);status("Không thể tạo LUT: "+(e.message||"lỗi không xác định"))}
+  if(blob.size===0)throw Error("Tệp LUT rỗng.");
+  downloadBlob(blob,size===33?"liscine33.cube":"liscine17.cube");
+  status("Đã xuất "+(size===33?"liscine33.cube":"liscine17.cube")+" · "+expected.toLocaleString("en-US")+" bộ RGB hợp lệ · UTF-8 không BOM · LF.");
+ }catch(e){console.error(e);status("Không thể xuất LUT: "+(e.message||"lỗi không xác định"))}
 });
-$("exportButton").disabled=true;$("exportHaldButton").disabled=true;$("exportHaldButton").addEventListener("click",async()=>{
- if(!s.lastStats)return;
+$("exportButton").disabled=true;
+$("exportHaldButton").disabled=true;
+$("exportHaldButton").addEventListener("click",async()=>{
+ let c=null;
  try{
-  status("Đang tạo ảnh HaldCLUT PNG 64³…");
-  const level=8,size=level*level,dimension=level*level*level;
-  const c=canvas(dimension,dimension),ctx=c.getContext("2d",{willReadFrequently:false});
-  if(!ctx)throw Error("Không tạo được canvas HaldCLUT.");
-  const image=ctx.createImageData(dimension,dimension),pixels=image.data;
-  const ss=s.lastStats.source,rs=s.lastStats.reference,p=s.lastStats.params,auto=s.lastStats.autoBalance,gains=s.lastStats.sourceGains;
-  for(let blue=0;blue<size;blue++){
-   for(let green=0;green<size;green++){
-    for(let red=0;red<size;red++){
-     const mappedInput=[red/(size-1)*255,green/(size-1)*255,blue/(size-1)*255];
-     const balanced=auto?mappedInput.map((v,k)=>clamp(v*gains[k],0,255)):mappedInput;
-     const rgb=mapPixel(balanced[0],balanced[1],balanced[2],ss,rs,p);
-     if(!rgb.every(Number.isFinite))throw Error("HaldCLUT chứa giá trị màu không hữu hạn.");
-     const index=red+green*size+blue*size*size,x=index%dimension,y=Math.floor(index/dimension),offset=(y*dimension+x)*4;
-     pixels[offset]=Math.round(clamp(rgb[0],0,255));pixels[offset+1]=Math.round(clamp(rgb[1],0,255));pixels[offset+2]=Math.round(clamp(rgb[2],0,255));pixels[offset+3]=255;
+  const ctx=validateLutContext(s.lastStats),level=8,cubeSize=level*level,dimension=level*cubeSize,expected=cubeSize**3;
+  status("Đang tạo HaldCLUT PNG 64³ (512 × 512 px)…");
+  c=canvas(dimension,dimension);
+  const g=c.getContext("2d",{willReadFrequently:true});
+  if(!g)throw Error("Không tạo được canvas HaldCLUT.");
+  const image=g.createImageData(dimension,dimension),pixels=image.data,samples=[[0,0,0],[cubeSize-1,cubeSize-1,cubeSize-1],[17,29,41]],sampleExpected=[];
+  // HaldCLUT level 8: 8×8 tiles, each 64×64. Tile index is blue;
+  // red advances across X, green down Y. This is the canonical RGB cube layout.
+  let count=0;
+  for(let blue=0;blue<cubeSize;blue++){
+   for(let green=0;green<cubeSize;green++){
+    for(let red=0;red<cubeSize;red++){
+     const rgb=mappedLutRgb(red/(cubeSize-1)*255,green/(cubeSize-1)*255,blue/(cubeSize-1)*255,ctx);
+     const x=(blue%level)*cubeSize+red,y=Math.floor(blue/level)*cubeSize+green,offset=(y*dimension+x)*4;
+     const out=rgb.map(v=>Math.round(v*255));
+     pixels[offset]=out[0];pixels[offset+1]=out[1];pixels[offset+2]=out[2];pixels[offset+3]=255;
+     if(samples.some(q=>q[0]===red&&q[1]===green&&q[2]===blue))sampleExpected.push({x,y,rgba:out.concat(255)});
+     count++;
     }
    }
   }
-  ctx.putImageData(image,0,0);
+  if(count!==expected||pixels.length!==dimension*dimension*4)throw Error("Số điểm hoặc kích thước pixel HaldCLUT không đúng.");
+  g.putImageData(image,0,0);
+  if(c.width!==512||c.height!==512)throw Error("Kích thước HaldCLUT phải là 512 × 512 px.");
+  const verify=g.getImageData(0,0,dimension,dimension).data;
+  for(const q of sampleExpected){
+   const o=(q.y*dimension+q.x)*4;
+   for(let k=0;k<4;k++)if(verify[o+k]!==q.rgba[k])throw Error("Pixel mẫu HaldCLUT không khớp tại ("+q.x+","+q.y+").");
+  }
   const blob=await new Promise(resolve=>c.toBlob(resolve,"image/png"));
-  release(c);
-  if(!blob||blob.type!=="image/png")throw Error("Trình duyệt không tạo được PNG.");
-  const url=URL.createObjectURL(blob),a=document.createElement("a");
-  a.href=url;a.download="liscine-haldclut-64.png";a.click();
-  setTimeout(()=>URL.revokeObjectURL(url),1500);
-  status("Đã xuất HaldCLUT PNG 64³ · 512 × 512 px. Dùng trong phần mềm có hỗ trợ HaldCLUT.");
- }catch(e){console.error(e);status("Không thể tạo HaldCLUT: "+(e.message||"lỗi không xác định"))}
+  if(!blob||blob.type!=="image/png"||blob.size<100)throw Error("Không mã hóa được PNG HaldCLUT hợp lệ.");
+  const bytes=new Uint8Array(await blob.slice(0,24).arrayBuffer()),signature=[137,80,78,71,13,10,26,10];
+  if(signature.some((v,i)=>bytes[i]!==v))throw Error("PNG không có chữ ký hợp lệ.");
+  const read32=i=>bytes[i]*0x1000000+(bytes[i+1]<<16)+(bytes[i+2]<<8)+bytes[i+3];
+  if(read32(16)!==512||read32(20)!==512)throw Error("Kích thước IHDR PNG không phải 512 × 512.");
+  downloadBlob(blob,"liscine-haldclut-64.png");
+  status("Đã xuất HaldCLUT PNG · 512 × 512 px · 64³ điểm màu · pixel mẫu đã kiểm tra. Đây là LUT trung gian cho phần mềm hỗ trợ HaldCLUT, không xác nhận CapCut iPad nhập trực tiếp.");
+ }catch(e){console.error(e);status("Không thể xuất HaldCLUT: "+(e.message||"lỗi không xác định"))}
+ finally{if(c)release(c)}
 });
 updateLabels();updateProtectionState();$("luminanceProtectionValue").textContent=$("luminanceProtection").value+"%";diagnose();
 window.addEventListener("pagehide",()=>{stopLoop();if(s.videoUrl)URL.revokeObjectURL(s.videoUrl);if(s.referenceUrl)URL.revokeObjectURL(s.referenceUrl)});
