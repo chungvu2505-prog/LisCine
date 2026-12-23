@@ -22,7 +22,7 @@ test("mục Dựng không còn ký tự tiếng Trung", () => {
 test("nhãn giao diện mục Dựng dùng tiếng Việt thay cho thuật ngữ tiếng Anh", () => {
   const visible = editor.replace(/<[^>]*>/g, " ").replace(/&[a-z]+;/gi, " ");
   assert.doesNotMatch(visible, /\b(?:Media|Preview|Inspector|Track|Zoom|Timeline|Audio|Import|Export|Split|Delete|Player)\b/i);
-  assert.match(editor, /LisCine/);
+  assert.match(editor, /LisCine/);\n  assert.doesNotMatch(editor, /\\bclip\\b|\\bTimeline\\b|\\bZoom\\b/i);
   assert.doesNotMatch(editor, /LISCINE|LisCine\s*<small>V\d+/);
   assert.doesNotMatch(editorJs, /\b(?:Video|Audio|Track|clip|clips|Preview|Timeline)\b/);
 });
