@@ -146,7 +146,7 @@ export function initPrep(api) {
 
   function viewScript(host) {
     const p = P();
-    if (!p.scenes.length) { host.append(empty("Chưa có gì để bóc tách", "Thả kịch bản và ảnh hiện trường ở cột trái rồi bấm “Bắt đầu phân tích AI”.")); return; }
+    if (!p.scenes.length) { const blankPage = empty("Chưa có gì để bóc tách", "Thả kịch bản và ảnh hiện trường ở cột trái rồi bấm “Bắt đầu phân tích AI”."); blankPage.prepend(el('<img class="logo-card" src="assets/logo/liscine-logo.webp" alt="LisCine Production">')); host.append(blankPage); return; }
     host.append(head("Bóc tách kịch bản", `${p.scenes.length} cảnh · ${new Set(p.scenes.flatMap(s => s.characters)).size} nhân vật · ${new Set(p.scenes.map(s => s.place).filter(Boolean)).size} bối cảnh · ${new Set(p.scenes.flatMap(s => s.props)).size} đạo cụ`, button("＋ Thêm cảnh", () => { api.checkpoint(); p.scenes.push({ id: uid(), title: "Cảnh " + (p.scenes.length + 1), place: "", time: "", summary: "", characters: [], props: [], note: "" }); render(); })));
     const site = photosOf("site");
     if (site.length) {
@@ -297,7 +297,7 @@ export function initPrep(api) {
       rows.push(`<tr><td>${from}<br>${to}</td><td><img src="${await shotUrl(s)}"><br>Khung ${i + 1}</td><td>${photo ? `<img src="${photoUrl(photo)}">${photo.note ? "<br>" + esc(photo.note) : ""}` : "Chưa có ảnh"}</td><td><b>${esc(sceneName(s))}${scene?.place ? " · " + esc(scene.place) : ""}</b><br>${esc(s.desc)}<br><i>${esc([s.size, s.angle, s.move].join(" · "))}</i>${s.dialogue ? "<br>Thoại: " + esc(s.dialogue) : ""}</td><td>${esc(scene?.characters.join(", ") || "")}</td><td>${esc(scene?.props.join(", ") || "")}</td></tr>`);
     }
     const props = photosOf("prop"), crew = filled(sheet.crew, ["role", "name"]), gear = filled(sheet.gear, ["name"]), date = sheet.date ? sheet.date.split("-").reverse().join("/") : "Chưa chốt";
-    $("sheetPrint").innerHTML = `<h1>LỊCH QUAY · ${esc($("projectName").value)}</h1><p>${esc(TYPES[p.type])} · Ngày quay: <b>${date}</b> · Tập trung: <b>${esc(sheet.call)}</b></p><p>Địa điểm: <b>${esc(sheet.location || "Chưa điền")}</b>${sheet.contact ? " · Liên hệ: " + esc(sheet.contact) : ""}</p>${sheet.note ? `<p>Lưu ý: ${esc(sheet.note)}</p>` : ""}
+    $("sheetPrint").innerHTML = `<img class="print-logo" src="assets/logo/liscine-logo.webp" alt=""><h1>LỊCH QUAY · ${esc($("projectName").value)}</h1><p>${esc(TYPES[p.type])} · Ngày quay: <b>${date}</b> · Tập trung: <b>${esc(sheet.call)}</b></p><p>Địa điểm: <b>${esc(sheet.location || "Chưa điền")}</b>${sheet.contact ? " · Liên hệ: " + esc(sheet.contact) : ""}</p>${sheet.note ? `<p>Lưu ý: ${esc(sheet.note)}</p>` : ""}
       <table><thead><tr><th>Giờ</th><th>Khung hình</th><th>Bối cảnh thật</th><th>Nội dung</th><th>Diễn viên</th><th>Đạo cụ</th></tr></thead><tbody>${rows.join("")}</tbody></table>
       ${props.length ? `<h2>Đạo cụ / sản phẩm mẫu</h2><div class="gallery">${props.map(x => `<figure><img src="${photoUrl(x)}"><figcaption>${esc(x.note)}</figcaption></figure>`).join("")}</div>` : ""}
       ${crew.length ? `<h2>Nhân sự</h2><table><tr><th>Vai trò</th><th>Họ tên</th><th>Điện thoại</th><th>Giờ có mặt</th></tr>${crew.map(r => `<tr><td>${esc(r.role)}</td><td>${esc(r.name)}</td><td>${esc(r.phone)}</td><td>${esc(r.time)}</td></tr>`).join("")}</table>` : ""}

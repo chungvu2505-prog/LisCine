@@ -169,6 +169,9 @@ for (const [name, width, height] of [["ngang", 1180, 820], ["dọc", 820, 1180]]
     const kids = await page.locator("#topBar > *:visible").evaluateAll(els => els.map(e => { const r = e.getBoundingClientRect(); return [r.left, r.right]; }));
     for (let i = 1; i < kids.length; i++) expect(kids[i][0]).toBeGreaterThanOrEqual(kids[i - 1][1] - 0.5);
     expect(kids.at(-1)[1]).toBeLessThanOrEqual(width);
+    expect(await page.locator(".steps").evaluate(e => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
+    /* Không nút nào bị khung cha cắt mất theo chiều ngang. */
+    expect(await page.locator("#panelLeft button:visible, #panelRight button:visible").evaluateAll(els => els.filter(e => { const p = e.closest(".panel").getBoundingClientRect(), r = e.getBoundingClientRect(); return r.right > p.right + 0.5 || r.left < p.left - 0.5; }).map(e => e.id || e.ariaLabel || e.textContent))).toEqual([]);
     if (step === 2 && width < 940) { await page.locator("#drawerRight").click(); await expect(page.locator("#panelRight")).toBeVisible(); await page.locator("#drawerLeft").click(); await expect(page.locator("#panelRight")).toBeHidden(); await expect(page.locator("#panelLeft")).toBeVisible(); }
   });
 

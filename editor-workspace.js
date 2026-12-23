@@ -16,7 +16,7 @@ const newTrack = (id, name, kind) => ({ id, name, kind, locked: false, hidden: f
 const freshTracks = () => [newTrack("v1", TRACK_NAMES.v1, "video"), newTrack("t1", TRACK_NAMES.t1, "text"), newTrack("a1", TRACK_NAMES.a1, "audio")];
 const state = {
   step: 1, files: [], clips: [], tracks: freshTracks(), selected: null, playhead: 0, zoom: 70, duration: 30, aspect: "16:9",
-  auto: null, pre: null, look: null, playing: false, raf: 0, lastFrame: 0, stalled: 0, history: [], future: [], audioPlayers: new Map(), busy: false
+  gone: [], auto: null, pre: null, look: null, playing: false, raf: 0, lastFrame: 0, stalled: 0, history: [], future: [], audioPlayers: new Map(), busy: false
 };
 
 /* ---------- Tiện ích ---------- */
@@ -84,12 +84,13 @@ function markDirty() {
 function saveProject() { clearTimeout(saveTimer); return saving = saving.then(writeProject); }
 async function writeProject() {
   try {
-    const files = [...state.files];
+    /* Tệp đã bỏ khỏi thư viện chỉ còn được lưu khi dòng thời gian vẫn dùng, ví dụ tiếng của video mẫu. */
+    const used = new Set(state.clips.map(c => c.fileId)), files = state.files.filter(f => !state.gone.includes(f.id) || used.has(f.id));
     for (const f of files) if (!saved.has(f.id)) { await storePut("assets", f.id, f.blob); saved.add(f.id); }
     await storePut("projects", "latest", {
       name: $("projectName").value || "Dự án chưa đặt tên", savedAt: Date.now(), step: state.step,
       files: files.map(({ blob, url, thumbs, beat, ...meta }) => meta),
-      clips: state.clips.map(c => ({ ...c })), tracks: state.tracks.map(t => ({ ...t })), zoom: state.zoom, aspect: state.aspect, auto: state.auto, pre: state.pre, look: state.look
+      clips: state.clips.map(c => ({ ...c })), tracks: state.tracks.map(t => ({ ...t })), zoom: state.zoom, aspect: state.aspect, auto: state.auto, pre: state.pre, look: state.look, gone: state.gone
     });
     $("saveState").textContent = "Đã lưu tự động";
     return true;
@@ -119,7 +120,7 @@ async function openProject() {
     const duration = files.find(f => f.id === c.fileId)?.duration || 5;
     return { ...c, start: Number.isFinite(c.start) ? c.start : 0, duration, sourceIn: 0, sourceOut: duration };
   });
-  Object.assign(state, { files, clips, tracks: p.tracks.map(t => ({ ...t, name: TRACK_NAMES[t.id] || t.name })), auto: p.auto || null, pre: p.pre || null, look: p.look || null, zoom: p.zoom || 70, selected: clips.find(isVisual)?.id || null });
+  Object.assign(state, { gone: p.gone || [], files, clips, tracks: p.tracks.map(t => ({ ...t, name: TRACK_NAMES[t.id] || t.name })), auto: p.auto || null, pre: p.pre || null, look: p.look || null, zoom: p.zoom || 70, selected: clips.find(isVisual)?.id || null });
   for (const t of freshTracks()) if (!state.tracks.some(x => x.kind === t.kind)) state.tracks.push(t);
   $("projectName").value = p.name;
   state.step = p.step || (clips.length ? 2 : 1);
@@ -133,7 +134,7 @@ async function newProject() {
   stopPlayback();
   clearAudioPlayers();
   for (const f of state.files) if (f.url) URL.revokeObjectURL(f.url);
-  Object.assign(state, { files: [], clips: [], tracks: freshTracks(), selected: null, playhead: 0, history: [], future: [], auto: null, pre: null, look: null });
+  Object.assign(state, { files: [], clips: [], tracks: freshTracks(), selected: null, playhead: 0, history: [], future: [], gone: [], auto: null, pre: null, look: null });
   preview.reset();
   saved.clear();
   $("projectName").value = "Dự án chưa đặt tên";
@@ -146,7 +147,7 @@ async function newProject() {
 }
 
 /* ---------- Hoàn tác / làm lại: chung cho cả 3 bước ---------- */
-const snap = () => ({ clips: state.clips.map(c => ({ ...c })), tracks: state.tracks.map(t => ({ ...t })), selected: state.selected, playhead: state.playhead, aspect: state.aspect, auto: state.auto, look: state.look, pre: structuredClone(state.pre) });
+const snap = () => ({ clips: state.clips.map(c => ({ ...c })), tracks: state.tracks.map(t => ({ ...t })), selected: state.selected, playhead: state.playhead, aspect: state.aspect, auto: state.auto, look: state.look, gone: [...state.gone], pre: structuredClone(state.pre) });
 function checkpoint(before = snap()) {
   state.history.push(before);
   if (state.history.length > 80) state.history.shift();
@@ -156,7 +157,7 @@ function checkpoint(before = snap()) {
 }
 function restore(s) {
   stopPlayback();
-  Object.assign(state, { clips: s.clips, tracks: s.tracks, selected: s.selected, auto: s.auto, look: s.look, pre: s.pre });
+  Object.assign(state, { clips: s.clips, tracks: s.tracks, selected: s.selected, auto: s.auto, look: s.look, gone: s.gone, pre: s.pre });
   setAspect(s.aspect);
   recalcDuration();
   renderEverything();
@@ -247,7 +248,8 @@ function labelsOf(f) {
   if (f.moments?.length) { const m = f.moments.reduce((s, x) => s + x.motion, 0) / f.moments.length; out.push(m > 0.6 ? "nhiều chuyển động" : m < 0.25 ? "tĩnh" : "chuyển động vừa"); }
   return out;
 }
-const isRaw = f => !f.role;
+const isRaw = f => !f.role && !state.gone.includes(f.id);
+const sampleFile = () => state.files.find(f => f.role === "sample" && !state.gone.includes(f.id));
 function renderMedia() {
   const list = $("editorMediaList"), words = fold($("mediaSearch").value).split(/\s+/).filter(Boolean), raw = state.files.filter(isRaw);
   list.replaceChildren();
@@ -258,8 +260,10 @@ function renderMedia() {
   if (!found.length) list.innerHTML = '<p class="hint">Không có file khớp từ khóa.</p>';
   for (const file of found) {
     const kind = kindOf(file.type), thumb = thumbAt(file, (file.duration || 0) / 2);
-    const b = el(`<button type="button" class="media-item" data-file="${file.id}" title="Thêm vào cuối dòng thời gian"><span class="thumb"${thumb ? ` style="background-image:url(${thumb})"` : ""}>${thumb ? "" : { audio: "♫", image: "▧", video: "▶" }[kind]}</span><span class="media-text"><strong>${esc(file.name)}</strong><small class="mono">${file.duration ? fmt(file.duration) : "Ảnh"}</small><small>${labelsOf(file).slice(0, 4).map(esc).join(" · ")}</small></span></button>`);
-    b.addEventListener("click", () => {
+    const row = el(`<div class="media-row"><button type="button" class="media-item" data-file="${file.id}" title="Thêm vào cuối dòng thời gian"><span class="thumb"${thumb ? ` style="background-image:url(${thumb})"` : ""}>${thumb ? "" : { audio: "♫", image: "▧", video: "▶" }[kind]}</span><span class="media-text"><strong>${esc(file.name)}</strong><small class="mono">${file.duration ? fmt(file.duration) : "Ảnh"}</small><small>${labelsOf(file).slice(0, 4).map(esc).join(" · ")}</small></span></button><button type="button" class="icon" data-swap title="Đổi sang file khác" aria-label="Đổi ${esc(file.name)} sang file khác">⇄</button><button type="button" class="icon" data-drop title="Bỏ file này" aria-label="Bỏ ${esc(file.name)}">×</button></div>`);
+    row.querySelector("[data-swap]").addEventListener("click", () => swapFile(file));
+    row.querySelector("[data-drop]").addEventListener("click", () => dropFile(file));
+    row.firstChild.addEventListener("click", () => {
       const before = snap(), clip = appendClip(file);
       if (!clip) return;
       checkpoint(before);
@@ -268,8 +272,50 @@ function renderMedia() {
       renderAll();
       setPlayhead(clip.start);
     });
-    list.append(b);
+    list.append(row);
   }
+}
+/* Bỏ hoặc đổi file quay. Tệp vẫn được giữ trong phiên làm việc để hoàn tác lấy lại được. */
+const usesOf = file => state.clips.filter(c => c.fileId === file.id);
+function closeGap(trackId, from, size) { for (const c of state.clips) if (c.trackId === trackId && c.start >= from - 1e-3) c.start = Math.max(0, c.start - size); }
+function dropFile(file) {
+  if (state.busy) { toast("Đang xử lý, bấm Dừng trước."); return; }
+  stopPlayback();
+  checkpoint();
+  const used = usesOf(file).sort((a, b) => b.start - a.start);
+  state.gone = [...state.gone, file.id];
+  state.clips = state.clips.filter(c => c.fileId !== file.id);
+  /* Các cảnh phía sau dồn lên để không để lại khoảng đen. */
+  for (const c of used) if (isVisual(c)) closeGap(c.trackId, endOf(c), c.duration);
+  if (!getClip(state.selected)) state.selected = null;
+  recalcDuration();
+  renderAll();
+  toast(`Đã bỏ ${file.name}${used.length ? ` và ${used.length} cảnh dùng file này` : ""}. Bấm ↶ để lấy lại.`);
+}
+function swapFile(old) {
+  if (state.busy) { toast("Đang xử lý, bấm Dừng trước."); return; }
+  const sound = kindOf(old.type) === "audio";
+  pickFiles(sound ? "audio/*" : "video/*,image/*", false, async list => {
+    const [file] = await readFiles(list);
+    if (!file || !state.files.includes(old)) return;
+    if ((kindOf(file.type) === "audio") !== sound) { state.gone = [...state.gone, file.id]; renderMedia(); toast(sound ? "Hãy chọn một file nhạc." : "Hãy chọn video hoặc ảnh."); return; }
+    stopPlayback();
+    /* Đặt file mới đúng vị trí file cũ trong thư viện. */
+    state.files = state.files.filter(f => f !== file);
+    checkpoint();
+    state.files.splice(state.files.indexOf(old), 0, file);
+    state.gone = [...state.gone, old.id];
+    const used = usesOf(old).sort((a, b) => b.start - a.start);
+    for (const c of used) {
+      const before = c.duration, end = endOf(c);
+      fillClip(c, file, c.sourceIn);
+      if (c.aiBase) Object.assign(c.aiBase, { fileId: c.fileId, name: c.name, kind: c.kind, sourceIn: c.sourceIn, sourceOut: c.sourceOut });
+      if (isVisual(c) && before - c.duration > 1e-3) closeGap(c.trackId, end, before - c.duration);
+    }
+    recalcDuration();
+    renderAll();
+    toast(`Đã đổi sang ${file.name}${used.length ? `, thay ở ${used.length} cảnh` : ""}.`);
+  });
 }
 
 /* ---------- Vị trí đoạn trên dòng thời gian ---------- */
@@ -558,7 +604,7 @@ function clearAudioPlayers() { for (const a of state.audioPlayers.values()) { a.
 /* ---------- So sánh với video mẫu ---------- */
 const views = { 2: "mine", 3: "mine" };
 let wipeAt = 0.5;
-const refFile = () => state.step === 3 && state.look?.fileId ? getFile(state.look.fileId) : state.files.find(f => f.role === "sample");
+const refFile = () => state.step === 3 && state.look?.fileId ? getFile(state.look.fileId) : sampleFile();
 const refVideos = () => views[state.step] === "wipe" ? [$("refOverlay")] : views[state.step] === "side" ? [$("refSide")] : [];
 function setView(mode) { views[state.step] = mode; syncReference(); paint(); }
 function syncReference() {
@@ -705,14 +751,17 @@ function addTrack() {
   state.tracks.splice(state.tracks.indexOf(same.at(-1)) + 1, 0, newTrack((kind === "audio" ? "a" : "v") + n, (kind === "audio" ? "Âm thanh " : "Hình ảnh phụ ") + (kind === "audio" ? n : n - 1), kind));
   refresh();
 }
-function putSource(c, file, sourceIn) {
-  const kind = kindOf(file.type);
-  checkpoint();
+function fillClip(c, file, sourceIn) {
+  const kind = c.kind === "audio" ? "audio" : kindOf(file.type);
   if (c.fileId !== file.id) delete c.grade;
   Object.assign(c, { fileId: file.id, name: file.name, kind });
   if (kind === "image") Object.assign(c, { sourceIn: 0, speed: 1 });
   else { c.duration = Math.min(c.duration, file.duration / speedOf(c)); c.sourceIn = clamp(sourceIn, 0, file.duration - spanOf(c)); }
   c.sourceOut = c.sourceIn + spanOf(c);
+}
+function putSource(c, file, sourceIn) {
+  checkpoint();
+  fillClip(c, file, sourceIn);
   recalcDuration();
   refresh();
   setPlayhead(c.start);
@@ -794,7 +843,7 @@ function goStep(n) {
 }
 
 /* ---------- Các phân hệ ---------- */
-const api = { state, uid, kindOf, getUrl, getFile, getClip, getTrack, contentEnd, checkpoint, readFiles, stopPlayback, setAspect, recalcDuration, renderAll, renderMedia, refresh, setPlayhead, newTrack, fitZoom, isVisual, spanOf, endOf, thumbAt, markDirty, notify, job, goStep, paint, syncReference, preview, activeVisual, fmt, saveProject, newProject, isRaw, openAi: () => openAi(), aiReady: () => aiOn() };
+const api = { state, uid, kindOf, getUrl, getFile, getClip, getTrack, contentEnd, checkpoint, readFiles, stopPlayback, setAspect, recalcDuration, renderAll, renderMedia, refresh, setPlayhead, newTrack, fitZoom, isVisual, spanOf, endOf, thumbAt, markDirty, notify, job, goStep, paint, syncReference, preview, activeVisual, fmt, saveProject, newProject, isRaw, sampleFile, openAi: () => openAi(), aiReady: () => aiOn() };
 const grade = initGrade(api), auto = initAuto(api), prep = initPrep(api);
 initExport({ ...api, grade, prep });
 
@@ -867,5 +916,6 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) { sto
   goStep(wanted || state.step);
   restoring = false;
   document.body.dataset.ready = "1";
+  $("boot").hidden = true;
   dropUnusedAssets().catch(() => {});
 })();
