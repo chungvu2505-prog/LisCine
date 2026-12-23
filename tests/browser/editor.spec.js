@@ -23,6 +23,24 @@ test("nhập video thật, cắt đầu/cuối, hoàn tác và làm lại",async
   await page.locator("#editorRedo").click();
   await expect.poll(()=>page.locator(".editor-clip").first().evaluate(el=>el.style.width)).toBe(trimmed);
 });
+test("tách đoạn tại đầu phát và hít dính khi kéo",async({page})=>{
+  await openEditor(page);
+  await page.locator("#editorFiles").setInputFiles([fixture("clip-a.webm"),fixture("clip-b.webm")]);
+  await expect(page.locator(".editor-clip")).toHaveCount(2);
+  const lane=page.locator(".editor-track-lane").first(),box=await lane.boundingBox();
+  await page.mouse.click(box.x+70,box.y+25);
+  await page.locator("#editorSplit").click();
+  await expect(page.locator(".editor-clip")).toHaveCount(3);
+  await page.locator("#editorUndo").click();
+  await expect(page.locator(".editor-clip")).toHaveCount(2);
+  await page.locator("#editorRedo").click();
+  await expect(page.locator(".editor-clip")).toHaveCount(3);
+  const clips=page.locator(".editor-clip");
+  const second=clips.nth(2),b=await second.boundingBox();
+  await page.mouse.move(b.x+20,b.y+20);await page.mouse.down();
+  await page.mouse.move(b.x-130,b.y+20,{steps:8});await page.mouse.up();
+  await expect.poll(()=>clips.nth(2).evaluate(el=>el.style.left)).toBe("0px");
+});
 test("phát nối tiếp hai video có âm thanh cùng một lớp âm thanh độc lập",async({page})=>{
   await openEditor(page);
   await page.locator("#editorFiles").setInputFiles([fixture("clip-a.webm"),fixture("clip-b.webm"),fixture("audio.webm")]);
