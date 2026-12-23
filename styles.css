@@ -1421,6 +1421,25 @@ button:disabled{opacity:1;color:var(--text-secondary)}
 #panel-color .video-queue-wb.is-processing{color:#d8c3ff;animation:liscine-wb-spin 1s linear infinite}
 @keyframes liscine-wb-spin{to{transform:rotate(360deg)}}
 
-/* LisCine V62 · tích hợp công cụ WB trực tiếp trong ô 04 */
-#panel-color .white-balance-tool-frame{display:block;width:100%;height:980px;min-height:720px;border:0;border-radius:10px;background:#101114;}
-@media(max-width:700px){#panel-color .white-balance-tool-frame{height:1120px;min-height:820px}}
+/* LisCine V63 · WB/Exposure controls live directly in section 04 */
+#panel-color .wb-inline{color:var(--text-primary);font-size:12px;line-height:1.5}
+#panel-color .wb-inline [hidden]{display:none!important}
+#panel-color .wb-inline-add,#panel-color .wb-inline-actions,#panel-color .wb-inline-export{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+#panel-color .wb-inline button{min-height:40px;padding:8px 12px;border:1px solid rgba(183,154,255,.34);border-radius:8px;background:#20202a;color:var(--text-primary);font:inherit;font-size:12px;font-weight:600;line-height:1.35;cursor:pointer}
+#panel-color .wb-inline button:disabled{opacity:.38;cursor:not-allowed}
+#panel-color .wb-inline-add button{width:100%;border-style:dashed;background:rgba(183,154,255,.07)}
+#panel-color .wb-inline-actions button{flex:1 1 190px}
+#panel-color .wb-inline-export button{width:100%;background:#302640;border-color:var(--text-accent)}
+#panel-color .wb-inline-status{margin:10px 0;padding:9px 10px;border-radius:7px;background:rgba(255,255,255,.035);color:var(--text-secondary);font-size:11px;overflow-wrap:anywhere}
+#panel-color .wb-inline-list{display:grid;gap:6px;margin:8px 0}
+#panel-color .wb-inline .clip{width:100%;text-align:left;margin:0;padding:9px 11px;font-weight:500;overflow-wrap:anywhere}
+#panel-color .wb-inline .clip.on{border-color:var(--text-accent);background:rgba(183,154,255,.1)}
+#panel-color .wb-inline .pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}
+#panel-color .wb-inline figure{min-width:0;margin:0}
+#panel-color .wb-inline canvas{display:block;width:100%;height:auto;border-radius:8px;background:#0c0d10}
+#panel-color .wb-inline figcaption{margin-top:4px;color:var(--text-secondary);font-size:11px}
+#panel-color .wb-inline label{display:block;margin:12px 0;color:var(--text-secondary);font-size:11px}
+#panel-color .wb-inline input[type=range]{display:block;width:100%;margin-top:6px}
+#panel-color .wb-inline #liscineWbMeter{padding:9px;border:1px solid rgba(183,154,255,.2);border-radius:8px;color:var(--text-secondary);font-size:11px;overflow-wrap:anywhere}
+#panel-color .wb-inline code{overflow-wrap:anywhere}
+@media(max-width:520px){#panel-color .wb-inline .pair{grid-template-columns:1fr}}
