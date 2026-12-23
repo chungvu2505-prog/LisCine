@@ -152,3 +152,26 @@ export async function contactSheets(items, cols = 5, rows = 4) {
   }
   return sheets;
 }
+
+/* Lấy mẫu điểm ảnh RGB của một cảnh để đo màu. trim: bỏ viền đen và khung quá tối (dùng cho mẫu màu). */
+export async function samplePixels(url, kind, times, signal, trim = false) {
+  const c = canvas(64, 36), x = c.getContext("2d", { willReadFrequently: true }), out = [], per = Math.ceil(2300 / times.length);
+  const take = source => {
+    x.drawImage(source, 0, 0, 64, 36);
+    const d = x.getImageData(0, 0, 64, 36).data, step = Math.max(1, Math.floor(d.length / 4 / per)), part = [];
+    let sum = 0;
+    for (let i = 0; i < d.length; i += 4 * step) {
+      const top = Math.max(d[i], d[i + 1], d[i + 2]);
+      if (trim && top < 12) continue;
+      part.push(d[i], d[i + 1], d[i + 2]);
+      sum += top;
+    }
+    if (!trim || sum / (part.length / 3 || 1) > 22) for (const v of part) out.push(v);
+  };
+  if (kind === "image") take(await loadImage(url));
+  else {
+    const v = await openVideo(url);
+    try { for (const t of times) { check(signal); await v.seek(Math.min(Math.max(0.02, t), Math.max(0.02, v.duration - 0.05))); take(v.el); } } finally { v.close(); }
+  }
+  return Uint8Array.from(out);
+}

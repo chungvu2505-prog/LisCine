@@ -36,6 +36,10 @@ jobs:
           ffmpeg -hide_banner -loglevel error -f lavfi -i sine=frequency=880 -t 3 tests/fixtures/audio.wav
           ffmpeg -hide_banner -loglevel error -f lavfi -i mandelbrot=size=360x640:rate=24 -t 6 -c:v libvpx -b:v 900k tests/fixtures/clip-c.webm
           ffmpeg -hide_banner -loglevel error -f lavfi -i "color=0x903020:size=360x640:rate=24:duration=1,noise=alls=8" -f lavfi -i "testsrc2=size=360x640:rate=24:duration=0.5" -f lavfi -i "color=0x205090:size=360x640:rate=24:duration=1.5" -f lavfi -i "color=white:size=360x640:rate=24:duration=0.125" -f lavfi -i "smptebars=size=360x640:rate=24:duration=0.875" -f lavfi -i "color=0x20a040:size=360x640:rate=24:duration=1" -f lavfi -i "aevalsrc=sin(2*PI*900*t)*exp(-40*mod(t\\,0.5)):s=48000:d=5" -filter_complex "[0][1][2][3][4][5]concat=n=6:v=1[v]" -map "[v]" -map 6:a -c:v libvpx -b:v 1500k -g 12 -c:a libopus tests/fixtures/sample.webm
+      - name: Tạo kịch bản Word và PDF mẫu
+        env:
+          CHROMIUM_PATH: /usr/bin/google-chrome
+        run: python3 tests/make-fixtures.py
       - name: Thao tác thật trên Chromium
         env:
           CHROMIUM_PATH: /usr/bin/google-chrome

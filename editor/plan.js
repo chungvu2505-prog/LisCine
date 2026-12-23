@@ -1,6 +1,7 @@
 /* Xếp các đoạn video của người dùng theo nhịp mẫu. Hàm thuần, chạy thử được bằng Node. */
 export const MAX_SECONDS = 90, MIN_SLOT = 0.3;
 export const TRANSITIONS = { none: "Cắt thẳng", dissolve: "Chồng mờ", black: "Qua màu đen", flash: "Chớp sáng", zoom: "Phóng vào", slide: "Trượt ngang" };
+export const EFFECTS = { none: "Không hiệu ứng", zoom: "Phóng chậm", out: "Thu chậm", pulse: "Giật theo nhịp", shake: "Rung máy", rgb: "Tách màu", grain: "Hạt phim" };
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
 export function transitionLength(type, slot) {
@@ -22,6 +23,24 @@ export function slotDurations(scenes, { pace = 1, bpm = 0, factors = [], limit =
     }
     out.push(d);
     total += d;
+  }
+  return out;
+}
+/* Ba thanh trượt tự động: khớp nhịp cắt (0–100), tần suất chuyển cảnh (50 = như mẫu), cường độ hiệu ứng (0–100). */
+export function shapeScenes(scenes, { match = 100, rate = 50, vfx = 50, transition = "" }) {
+  const avg = scenes.reduce((s, x) => s + x.duration, 0) / Math.max(1, scenes.length), kinds = {};
+  const out = scenes.map(s => ({ ...s, duration: avg + (s.duration - avg) * match / 100, transition: s.transition || "none" }));
+  if (transition) out.forEach(s => { if (s.transition !== "none") s.transition = transition; });
+  for (const s of out) if (s.transition !== "none") kinds[s.transition] = (kinds[s.transition] || 0) + 1;
+  const common = transition || Object.entries(kinds).sort((a, b) => b[1] - a[1])[0]?.[0] || "dissolve", cuts = out.slice(1);
+  const soft = cuts.filter(s => s.transition !== "none"), plain = cuts.filter(s => s.transition === "none");
+  const spread = (list, n) => new Set(Array.from({ length: n }, (_, i) => list[Math.floor((i + 0.5) * list.length / n)]));
+  if (rate < 50) { const keep = spread(soft, Math.round(soft.length * rate / 50)); for (const s of soft) if (!keep.has(s)) s.transition = "none"; }
+  else for (const s of spread(plain, Math.round(plain.length * (rate - 50) / 50))) if (s) s.transition = common;
+  for (const s of out) {
+    /* Chưa có AI thì ước lượng từ chuyển động của mẫu: cảnh nhanh, ngắn thì giật theo nhịp; cảnh tĩnh thì phóng chậm. */
+    const guess = s.motion > 0.65 && s.duration < 1.2 ? "pulse" : s.motion < 0.25 && s.duration > 1.2 ? "zoom" : "none", type = s.fx in EFFECTS ? s.fx : guess;
+    s.fx = { type: vfx > 0 ? type : "none", amount: vfx };
   }
   return out;
 }
@@ -53,7 +72,7 @@ export function buildPlan({ scenes, files, pace = 1, bpm = 0, order = [], factor
   for (const slot of pinned.keys()) if (slot >= durations.length) durations[slot] = 0;
   const used = [], half = bpm ? 30 / bpm : 0, slots = [];
   const byId = new Map(files.map(f => [f.id, f]));
-  for (const p of pinned.values()) used.push({ fileId: p.fileId, start: p.sourceIn, end: p.sourceIn + p.duration });
+  for (const p of pinned.values()) used.push({ fileId: p.fileId, start: p.sourceIn, end: p.sourceIn + p.duration * (p.speed || 1) });
   let start = 0, lastFile = null;
   for (let i = 0; i < durations.length; i++) {
     const pin = pinned.get(i);
@@ -72,7 +91,7 @@ export function buildPlan({ scenes, files, pace = 1, bpm = 0, order = [], factor
     }
     const wanted = pin ? pin.transition : !slots.length || !transitions ? "none" : (scenes[i]?.transition in TRANSITIONS ? scenes[i].transition : "none");
     const type = !pin && wanted !== "none" && mainTransition ? mainTransition : wanted;
-    slots.push({ slot: i, start, duration: dur, fileId: pick.fileId, sourceIn: pick.sourceIn, transition: type, pinned: !!pin });
+    slots.push({ slot: i, start, duration: dur, fileId: pick.fileId, sourceIn: pick.sourceIn, transition: type, fx: pin ? pin.fx : scenes[i]?.fx, reason: order[i]?.reason || "", pinned: !!pin });
     start += dur;
     lastFile = pick.fileId;
   }

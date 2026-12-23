@@ -1,11 +1,11 @@
 {
-  "name": "LisCine – Áp màu cho video",
-  "short_name": "LisCine",
-  "start_url": "./",
-  "display": "standalone",
-  "background_color": "#101114",
-  "theme_color": "#101114",
-  "description": "Sao chép style màu từ video hoặc ảnh mẫu sang video gốc và xuất LUT ngay trên thiết bị.",
-  "lang": "vi",
-  "icons": []
+ "name": "LisCine",
+ "short_name": "LisCine",
+ "start_url": "./",
+ "display": "standalone",
+ "background_color": "#0E0F12",
+ "theme_color": "#0E0F12",
+ "description": "Tiền kỳ, dựng phim theo mẫu và chỉnh màu thông minh",
+ "lang": "vi",
+ "icons": []
 }
