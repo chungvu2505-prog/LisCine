@@ -1,6 +1,6 @@
 (()=>{"use strict";
 const $=id=>document.getElementById(id),MAX_EDGE=1280,SAMPLE_EDGE=420,EPS=1e-5;
-const s={video:null,videoUrl:null,sourceFile:null,sourceQueue:[],activeSourceIndex:-1,sourceImage:null,reference:null,refStats:null,refBalanceGains:[1,1,1],referenceUrl:null,referenceFile:null,sourceFrames:[],sourceStats:null,sourceGains:[1,1,1],analysisToken:0,isAnalyzing:false,analysisPromise:null,analysisPromiseKey:null,analysisCompletedKey:null,analysisRunCount:0,previewSamples:[],lastLutAudit:null,raf:0,frameCallback:0,lastPaint:0,isProcessing:false,lastStats:null,mode:"video",lastError:"",webgl:null,webglProgram:null,webglVideoTexture:null,webglLutTexture:null,webglVao:null,webglError:"",webglLutKey:"",webglBypass:false,webglReady:false,maskEnabled:false,maskSegmenter:null,maskSegmenterPromise:null,maskData:null,maskSoftData:null,maskWidth:0,maskHeight:0,maskRevision:0,maskUploadedRevision:-1,webglMaskTexture:null,maskLastError:""};
+const s={video:null,videoUrl:null,sourceFile:null,sourceQueue:[],activeSourceIndex:-1,sourceImage:null,reference:null,refStats:null,refBalanceGains:[1,1,1],referenceUrl:null,referenceFile:null,sourceFrames:[],sourceStats:null,sourceGains:[1,1,1],analysisToken:0,isAnalyzing:false,analysisPromise:null,analysisPromiseKey:null,analysisCompletedKey:null,analysisRunCount:0,previewSamples:[],lastLutAudit:null,raf:0,frameCallback:0,lastPaint:0,isProcessing:false,lastStats:null,mode:"video",lastError:"",webgl:null,webglProgram:null,webglVideoTexture:null,webglLutTexture:null,webglVao:null,webglError:"",webglLutKey:"",webglBypass:false,webglReady:false,maskEnabled:false,maskSegmenter:null,maskSegmenterPromise:null,maskDetector:null,maskDetectorPromise:null,maskVision:null,maskTracks:[],maskSubjectMasks:[],maskSelectedId:"background",maskNextTrackId:1,maskLastDetectAt:0,maskLastDetectTs:0,maskSettings:{},maskData:null,maskSoftData:null,maskWidth:0,maskHeight:0,maskRevision:0,maskUploadedRevision:-1,webglMaskTexture:null,maskLastError:""};
 const clamp=(v,a=0,b=1)=>Number.isFinite(v)?Math.max(a,Math.min(b,v)):a;
 const status=t=>{$("status").textContent=t};
 function diagnose(error){const v=$("videoPlayer"),states=["Chưa có dữ liệu","Đã nhận thông tin","Có khung hình hiện tại","Có dữ liệu phát tiếp","Đủ dữ liệu phát"];$("diagFile").textContent=s.video?s.video.name:"Chưa";$("diagSize").textContent=v.videoWidth?v.videoWidth+" × "+v.videoHeight:"Chưa có";$("diagReady").textContent=v.readyState+" · "+(states[v.readyState]||"Không xác định");$("diagError").textContent=error||s.lastError||"Không có";$("playButton").disabled=!s.video||v.readyState<2;$("updateFrameButton").disabled=!s.video||v.readyState<2||!s.refStats}
@@ -125,7 +125,7 @@ function setVideo(file){
  stopLoop();s.analysisToken++;s.isAnalyzing=false;s.analysisCompletedKey=null;s.sourceFile=file;s.sourceFrames=[];s.sourceStats=null;s.sourceGains=[1,1,1];s.lastStats=null;
  const v=$("videoPlayer");v.pause();if(s.videoUrl)URL.revokeObjectURL(s.videoUrl);
  if(s.sourceImage){release(s.sourceImage);s.sourceImage=null}
- s.mode="video";s.maskData=null;s.maskSoftData=null;s.maskWidth=0;s.maskHeight=0;s.maskRevision++;s.maskUploadedRevision=-1;if(s.maskEnabled)$("maskStatus").textContent="Đang nhận video mới để tạo mặt nạ…";s.lastError="";s.videoUrl=URL.createObjectURL(file);s.video={name:file.name,size:file.size};
+ s.mode="video";s.maskData=null;s.maskSoftData=null;s.maskWidth=0;s.maskHeight=0;s.maskTracks=[];s.maskSubjectMasks=[];s.maskSelectedId="background";s.maskNextTrackId=1;s.maskSettings={};s.maskLastDetectAt=0;s.maskLastDetectTs=0;s.maskRevision++;s.maskUploadedRevision=-1;if(s.maskEnabled)$("maskStatus").textContent="Đang nhận video mới để tạo mặt nạ…";s.lastError="";s.videoUrl=URL.createObjectURL(file);s.video={name:file.name,size:file.size};
  v.removeAttribute("src");v.src=s.videoUrl;v.hidden=false;v.muted=true;v.playsInline=true;v.setAttribute("playsinline","");v.preload="auto";
  $("videoEmpty").hidden=true;$("videoMeta").textContent=file.name+" · "+formatFileSize(file.size)+" · Đang nhận tệp…";invalidate();diagnose();v.load();status("Đã nhận video của tôi. Đang đọc thông tin video…")
 }
@@ -241,20 +241,68 @@ function syncWebGLLut(snapshot){if(!s.webglReady||!snapshot)return false;const n
 try{if(n!==17&&n!==33)throw Error("Kích thước LUT xem trước không được hỗ trợ.");const ctx=validateLutContext(snapshot),data=new Float32Array(n*n*n*4);let i=0;for(let b=0;b<n;b++)for(let g=0;g<n;g++)for(let r=0;r<n;r++){const rgb=mappedLutRgb(r/(n-1)*255,g/(n-1)*255,b/(n-1)*255,ctx).map(v=>Number(v.toFixed(6)));data[i++]=rgb[0];data[i++]=rgb[1];data[i++]=rgb[2];data[i++]=1}
 const gl=s.webgl;gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_3D,s.webglLutTexture);gl.texImage3D(gl.TEXTURE_3D,0,gl.RGBA32F,n,n,n,0,gl.RGBA,gl.FLOAT,data);gl.uniform1i(gl.getUniformLocation(s.webglProgram,"uLutSize"),n);const err=gl.getError();if(err!==gl.NO_ERROR)throw Error("Không thể nạp LUT "+n+"³ vào GPU (mã WebGL "+err+").");s.webglLutKey=key;$("webglStatus").textContent="Đang xem toàn bộ video bằng LUT "+n+"³ · cùng dữ liệu với tệp .cube.";return true}catch(e){s.webglError=e.message||"Không thể tạo LUT xem trước.";showNativeVideoFallback(s.webglError);status(s.webglError);return false}}
 function drawLutVideoFrame(){const gl=s.webgl,v=$("videoPlayer"),cv=$("videoLutCanvas");if(!s.webglReady||!gl||!v||v.readyState<2||!v.videoWidth||!s.lastStats)return;if(!syncWebGLLut(s.lastStats))return;
-try{const wh=fit(v.videoWidth,v.videoHeight,1920);if(cv.width!==wh[0]||cv.height!==wh[1]){cv.width=wh[0];cv.height=wh[1]}gl.viewport(0,0,cv.width,cv.height);gl.useProgram(s.webglProgram);gl.bindVertexArray(s.webglVao);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,s.webglVideoTexture);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,1);gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL,gl.NONE);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,v);uploadMaskTexture();gl.uniform1i(gl.getUniformLocation(s.webglProgram,"uBypass"),s.webglBypass?1:0);gl.uniform1i(gl.getUniformLocation(s.webglProgram,"uMaskEnabled"),s.maskEnabled&&!!s.maskSoftData?1:0);gl.uniform1i(gl.getUniformLocation(s.webglProgram,"uMaskBackground"),$("maskTarget").value==="background"?1:0);gl.uniform1f(gl.getUniformLocation(s.webglProgram,"uMaskExposure"),Number($("maskExposure").value));gl.uniform1f(gl.getUniformLocation(s.webglProgram,"uMaskContrast"),Number($("maskContrast").value)/100);gl.uniform1f(gl.getUniformLocation(s.webglProgram,"uMaskFeather"),Number($("maskFeather").value)/100*.22+.015);gl.uniform1f(gl.getUniformLocation(s.webglProgram,"uMaskStrength"),Number($("maskStrength").value)/100);gl.drawArrays(gl.TRIANGLES,0,3)}catch(e){s.webglError=e.message||"Lỗi khi xử lý video bằng WebGL.";showNativeVideoFallback(s.webglError);status(s.webglError)}}
+try{const wh=fit(v.videoWidth,v.videoHeight,1920);if(cv.width!==wh[0]||cv.height!==wh[1]){cv.width=wh[0];cv.height=wh[1]}gl.viewport(0,0,cv.width,cv.height);gl.useProgram(s.webglProgram);gl.bindVertexArray(s.webglVao);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,s.webglVideoTexture);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,1);gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL,gl.NONE);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,v);uploadMaskTexture();gl.uniform1i(gl.getUniformLocation(s.webglProgram,"uBypass"),s.webglBypass?1:0);gl.uniform1i(gl.getUniformLocation(s.webglProgram,"uMaskEnabled"),s.maskEnabled&&!!s.maskSoftData?1:0);gl.uniform1i(gl.getUniformLocation(s.webglProgram,"uMaskBackground"),0);gl.uniform1f(gl.getUniformLocation(s.webglProgram,"uMaskExposure"),Number($("maskExposure").value));gl.uniform1f(gl.getUniformLocation(s.webglProgram,"uMaskContrast"),Number($("maskContrast").value)/100);gl.uniform1f(gl.getUniformLocation(s.webglProgram,"uMaskFeather"),Number($("maskFeather").value)/100*.22+.015);gl.uniform1f(gl.getUniformLocation(s.webglProgram,"uMaskStrength"),Number($("maskStrength").value)/100);gl.drawArrays(gl.TRIANGLES,0,3)}catch(e){s.webglError=e.message||"Lỗi khi xử lý video bằng WebGL.";showNativeVideoFallback(s.webglError);status(s.webglError)}}
 function prepareLutPlayback(){if(s.mode!=="video"||!s.video||!s.refStats||!s.sourceStats){status("Hãy chọn video của bạn và video màu mẫu, rồi chờ phân tích hoàn tất.");return false}if(!s.lastStats){renderFrame();if(!s.lastStats){status("Chưa có dữ liệu màu để tạo LUT xem trước.");return false}}if(!initVideoLutWebGL())return false;if(!syncWebGLLut(s.lastStats))return false;drawLutVideoFrame();$("originalHoldButton").disabled=false;$("previewSeek").disabled=false;return true}
 async function ensurePersonMaskSegmenter(){
- if(s.maskSegmenter)return s.maskSegmenter;
- if(s.maskSegmenterPromise)return s.maskSegmenterPromise;
+ if(s.maskSegmenter)return s.maskSegmenter;if(s.maskSegmenterPromise)return s.maskSegmenterPromise;
  s.maskSegmenterPromise=(async()=>{
   const visionModule=await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs");
   const vision=await visionModule.FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
   const model="https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter_landscape/float16/1/selfie_segmenter_landscape.tflite";
   const segmenter=await visionModule.ImageSegmenter.createFromOptions(vision,{baseOptions:{modelAssetPath:model,delegate:"CPU"},runningMode:"VIDEO",outputCategoryMask:true,outputConfidenceMasks:false});
-  s.maskSegmenter=segmenter;return segmenter;
- })().catch(error=>{s.maskSegmenterPromise=null;throw error});
- return s.maskSegmenterPromise;
+  s.maskSegmenter=segmenter;s.maskVision=vision;s.maskVisionModule=visionModule;return segmenter;
+ })().catch(error=>{s.maskSegmenterPromise=null;throw error});return s.maskSegmenterPromise;
 }
+async function ensurePersonDetector(){
+ if(s.maskDetector)return s.maskDetector;if(s.maskDetectorPromise)return s.maskDetectorPromise;
+ s.maskDetectorPromise=(async()=>{
+  const module=s.maskVisionModule||await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs");
+  const vision=s.maskVision||await module.FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
+  const model="https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float32/1/efficientdet_lite0.tflite";
+  let detector;try{detector=await module.ObjectDetector.createFromOptions(vision,{baseOptions:{modelAssetPath:model,delegate:"GPU"},runningMode:"VIDEO",scoreThreshold:0.35,maxResults:6})}
+  catch(e){console.warn("[LisCine][MASK] GPU detector fallback",e);detector=await module.ObjectDetector.createFromOptions(vision,{baseOptions:{modelAssetPath:model,delegate:"CPU"},runningMode:"VIDEO",scoreThreshold:0.35,maxResults:6})}
+  s.maskDetector=detector;return detector;
+ })().catch(e=>{s.maskDetectorPromise=null;throw e});return s.maskDetectorPromise;
+}
+function maskIoU(a,b){const x=Math.max(0,Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x)),y=Math.max(0,Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y)),inter=x*y,u=a.w*a.h+b.w*b.h-inter;return u?inter/u:0}
+function updateMaskTracks(video){
+ const now=performance.now();if(!s.maskDetector||now-s.maskLastDetectAt<350)return;s.maskLastDetectAt=now;
+ try{
+  const ts=Math.max(s.maskLastDetectTs+1,Math.round(now));s.maskLastDetectTs=ts;
+  const ds=(s.maskDetector.detectForVideo(video,ts).detections||[]).map(d=>{
+   const p=(d.categories||[]).find(c=>String(c.categoryName||"").toLowerCase()==="person"),b=d.boundingBox;
+   return p&&p.score>=.35&&b?{x:clamp(b.originX/video.videoWidth),y:clamp(b.originY/video.videoHeight),w:clamp(b.width/video.videoWidth),h:clamp(b.height/video.videoHeight),score:p.score}:null;
+  }).filter(Boolean).sort((a,b)=>b.w*b.h-a.w*a.h).slice(0,6);
+  const used=new Set();
+  for(const d of ds){let bi=-1,bv=.18;for(let i=0;i<s.maskTracks.length;i++)if(!used.has(i)){const q=maskIoU(d,s.maskTracks[i].box);if(q>bv){bv=q;bi=i}}
+   if(bi>=0){const t=s.maskTracks[bi];used.add(bi);t.box=d;t.lastSeen=now;t.score=d.score}
+   else if(s.maskTracks.length<6)s.maskTracks.push({id:"p"+s.maskNextTrackId++,box:d,lastSeen:now,score:d.score});
+  }
+  s.maskTracks=s.maskTracks.filter(t=>now-t.lastSeen<2200).slice(0,6);
+ }catch(e){s.maskLastError=e.message||"Lỗi phát hiện chủ thể";console.error("[MASK_DETECT]",e)}
+}
+function updateMaskSelector(){
+ const el=$("maskTarget"),old=s.maskSelectedId,opts=[{id:"background",label:"Background"}];
+ s.maskTracks.slice().sort((a,b)=>Number(a.id.slice(1))-Number(b.id.slice(1))).forEach((t,i)=>opts.push({id:t.id,label:i===0?"Chủ thể chính":"Chủ thể "+(i+1)}));
+ el.replaceChildren(...opts.map(o=>{const n=document.createElement("option");n.value=o.id;n.textContent=o.label;return n}));
+ el.value=opts.some(o=>o.id===old)?old:"background";s.maskSelectedId=el.value;
+ $("maskStatus").textContent="Đã phát hiện "+s.maskTracks.length+" chủ thể · đang chọn "+el.options[el.selectedIndex].text+".";
+}
+function buildInstanceMasks(raw,w,h){
+ const tracks=s.maskTracks,items=tracks.map(t=>({id:t.id,data:new Uint8Array(w*h)}));
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*w+x;if(raw[i]!==1)continue;const nx=(x+.5)/w,ny=(y+.5)/h;let best=-1,dist=1e9;
+  for(let k=0;k<tracks.length;k++){const b=tracks[k].box;if(nx<b.x||nx>b.x+b.w||ny<b.y||ny>b.y+b.h)continue;const dx=(nx-b.x-b.w/2)/Math.max(.01,b.w),dy=(ny-b.y-b.h/2)/Math.max(.01,b.h),d=dx*dx+dy*dy;if(d<dist){dist=d;best=k}}
+  if(best>=0)items[best].data[i]=255;
+ }
+ const union=new Uint8Array(w*h);for(const it of items)for(let i=0;i<union.length;i++)if(it.data[i])union[i]=255;
+ const bg=new Uint8Array(w*h);for(let i=0;i<bg.length;i++)bg[i]=255-union[i];items.push({id:"background",data:bg});
+ s.maskSubjectMasks=items;s.maskWidth=w;s.maskHeight=h;const chosen=items.find(x=>x.id===s.maskSelectedId)||items[items.length-1];s.maskData=chosen.data;s.maskSoftData=chosen.data;s.maskRevision++;updateMaskSelector();
+}
+function selectMaskSubject(id){
+ saveMaskSettings();s.maskSelectedId=id;const item=s.maskSubjectMasks.find(x=>x.id===id);if(item){s.maskData=item.data;s.maskSoftData=item.data;s.maskRevision++}loadMaskSettings();updateMaskLabels();if(s.webglReady)drawLutVideoFrame();if(s.sourceStats&&s.refStats&&!s.isAnalyzing)renderFrame({playing:!$("videoPlayer").paused});
+}
+function saveMaskSettings(){s.maskSettings[s.maskSelectedId]={exposure:$("maskExposure").value,contrast:$("maskContrast").value,feather:$("maskFeather").value,strength:$("maskStrength").value}}
+function loadMaskSettings(){const v=s.maskSettings[s.maskSelectedId]||{exposure:"-0.4",contrast:"18",feather:"45",strength:"80"};$("maskExposure").value=v.exposure;$("maskContrast").value=v.contrast;$("maskFeather").value=v.feather;$("maskStrength").value=v.strength}
 function softenPersonMask(data,width,height){
  const out=new Uint8Array(data.length);
  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
@@ -269,22 +317,13 @@ function softenPersonMask(data,width,height){
 }
 function updatePersonMask(video){
  if(!s.maskEnabled||!s.maskSegmenter||!video||video.readyState<2||!video.videoWidth)return false;
- try{
-  let received=false;
+ try{updateMaskTracks(video);let received=false;
   s.maskSegmenter.segmentForVideo(video,Math.max(1,Math.round(performance.now())),result=>{
    const mask=result&&result.categoryMask;if(!mask)throw Error("Mô hình không trả về mặt nạ phân vùng.");
-   const raw=mask.getAsUint8Array(),width=mask.width||144,height=mask.height||256;
-   if(!raw||raw.length!==width*height)throw Error("Kích thước mặt nạ AI không hợp lệ.");
-   s.maskData=new Uint8Array(raw);s.maskSoftData=softenPersonMask(s.maskData,width,height);s.maskWidth=width;s.maskHeight=height;s.maskRevision++;received=true;
-   if(typeof mask.close==="function")mask.close();
-  });
-  if(received)$("maskStatus").textContent="AI đang nhận diện người và background · "+s.maskWidth+" × "+s.maskHeight+" · xử lý trên thiết bị.";
-  return received;
- }catch(error){
-  s.maskLastError=error.message||"Không thể tạo mặt nạ AI.";
-  $("maskStatus").textContent="Lỗi AI Mask: "+s.maskLastError;
-  console.error("[LisCine][MASK]",error);return false;
- }
+   const raw=mask.getAsUint8Array(),w=mask.width||144,h=mask.height||256;if(!raw||raw.length!==w*h)throw Error("Kích thước mặt nạ AI không hợp lệ.");
+   buildInstanceMasks(raw,w,h);received=true;if(typeof mask.close==="function")mask.close();
+  });return received;
+ }catch(error){s.maskLastError=error.message||"Không thể tạo mặt nạ AI.";$("maskStatus").textContent="Lỗi AI Mask: "+s.maskLastError;console.error("[LisCine][MASK]",error);return false}
 }
 function maskBlendAt(mask,x,y,width,height){
  if(!mask||!mask.data||!mask.width||!mask.height)return 0;
@@ -292,7 +331,7 @@ function maskBlendAt(mask,x,y,width,height){
  let alpha=mask.data[my*mask.width+mx]/255;
  const feather=Number($("maskFeather").value)/100*.22+.015;
  alpha=smoothstep(.5-feather,.5+feather,alpha);
- return $("maskTarget").value==="background"?1-alpha:alpha;
+ return alpha;
 }
 function applyMaskAdjustments(image,mask){
  if(!s.maskEnabled||!mask||!mask.data)return image;
@@ -420,11 +459,12 @@ $("maskEnabled").addEventListener("change",async()=>{
  s.maskEnabled=$("maskEnabled").checked;
  if(!s.maskEnabled){$("maskStatus").textContent="AI Mask đã tắt.";if(s.webglReady)drawLutVideoFrame();rerenderMask();return}
  if(s.mode!=="video"||!s.video){s.maskEnabled=false;$("maskEnabled").checked=false;$("maskStatus").textContent="Hãy chọn video của bạn trước khi bật AI Mask.";return}
- $("maskStatus").textContent="Đang tải MediaPipe và mô hình nhận diện người…";
- try{await ensurePersonMaskSegmenter();$("maskStatus").textContent="Mô hình đã sẵn sàng. Đang tạo mặt nạ cho khung hình hiện tại…";rerenderMask()}
- catch(error){s.maskEnabled=false;$("maskEnabled").checked=false;$("maskStatus").textContent="Không tải được mô hình AI: "+(error.message||"lỗi không xác định")+". Kiểm tra kết nối mạng rồi thử lại.";console.error("[LisCine][MASK_INIT]",error)}
+ $("maskStatus").textContent="Đang tải Object Detector và mô hình phân vùng người…";
+ try{await ensurePersonMaskSegmenter();await ensurePersonDetector();s.maskTracks=[];s.maskSubjectMasks=[];s.maskNextTrackId=1;s.maskLastDetectAt=0;s.maskLastDetectTs=0;rerenderMask()}
+ catch(error){s.maskEnabled=false;$("maskEnabled").checked=false;$("maskStatus").textContent="Không tải được AI Mask: "+(error.message||"lỗi không xác định")+". Kiểm tra kết nối mạng rồi thử lại.";console.error("[LisCine][MASK_INIT]",error)}
 });
-["maskTarget","maskExposure","maskContrast","maskFeather","maskStrength"].forEach(id=>$(id).addEventListener(id==="maskTarget"?"change":"input",rerenderMask));
+$("maskTarget").addEventListener("change",()=>selectMaskSubject($("maskTarget").value));
+["maskExposure","maskContrast","maskFeather","maskStrength"].forEach(id=>$(id).addEventListener("input",()=>{saveMaskSettings();rerenderMask()}));
 updateMaskLabels();
 $("lutSize").addEventListener("change",()=>{s.webglLutKey="";if(s.webglReady&&s.lastStats){syncWebGLLut(s.lastStats);drawLutVideoFrame()}});
 $("previewSeek").addEventListener("input",()=>{const v=$("videoPlayer");if(Number.isFinite(v.duration)&&v.duration>0){v.currentTime=Number($("previewSeek").value)/1000*v.duration;updatePlaybackTime()}});

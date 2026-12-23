@@ -1332,3 +1332,6 @@ button:disabled{opacity:1;color:var(--text-secondary)}
   gap:12px!important;
  }
 }
+
+/* LisCine V54 · multi-person mask selector */
+#panel-color .mask-field select#maskTarget{font-weight:650;color:#e7dcf4;border-color:#66527c;background:#211d29}
