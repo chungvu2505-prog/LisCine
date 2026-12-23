@@ -1263,3 +1263,72 @@ button:disabled{opacity:1;color:var(--text-secondary)}
   justify-self:stretch!important;
  }
 }
+
+
+/* LisCine V53: restore the real two-level workspace grid.
+   The previous display:contents flattened the preview/control grid,
+   so its column ratios could not govern the two panels. */
+@media (min-width:1001px){
+ #panel-color{
+  display:grid!important;
+  grid-template-columns:minmax(220px,.72fr) minmax(0,2.28fr)!important;
+  grid-template-areas:
+   "nav nav"
+   "sources stage"
+   "sources stage"
+   "export export"
+   "status status"
+   "footer footer"!important;
+  align-items:start!important;
+  column-gap:14px!important;
+  row-gap:10px!important;
+ }
+ #panel-color>.section-nav{grid-area:nav!important;min-width:0}
+ #panel-color>.input-area{grid-area:sources!important;min-width:0;width:100%!important}
+ #panel-color>.output-area{
+  grid-area:stage!important;
+  display:block!important;
+  min-width:0!important;
+  width:100%!important;
+  margin:0!important;
+ }
+ #panel-color .color-stage{display:block!important;min-width:0!important;width:100%!important}
+ #panel-color .color-stage-grid{
+  display:grid!important;
+  grid-template-columns:minmax(0,1.65fr) minmax(280px,.85fr)!important;
+  grid-template-areas:"preview controls"!important;
+  align-items:start!important;
+  gap:14px!important;
+  width:100%!important;
+  min-width:0!important;
+ }
+ #panel-color .color-stage-grid>.result-section{
+  grid-area:preview!important;
+  position:sticky!important;
+  top:max(12px,env(safe-area-inset-top) + 12px)!important;
+  align-self:start!important;
+  min-width:0!important;
+  width:100%!important;
+  margin:12px 0 0!important;
+  z-index:40!important;
+ }
+ #panel-color .color-stage-grid>.control-panel{
+  grid-area:controls!important;
+  align-self:start!important;
+  min-width:0!important;
+  width:100%!important;
+  margin:12px 0 0!important;
+ }
+ #panel-color>.export-area{grid-area:export!important;min-width:0}
+ #panel-color>.status-line{grid-area:status!important;min-width:0}
+ #panel-color>footer{grid-area:footer!important;min-width:0}
+}
+@media (min-width:761px) and (max-width:1000px){
+ #panel-color .color-stage-grid{
+  display:grid!important;
+  grid-template-columns:minmax(0,1.25fr) minmax(260px,.95fr)!important;
+  grid-template-areas:"preview controls"!important;
+  align-items:start!important;
+  gap:12px!important;
+ }
+}
