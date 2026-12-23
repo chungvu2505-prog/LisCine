@@ -1004,3 +1004,12 @@ button:disabled{opacity:1;color:var(--text-secondary)}
 }
 #panel-color .preview-panel-label .result-badge{margin-left:auto}
 #panel-color .result-heading{display:none!important}
+
+
+/* LisCine v43: give the before/after preview heading a little breathing room */
+#panel-color .result-section{
+ margin-top:10px;
+}
+@media(max-width:760px){
+ #panel-color .result-section{margin-top:8px}
+}
