@@ -173,4 +173,5 @@ $("export").onclick=()=>{
  say("Đã xuất "+done.length+" LUT và file danh mục.");
 };
 list();
+if(window.parent!==window){const reportHeight=()=>window.parent.postMessage({type:"liscine-wb-height",height:Math.max(document.documentElement.scrollHeight,document.body.scrollHeight)},location.origin);if(typeof ResizeObserver!=="undefined")new ResizeObserver(reportHeight).observe(document.body);window.addEventListener("load",reportHeight);requestAnimationFrame(reportHeight);}
 })();
