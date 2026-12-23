@@ -81,7 +81,7 @@ async function loadReferenceVideo(file){
 }
 function renderVideoQueue(){
  const list=$("videoQueue"),count=$("videoQueueCount");if(!list||!count)return;list.replaceChildren();count.textContent=s.sourceQueue.length+" video";
- if(!s.sourceQueue.length){const empty=document.createElement("p");empty.className="video-queue-empty";empty.textContent="Chưa có video. Bấm dấu cộng để thêm một hoặc nhiều video.";list.append(empty);return}
+ if(!s.sourceQueue.length){const empty=document.createElement("p");empty.className="video-queue-empty";empty.textContent="Chưa có video. Bấm dấu cộng để thêm một hoặc nhiều video.";list.append(empty);renderPreviewVideoTabs();return}
  s.sourceQueue.forEach((file,index)=>{const row=document.createElement("div");row.className="video-queue-row"+(index===s.activeSourceIndex?" is-active":"");
  const select=document.createElement("button");select.type="button";select.className="video-queue-select";select.setAttribute("aria-pressed",index===s.activeSourceIndex?"true":"false");select.title="Xem trước "+file.name;
  const number=document.createElement("span");number.className="video-queue-number";number.textContent=String(index+1).padStart(2,"0");
@@ -90,20 +90,18 @@ function renderVideoQueue(){
  const meta=document.createElement("span");meta.className="video-queue-meta";meta.append(name,size);select.append(number,meta);select.addEventListener("click",()=>{if(s.sourceFile!==file)setVideo(file)});
  const remove=document.createElement("button");remove.type="button";remove.className="video-queue-remove";remove.textContent="×";remove.setAttribute("aria-label","Xóa "+file.name+" khỏi danh sách");remove.addEventListener("click",()=>removeQueuedVideo(index));row.append(select,remove);list.append(row);
  });
- renderSlideNavigation();
+ renderPreviewVideoTabs();
 }
-function renderSlideNavigation(){
- const total=s.sourceQueue.length,index=s.activeSourceIndex,prev=$("previewSlidePrev"),next=$("previewSlideNext"),counter=$("previewSlideIndex"),name=$("previewSlideName");
- if(!prev||!next||!counter||!name)return;
- counter.textContent=(index>=0?String(index+1):"0")+" / "+total;
- name.textContent=index>=0&&s.sourceQueue[index]?s.sourceQueue[index].name:"Chưa chọn video";
- prev.disabled=index<=0;next.disabled=index<0||index>=total-1;
-}
-function navigateSourceSlide(direction){
- if(!s.sourceQueue.length)return;
- const target=Math.max(0,Math.min(s.sourceQueue.length-1,s.activeSourceIndex+direction));
- if(target===s.activeSourceIndex)return;
- setVideo(s.sourceQueue[target]);
+function renderPreviewVideoTabs(){
+ const tabs=$("previewVideoTabs");if(!tabs)return;tabs.replaceChildren();
+ s.sourceQueue.forEach((file,index)=>{
+  const button=document.createElement("button");button.type="button";button.className="preview-video-tab"+(index===s.activeSourceIndex?" is-active":"");
+  button.textContent=String(index+1);button.setAttribute("aria-label","Xem màu trước và sau của video "+(index+1)+": "+file.name);
+  button.setAttribute("aria-pressed",index===s.activeSourceIndex?"true":"false");button.title="Video "+(index+1)+" · "+file.name;
+  button.addEventListener("click",()=>{if(s.sourceFile!==file)setVideo(file)});
+  tabs.append(button);
+ });
+ tabs.hidden=!s.sourceQueue.length;
 }
 function removeQueuedVideo(index){
  if(index<0||index>=s.sourceQueue.length)return;const wasActive=s.sourceQueue[index]===s.sourceFile;s.sourceQueue.splice(index,1);
@@ -121,7 +119,7 @@ function addVideos(files){
 function setVideo(file){
  if(!file)return;
  s.activeSourceIndex=s.sourceQueue.indexOf(file);if(s.activeSourceIndex<0){s.sourceQueue.push(file);s.activeSourceIndex=s.sourceQueue.length-1}
- renderVideoQueue();renderSlideNavigation();
+ renderVideoQueue();
  const ext=(file.name.split(".").pop()||"").toLowerCase(),allowed=["mp4","mov","m4v","webm"];
  if(!file.type.startsWith("video/")&&!allowed.includes(ext)){status("Tệp không có định dạng video được hỗ trợ.");return}
  stopLoop();s.analysisToken++;s.isAnalyzing=false;s.analysisCompletedKey=null;s.sourceFile=file;s.sourceFrames=[];s.sourceStats=null;s.sourceGains=[1,1,1];s.lastStats=null;
@@ -269,14 +267,6 @@ function renderFrame(options){
  finally{s.isProcessing=false}
 }
 
-$("previewSlidePrev").addEventListener("click",()=>navigateSourceSlide(-1));
-$("previewSlideNext").addEventListener("click",()=>navigateSourceSlide(1));
-(()=>{
- const frame=$("playbackFrame");let start=null;
- frame.addEventListener("pointerdown",e=>{if(e.pointerType==="mouse"||e.target.closest("button,input,video,a"))return;start={x:e.clientX,y:e.clientY,id:e.pointerId}});
- frame.addEventListener("pointerup",e=>{if(!start||start.id!==e.pointerId)return;const dx=e.clientX-start.x,dy=e.clientY-start.y;start=null;if(Math.abs(dx)<55||Math.abs(dx)<Math.abs(dy)*1.25)return;if(dx>0)navigateSourceSlide(1);else navigateSourceSlide(-1)});
- frame.addEventListener("pointercancel",()=>{start=null});
-})();
 $("updateFrameButton").addEventListener("click",()=>maybeAutoProcess());
 $("playButton").addEventListener("click",()=>{const v=$("videoPlayer");if(v.paused){const ready=prepareLutPlayback();v.muted=false;if(!ready&&s.webglError){const p=v.play();if(p&&p.catch)p.catch(()=>status("Trình duyệt không thể phát video nguồn."));return}if(!ready)return;const p=v.play();if(p&&p.catch)p.catch(()=>status("Safari không thể phát video. Hãy chạm lại nút phát."))}else v.pause()});
 $("videoPlayer").addEventListener("play",()=>{$("playButton").textContent="Ⅱ Tạm dừng"});$("videoPlayer").addEventListener("pause",()=>{$("playButton").textContent="▶ Phát"});
