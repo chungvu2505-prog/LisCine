@@ -53,7 +53,50 @@ $("keepLuminance").addEventListener("change",()=>{updateProtectionState();rerend
 $("luminanceProtection").addEventListener("input",()=>{$("luminanceProtectionValue").textContent=$("luminanceProtection").value+"%";rerender()});
 function updateProtectionState(){const locked=$("keepLuminance").checked;$("luminanceProtection").disabled=!locked;$("luminanceState").textContent=locked?"GIỮ CẤU TRÚC SÁNG GỐC · "+$("luminanceProtection").value+"%":"CHO PHÉP STYLE ĐIỀU CHỈNH ĐỘ SÁNG"}
 $("toneOnlyButton").addEventListener("click",()=>{$("keepLuminance").checked=true;$("luminanceProtection").value=96;$("luminanceProtectionValue").textContent="96%";$("autoBalance").checked=false;updateProtectionState();rerender();status("Đã bật chế độ ưu tiên màu, giữ cấu trúc sáng gốc.")});
-$("exportButton").addEventListener("click",()=>{if(!s.lastStats)return;try{const size=+$("lutSize").value,ss=s.lastStats.source,rs=s.lastStats.reference,p=s.lastStats.params,auto=s.lastStats.autoBalance,gains=s.lastStats.sourceGains,lines=['TITLE "LisCine · Video Reference Style"',"LUT_3D_SIZE "+size,"DOMAIN_MIN 0.0 0.0 0.0","DOMAIN_MAX 1.0 1.0 1.0"];for(let blue=0;blue<size;blue++)for(let green=0;green<size;green++)for(let red=0;red<size;red++){const orig=[red/(size-1)*255,green/(size-1)*255,blue/(size-1)*255],balanced=auto?orig.map((v,k)=>clamp(v*gains[k],0,255)):orig,rgb=mapPixel(balanced[0],balanced[1],balanced[2],ss,rs,p).map(v=>clamp(v/255).toFixed(6));lines.push(rgb.join(" "))}if(lines.length!==size**3+4||/NaN|Infinity/.test(lines.join("\n")))throw Error("LUT không hợp lệ");const blob=new Blob([lines.join("\n")+"\n"],{type:"text/plain"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="LisCine-Reference-"+size+".cube";a.click();setTimeout(()=>URL.revokeObjectURL(url),1200);status("Đã xuất LUT "+size+"³ theo style hiện tại.")}catch(e){console.error(e);status("Không thể tạo LUT. Hãy thử LUT 17³.")}});
+const LUT_3D_SIZE=33;
+$("exportButton").addEventListener("click",()=>{
+ if(!s.lastStats)return;
+ try{
+  const size=Number($("lutSize").value)||LUT_3D_SIZE;
+  if(size!==17&&size!==33)throw Error("Kích thước LUT không được hỗ trợ.");
+  const ss=s.lastStats.source,rs=s.lastStats.reference,p=s.lastStats.params,auto=s.lastStats.autoBalance,gains=s.lastStats.sourceGains;
+  const safeTitle='LisCine Video Style '+size;
+  const header=[
+   'TITLE "'+safeTitle+'"',
+   'LUT_3D_SIZE '+size,
+   'DOMAIN_MIN 0.0 0.0 0.0',
+   'DOMAIN_MAX 1.0 1.0 1.0'
+  ];
+  const data=[];
+  // .cube ordering: Blue outer, Green middle, Red inner (R changes fastest).
+  for(let blue=0;blue<size;blue++){
+   for(let green=0;green<size;green++){
+    for(let red=0;red<size;red++){
+     const original=[red/(size-1)*255,green/(size-1)*255,blue/(size-1)*255];
+     const balanced=auto?original.map((v,k)=>clamp(v*gains[k],0,255)):original;
+     const mapped=mapPixel(balanced[0],balanced[1],balanced[2],ss,rs,p);
+     if(!mapped.every(Number.isFinite))throw Error("LUT chứa giá trị màu không hữu hạn.");
+     const values=mapped.map(v=>clamp(v/255));
+     if(!values.every(Number.isFinite))throw Error("LUT chứa NaN hoặc Infinity.");
+     data.push(values.map(v=>v.toFixed(6)).join(" "));
+    }
+   }
+  }
+  const expected=size**3;
+  const hasInvalidNumber=data.some(line=>!/^\d+\.\d{6} \d+\.\d{6} \d+\.\d{6}$/.test(line)||line.split(" ").some(v=>!Number.isFinite(Number(v))));
+  if(data.length!==expected)throw Error("Số dòng dữ liệu LUT không đúng: "+data.length+"/"+expected);
+  if(hasInvalidNumber)throw Error("Dữ liệu LUT có số không hợp lệ.");
+  const cubeText=header.join("\n")+"\n"+data.join("\n")+"\n";
+  if(header.length!==4||!/^[\x20-\x7E]+$/.test(header[0])||!cubeText.endsWith("\n"))throw Error("Header hoặc kết thúc tệp LUT không hợp lệ.");
+  const rows=cubeText.trimEnd().split("\n");
+  if(rows.length!==expected+4)throw Error("Tổng số dòng LUT không đúng.");
+  const blob=new Blob([cubeText],{type:"text/plain;charset=utf-8"});
+  const url=URL.createObjectURL(blob),a=document.createElement("a");
+  a.href=url;a.download="liscine-"+size+".cube";a.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1200);
+  status("Đã xuất LUT "+size+"³ hợp lệ · "+expected+" điểm màu · "+(size===33?"33³ mặc định":"17³ nhẹ").".replace('"+(size===33?"33³ mặc định":"17³ nhẹ")+".','"+(size===33?"33³ mặc định":"17³ nhẹ")+"'));
+ }catch(e){console.error(e);status("Không thể tạo LUT: "+(e.message||"lỗi không xác định"))}
+});
 $("exportButton").disabled=true;updateLabels();updateProtectionState();$("luminanceProtectionValue").textContent=$("luminanceProtection").value+"%";diagnose();
 window.addEventListener("pagehide",()=>{stopLoop();if(s.videoUrl)URL.revokeObjectURL(s.videoUrl);if(s.referenceUrl)URL.revokeObjectURL(s.referenceUrl)});
 })();
