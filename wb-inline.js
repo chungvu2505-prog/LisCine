@@ -247,6 +247,24 @@ $("reviewVideo").addEventListener("pause",()=>{drawReviewFrame();updateReviewTim
 $("reviewPlay").addEventListener("click",async()=>{const v=$("reviewVideo");if(v.paused){try{await v.play()}catch(e){$("reviewStatus").textContent="Safari không thể phát clip này: "+e.message}}else v.pause();updateReviewTime()});
 $("reviewSeek").addEventListener("input",()=>{const v=$("reviewVideo");if(Number.isFinite(v.duration)&&v.duration>0){v.currentTime=Number($("reviewSeek").value)/1000*v.duration;drawReviewFrame();updateReviewTime()}});
 $("reviewCompare").addEventListener("input",setReviewSplit);
+
+function setPreviewMode(mode){
+ const isWb=mode==="wb";
+ const lut=document.getElementById("lutReviewMode");
+ const wb=document.querySelector("#panel-color .wb-review-section");
+ const lutButton=document.getElementById("previewModeLut");
+ const wbButton=document.getElementById("previewModeWb");
+ lut.hidden=isWb;wb.hidden=!isWb;
+ lutButton.classList.toggle("is-active",!isWb);
+ wbButton.classList.toggle("is-active",isWb);
+ lutButton.setAttribute("aria-pressed",String(!isWb));
+ wbButton.setAttribute("aria-pressed",String(isWb));
+ if(isWb){drawReviewFrame();updateReviewTime()}
+ else $("reviewVideo").pause();
+}
+document.getElementById("previewModeLut").addEventListener("click",()=>setPreviewMode("lut"));
+document.getElementById("previewModeWb").addEventListener("click",()=>setPreviewMode("wb"));
+
 list();
 
 })();
