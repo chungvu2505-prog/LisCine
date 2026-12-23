@@ -1043,3 +1043,7 @@ button:disabled{opacity:1;color:var(--text-secondary)}
   z-index:20!important;
  }
 }
+
+
+/* LisCine V45: show the deployed build number clearly under the brand */
+.topbar .brand small{display:block;font-size:10px;line-height:1.15;letter-spacing:.08em;font-weight:600;color:var(--text-secondary);margin-top:3px}
