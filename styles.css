@@ -271,3 +271,10 @@ body{background:#090b13}
  .section-workspace .placeholder-card{min-height:220px;margin-top:35px}
 }
 @media(prefers-reduced-motion:reduce){.section-workspace *,#panel-color *{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+
+/* Layout refinement: keep the color-stage title above the two-column work area. */
+#panel-color .color-stage{display:block}
+#panel-color .color-stage-grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(300px,.85fr);gap:12px}
+@media(min-width:1051px){#panel-color .color-stage-grid{grid-template-columns:minmax(0,1.45fr) minmax(300px,.78fr)}}
+@media(min-width:761px) and (max-width:1050px){#panel-color .color-stage-grid{grid-template-columns:1fr}}
+@media(max-width:760px){#panel-color .color-stage-grid{grid-template-columns:1fr}}
