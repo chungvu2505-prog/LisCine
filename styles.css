@@ -67,3 +67,7 @@ video#videoPlayer{display:block;width:100%;max-height:260px;background:#08090b;o
 .output-controls .intensity-control input{width:100%;accent-color:var(--accent)}
 @media(max-width:1050px){.output-controls{grid-template-columns:1fr 1fr}.output-controls .intensity-control,.output-controls .toggle-row,.output-controls .protection-control,.output-controls .tone-only{grid-column:auto}}
 @media(max-width:700px){.output-controls{grid-template-columns:1fr}.output-controls>*{grid-column:auto!important}.style-select select{min-height:46px}}
+
+/* LUT export compatibility note */
+.export-note{font-size:11px;line-height:1.6;color:var(--muted);padding:10px 12px;margin:14px 0 0;border-left:2px solid var(--accent);background:rgba(255,255,255,.025)}
+.export-note b{color:var(--text);font-weight:600}
