@@ -353,60 +353,6 @@ $("videoPlayer").addEventListener("pause",()=>{$("playButton").textContent="▶ 
 document.addEventListener("fullscreenchange",()=>{if(document.fullscreenElement!==$("comparison")&&$("videoPlayer").paused)setPreviewPlaybackView(false)});
 document.addEventListener("webkitfullscreenchange",()=>{if(!document.webkitFullscreenElement&&$("videoPlayer").paused)setPreviewPlaybackView(false)});
 const previewScrollRail=$("previewScrollRail"),previewScrollThumb=$("previewScrollThumb");
-let previewRailDragging=false,previewRailStartY=0,previewRailStartScroll=0;
-const previewFollowGrid=document.querySelector("#panel-color .color-stage-grid");
-const previewFollowPanel=previewFollowGrid?.querySelector(":scope > .result-section");
-const previewFollowControls=previewFollowGrid?.querySelector(":scope > .control-panel");
-let previewFollowSpacer=null,previewFollowResizeObserver=null;
-function clearPreviewFollow(){
- if(previewFollowPanel){
-  previewFollowPanel.classList.remove("is-scroll-following");
-  previewFollowPanel.style.removeProperty("top");
-  previewFollowPanel.style.removeProperty("left");
-  previewFollowPanel.style.removeProperty("width");
- }
- if(previewFollowSpacer){previewFollowSpacer.remove();previewFollowSpacer=null}
-}
-function syncPreviewFollow(){
- if(!previewFollowGrid||!previewFollowPanel||!previewFollowControls)return;
- const wide=window.matchMedia("(min-width:761px)").matches;
- if(!wide||document.body.dataset.workspace!=="color"||$("panel-color").hidden){clearPreviewFollow();return}
- if(!previewFollowSpacer||!previewFollowSpacer.isConnected){
-  previewFollowSpacer=document.createElement("div");
-  previewFollowSpacer.className="preview-follow-spacer";
-  previewFollowSpacer.setAttribute("aria-hidden","true");
-  previewFollowGrid.insertBefore(previewFollowSpacer,previewFollowPanel);
- }
- const slot=previewFollowSpacer.getBoundingClientRect();
- const panelHeight=previewFollowPanel.offsetHeight;
- if(slot.width<=0||panelHeight<=0)return;
- previewFollowSpacer.style.height=panelHeight+"px";
- previewFollowSpacer.style.width=slot.width+"px";
- const pageY=window.scrollY||document.documentElement.scrollTop||0;
- const panelStart=slot.top+pageY;
- const gridRect=previewFollowGrid.getBoundingClientRect();
- const controlsRect=previewFollowControls.getBoundingClientRect();
- const stickyTop=Math.max(82,(window.visualViewport?.offsetTop||0)+82);
- if(pageY<panelStart-stickyTop){
-  previewFollowPanel.classList.remove("is-scroll-following");
-  previewFollowPanel.style.removeProperty("top");
-  previewFollowPanel.style.removeProperty("left");
-  previewFollowPanel.style.removeProperty("width");
-  return;
- }
- // Absolute positioning inside the grid avoids iOS Safari's fixed-position
- // containing-block quirks. Recompute against viewport coordinates on every scroll.
- const targetViewportTop=Math.min(stickyTop,controlsRect.bottom-panelHeight);
- previewFollowPanel.classList.add("is-scroll-following");
- previewFollowPanel.style.top=(targetViewportTop-gridRect.top)+"px";
- previewFollowPanel.style.left=(slot.left-gridRect.left)+"px";
- previewFollowPanel.style.width=slot.width+"px";
-}
-if("ResizeObserver" in window&&previewFollowGrid&&previewFollowControls){
- previewFollowResizeObserver=new ResizeObserver(()=>syncPreviewFollow());
- previewFollowResizeObserver.observe(previewFollowGrid);
- previewFollowResizeObserver.observe(previewFollowControls);
-}
 function syncPreviewScrollRail(){
  if(!previewScrollRail||!previewScrollThumb)return;
  const doc=document.documentElement,maxScroll=Math.max(0,doc.scrollHeight-window.innerHeight),trackHeight=previewScrollRail.clientHeight;
@@ -453,11 +399,11 @@ previewScrollRail.addEventListener("keydown",event=>{
  else if(event.key==="Home"){event.preventDefault();window.scrollTo({top:0,behavior:"auto"})}
  else if(event.key==="End"){event.preventDefault();window.scrollTo({top:document.documentElement.scrollHeight,behavior:"auto"})}
 });
-window.addEventListener("scroll",()=>{syncPreviewScrollRail();syncPreviewFollow()},{passive:true});
-window.addEventListener("resize",()=>{syncPreviewScrollRail();syncPreviewFollow()});
-window.visualViewport?.addEventListener("resize",syncPreviewFollow);
+window.addEventListener("scroll",syncPreviewScrollRail,{passive:true});
+window.addEventListener("resize",syncPreviewScrollRail);
+
 if("ResizeObserver" in window)new ResizeObserver(syncPreviewScrollRail).observe(document.body);
-syncPreviewScrollRail();syncPreviewFollow();
+syncPreviewScrollRail();
 
 
 function updateMaskLabels(){
@@ -627,7 +573,7 @@ function switchWorkspacePanel(name){
  try{sessionStorage.setItem("liscine-active-panel",valid)}catch(error){}
  try{history.replaceState(null,"",location.pathname+"?workspace="+valid+"#workspace="+valid)}catch(error){}
  window.scrollTo({top:0,behavior:"auto"});
- requestAnimationFrame(()=>{syncPreviewFollow();syncPreviewScrollRail()});
+ requestAnimationFrame(syncPreviewScrollRail);
 }
 function getSavedWorkspace(){
  const allowed=["home","edit","template","coming","color"];
