@@ -1,6 +1,6 @@
 (()=>{"use strict";
 const $=id=>document.getElementById(id),MAX_EDGE=1280,SAMPLE_EDGE=420,EPS=1e-5;
-const s={video:null,videoUrl:null,sourceFile:null,sourceQueue:[],activeSourceIndex:-1,sourceImage:null,reference:null,refStats:null,refBalanceGains:[1,1,1],referenceUrl:null,referenceFile:null,sourceFrames:[],sourceStats:null,sourceGains:[1,1,1],analysisToken:0,isAnalyzing:false,analysisPromise:null,analysisPromiseKey:null,analysisCompletedKey:null,analysisRunCount:0,previewSamples:[],lastLutAudit:null,raf:0,frameCallback:0,lastPaint:0,isProcessing:false,lastStats:null,mode:"video",lastError:"",webgl:null,webglProgram:null,webglVideoTexture:null,webglLutTexture:null,webglVao:null,webglError:"",webglLutKey:"",webglBypass:false,webglReady:false};
+const s={video:null,videoUrl:null,sourceFile:null,sourceQueue:[],activeSourceIndex:-1,sourceImage:null,reference:null,refStats:null,refBalanceGains:[1,1,1],referenceUrl:null,referenceFile:null,sourceFrames:[],sourceStats:null,sourceGains:[1,1,1],analysisToken:0,isAnalyzing:false,analysisPromise:null,analysisPromiseKey:null,analysisCompletedKey:null,analysisRunCount:0,previewSamples:[],lastLutAudit:null,raf:0,frameCallback:0,lastPaint:0,isProcessing:false,lastStats:null,mode:"video",lastError:"",webgl:null,webglProgram:null,webglVideoTexture:null,webglLutTexture:null,webglVao:null,webglError:"",webglLutKey:"",webglBypass:false,webglReady:false,maskEnabled:false,maskSegmenter:null,maskSegmenterPromise:null,maskData:null,maskSoftData:null,maskWidth:0,maskHeight:0,maskRevision:0,maskUploadedRevision:-1,webglMaskTexture:null,maskLastError:""};
 const clamp=(v,a=0,b=1)=>Number.isFinite(v)?Math.max(a,Math.min(b,v)):a;
 const status=t=>{$("status").textContent=t};
 function diagnose(error){const v=$("videoPlayer"),states=["Chưa có dữ liệu","Đã nhận thông tin","Có khung hình hiện tại","Có dữ liệu phát tiếp","Đủ dữ liệu phát"];$("diagFile").textContent=s.video?s.video.name:"Chưa";$("diagSize").textContent=v.videoWidth?v.videoWidth+" × "+v.videoHeight:"Chưa có";$("diagReady").textContent=v.readyState+" · "+(states[v.readyState]||"Không xác định");$("diagError").textContent=error||s.lastError||"Không có";$("playButton").disabled=!s.video||v.readyState<2;$("updateFrameButton").disabled=!s.video||v.readyState<2||!s.refStats}
@@ -125,7 +125,7 @@ function setVideo(file){
  stopLoop();s.analysisToken++;s.isAnalyzing=false;s.analysisCompletedKey=null;s.sourceFile=file;s.sourceFrames=[];s.sourceStats=null;s.sourceGains=[1,1,1];s.lastStats=null;
  const v=$("videoPlayer");v.pause();if(s.videoUrl)URL.revokeObjectURL(s.videoUrl);
  if(s.sourceImage){release(s.sourceImage);s.sourceImage=null}
- s.mode="video";s.lastError="";s.videoUrl=URL.createObjectURL(file);s.video={name:file.name,size:file.size};
+ s.mode="video";s.maskData=null;s.maskSoftData=null;s.maskWidth=0;s.maskHeight=0;s.maskRevision++;s.maskUploadedRevision=-1;if(s.maskEnabled)$("maskStatus").textContent="Đang nhận video mới để tạo mặt nạ…";s.lastError="";s.videoUrl=URL.createObjectURL(file);s.video={name:file.name,size:file.size};
  v.removeAttribute("src");v.src=s.videoUrl;v.hidden=false;v.muted=true;v.playsInline=true;v.setAttribute("playsinline","");v.preload="auto";
  $("videoEmpty").hidden=true;$("videoMeta").textContent=file.name+" · "+formatFileSize(file.size)+" · Đang nhận tệp…";invalidate();diagnose();v.load();status("Đã nhận video của tôi. Đang đọc thông tin video…")
 }
@@ -220,26 +220,101 @@ function initVideoLutWebGL(){
   const vertex=`#version 300 es
 precision highp float;out vec2 vUV;void main(){vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));vUV=p*0.5;gl_Position=vec4(p*2.0-1.0,0.0,1.0);}`;
   const fragment=`#version 300 es
-precision highp float;precision highp sampler3D;uniform sampler2D uVideo;uniform sampler3D uLut;uniform int uLutSize;uniform bool uBypass;in vec2 vUV;out vec4 outColor;
+precision highp float;precision highp sampler3D;uniform sampler2D uVideo;uniform sampler3D uLut;uniform sampler2D uMask;uniform int uLutSize;uniform bool uBypass;uniform bool uMaskEnabled;uniform bool uMaskBackground;uniform float uMaskExposure;uniform float uMaskContrast;uniform float uMaskFeather;uniform float uMaskStrength;in vec2 vUV;out vec4 outColor;
 vec3 lutSample(vec3 rgb){float n=float(uLutSize-1);vec3 p=clamp(rgb,0.0,1.0)*n;ivec3 lo=ivec3(floor(p));ivec3 hi=min(lo+ivec3(1),ivec3(uLutSize-1));vec3 f=fract(p);
 vec3 c000=texelFetch(uLut,ivec3(lo.x,lo.y,lo.z),0).rgb;vec3 c100=texelFetch(uLut,ivec3(hi.x,lo.y,lo.z),0).rgb;vec3 c010=texelFetch(uLut,ivec3(lo.x,hi.y,lo.z),0).rgb;vec3 c110=texelFetch(uLut,ivec3(hi.x,hi.y,lo.z),0).rgb;
 vec3 c001=texelFetch(uLut,ivec3(lo.x,lo.y,hi.z),0).rgb;vec3 c101=texelFetch(uLut,ivec3(hi.x,lo.y,hi.z),0).rgb;vec3 c011=texelFetch(uLut,ivec3(lo.x,hi.y,hi.z),0).rgb;vec3 c111=texelFetch(uLut,ivec3(hi.x,hi.y,hi.z),0).rgb;
 return mix(mix(mix(c000,c100,f.x),mix(c010,c110,f.x),f.y),mix(mix(c001,c101,f.x),mix(c011,c111,f.x),f.y),f.z);}
-void main(){vec4 src=texture(uVideo,vUV);outColor=vec4(uBypass?src.rgb:lutSample(src.rgb),src.a);}`;
+vec3 srgbToLinear(vec3 c){return mix(c/12.92,pow((c+0.055)/1.055,vec3(2.4)),step(vec3(0.04045),c));}
+vec3 linearToSrgb(vec3 c){return mix(c*12.92,1.055*pow(max(c,vec3(0.0)),vec3(1.0/2.4))-0.055,step(vec3(0.0031308),c));}
+void main(){vec4 src=texture(uVideo,vUV);vec3 graded=uBypass?src.rgb:lutSample(src.rgb);if(uMaskEnabled&&!uBypass){float m=texture(uMask,vUV).r;float person=smoothstep(0.5-uMaskFeather,0.5+uMaskFeather,m);float region=uMaskBackground?1.0-person:person;float amount=region*uMaskStrength;vec3 lin=srgbToLinear(graded)*exp2(uMaskExposure);float lum=dot(lin,vec3(0.2126,0.7152,0.0722));lin=vec3(lum)+(lin-vec3(lum))*(1.0+uMaskContrast*0.65);vec3 local=linearToSrgb(max(lin,vec3(0.0)));graded=mix(graded,local,amount);}outColor=vec4(graded,src.a);}`;
   const vs=compileWebGLShader(gl,gl.VERTEX_SHADER,vertex),fs=compileWebGLShader(gl,gl.FRAGMENT_SHADER,fragment),program=gl.createProgram();gl.attachShader(program,vs);gl.attachShader(program,fs);gl.linkProgram(program);gl.deleteShader(vs);gl.deleteShader(fs);
   if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program)||"Không liên kết được chương trình WebGL.");
   const vao=gl.createVertexArray();gl.bindVertexArray(vao);const vt=gl.createTexture();gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,vt);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
-  const lt=gl.createTexture();gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_3D,lt);gl.texParameteri(gl.TEXTURE_3D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_3D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_3D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_3D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_3D,gl.TEXTURE_WRAP_R,gl.CLAMP_TO_EDGE);
-  gl.useProgram(program);gl.uniform1i(gl.getUniformLocation(program,"uVideo"),0);gl.uniform1i(gl.getUniformLocation(program,"uLut"),1);gl.uniform1i(gl.getUniformLocation(program,"uLutSize"),33);
-  s.webgl=gl;s.webglProgram=program;s.webglVideoTexture=vt;s.webglLutTexture=lt;s.webglVao=vao;s.webglReady=true;cv.hidden=false;$("playbackPlaceholder").hidden=true;$("webglStatus").textContent="WebGL 2 sẵn sàng. LUT 33³ dùng cùng dữ liệu sáu chữ số với tệp .cube.";return true;
+  const mt=gl.createTexture();gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,mt);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,1,1,0,gl.RED,gl.UNSIGNED_BYTE,new Uint8Array([0]));\n  const lt=gl.createTexture();gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_3D,lt);gl.texParameteri(gl.TEXTURE_3D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_3D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_3D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_3D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_3D,gl.TEXTURE_WRAP_R,gl.CLAMP_TO_EDGE);
+  gl.useProgram(program);gl.uniform1i(gl.getUniformLocation(program,"uVideo"),0);gl.uniform1i(gl.getUniformLocation(program,"uLut"),1);gl.uniform1i(gl.getUniformLocation(program,"uMask"),2);gl.uniform1i(gl.getUniformLocation(program,"uLutSize"),33);
+  s.webgl=gl;s.webglProgram=program;s.webglVideoTexture=vt;s.webglLutTexture=lt;s.webglMaskTexture=mt;s.webglVao=vao;s.webglReady=true;s.maskUploadedRevision=-1;cv.hidden=false;$("playbackPlaceholder").hidden=true;$("webglStatus").textContent="WebGL 2 sẵn sàng. LUT 33³ dùng cùng dữ liệu sáu chữ số với tệp .cube.";return true;
  }catch(e){s.webglError=e.message||"Không khởi tạo được WebGL 2.";showNativeVideoFallback(s.webglError);return false}
 }
 function syncWebGLLut(snapshot){if(!s.webglReady||!snapshot)return false;const n=Number($("lutSize").value)||33,key=JSON.stringify([snapshot.source,snapshot.reference,snapshot.params,snapshot.autoBalance,snapshot.sourceGains,n]);if(key===s.webglLutKey)return true;
 try{if(n!==17&&n!==33)throw Error("Kích thước LUT xem trước không được hỗ trợ.");const ctx=validateLutContext(snapshot),data=new Float32Array(n*n*n*4);let i=0;for(let b=0;b<n;b++)for(let g=0;g<n;g++)for(let r=0;r<n;r++){const rgb=mappedLutRgb(r/(n-1)*255,g/(n-1)*255,b/(n-1)*255,ctx).map(v=>Number(v.toFixed(6)));data[i++]=rgb[0];data[i++]=rgb[1];data[i++]=rgb[2];data[i++]=1}
 const gl=s.webgl;gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_3D,s.webglLutTexture);gl.texImage3D(gl.TEXTURE_3D,0,gl.RGBA32F,n,n,n,0,gl.RGBA,gl.FLOAT,data);gl.uniform1i(gl.getUniformLocation(s.webglProgram,"uLutSize"),n);const err=gl.getError();if(err!==gl.NO_ERROR)throw Error("Không thể nạp LUT "+n+"³ vào GPU (mã WebGL "+err+").");s.webglLutKey=key;$("webglStatus").textContent="Đang xem toàn bộ video bằng LUT "+n+"³ · cùng dữ liệu với tệp .cube.";return true}catch(e){s.webglError=e.message||"Không thể tạo LUT xem trước.";showNativeVideoFallback(s.webglError);status(s.webglError);return false}}
 function drawLutVideoFrame(){const gl=s.webgl,v=$("videoPlayer"),cv=$("videoLutCanvas");if(!s.webglReady||!gl||!v||v.readyState<2||!v.videoWidth||!s.lastStats)return;if(!syncWebGLLut(s.lastStats))return;
-try{const wh=fit(v.videoWidth,v.videoHeight,1920);if(cv.width!==wh[0]||cv.height!==wh[1]){cv.width=wh[0];cv.height=wh[1]}gl.viewport(0,0,cv.width,cv.height);gl.useProgram(s.webglProgram);gl.bindVertexArray(s.webglVao);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,s.webglVideoTexture);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,1);gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL,gl.NONE);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,v);gl.uniform1i(gl.getUniformLocation(s.webglProgram,"uBypass"),s.webglBypass?1:0);gl.drawArrays(gl.TRIANGLES,0,3)}catch(e){s.webglError=e.message||"Lỗi khi xử lý video bằng WebGL.";showNativeVideoFallback(s.webglError);status(s.webglError)}}
+try{const wh=fit(v.videoWidth,v.videoHeight,1920);if(cv.width!==wh[0]||cv.height!==wh[1]){cv.width=wh[0];cv.height=wh[1]}gl.viewport(0,0,cv.width,cv.height);gl.useProgram(s.webglProgram);gl.bindVertexArray(s.webglVao);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,s.webglVideoTexture);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,1);gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL,gl.NONE);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,v);uploadMaskTexture();gl.uniform1i(gl.getUniformLocation(s.webglProgram,"uBypass"),s.webglBypass?1:0);gl.uniform1i(gl.getUniformLocation(s.webglProgram,"uMaskEnabled"),s.maskEnabled&&!!s.maskSoftData?1:0);gl.uniform1i(gl.getUniformLocation(s.webglProgram,"uMaskBackground"),$("maskTarget").value==="background"?1:0);gl.uniform1f(gl.getUniformLocation(s.webglProgram,"uMaskExposure"),Number($("maskExposure").value));gl.uniform1f(gl.getUniformLocation(s.webglProgram,"uMaskContrast"),Number($("maskContrast").value)/100);gl.uniform1f(gl.getUniformLocation(s.webglProgram,"uMaskFeather"),Number($("maskFeather").value)/100*.22+.015);gl.uniform1f(gl.getUniformLocation(s.webglProgram,"uMaskStrength"),Number($("maskStrength").value)/100);gl.drawArrays(gl.TRIANGLES,0,3)}catch(e){s.webglError=e.message||"Lỗi khi xử lý video bằng WebGL.";showNativeVideoFallback(s.webglError);status(s.webglError)}}
 function prepareLutPlayback(){if(s.mode!=="video"||!s.video||!s.refStats||!s.sourceStats){status("Hãy chọn video của bạn và video màu mẫu, rồi chờ phân tích hoàn tất.");return false}if(!s.lastStats){renderFrame();if(!s.lastStats){status("Chưa có dữ liệu màu để tạo LUT xem trước.");return false}}if(!initVideoLutWebGL())return false;if(!syncWebGLLut(s.lastStats))return false;drawLutVideoFrame();$("originalHoldButton").disabled=false;$("previewSeek").disabled=false;return true}
+async function ensurePersonMaskSegmenter(){
+ if(s.maskSegmenter)return s.maskSegmenter;
+ if(s.maskSegmenterPromise)return s.maskSegmenterPromise;
+ s.maskSegmenterPromise=(async()=>{
+  const visionModule=await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs");
+  const vision=await visionModule.FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
+  const model="https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter_landscape/float16/1/selfie_segmenter_landscape.tflite";
+  const segmenter=await visionModule.ImageSegmenter.createFromOptions(vision,{baseOptions:{modelAssetPath:model,delegate:"CPU"},runningMode:"VIDEO",outputCategoryMask:true,outputConfidenceMasks:false});
+  s.maskSegmenter=segmenter;return segmenter;
+ })().catch(error=>{s.maskSegmenterPromise=null;throw error});
+ return s.maskSegmenterPromise;
+}
+function softenPersonMask(data,width,height){
+ const out=new Uint8Array(data.length);
+ for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+  let total=0,count=0;
+  for(let oy=-1;oy<=1;oy++)for(let ox=-1;ox<=1;ox++){
+   const xx=x+ox,yy=y+oy;if(xx<0||yy<0||xx>=width||yy>=height)continue;
+   total+=data[yy*width+xx]===1?255:0;count++;
+  }
+  out[y*width+x]=Math.round(total/Math.max(1,count));
+ }
+ return out;
+}
+function updatePersonMask(video){
+ if(!s.maskEnabled||!s.maskSegmenter||!video||video.readyState<2||!video.videoWidth)return false;
+ try{
+  let received=false;
+  s.maskSegmenter.segmentForVideo(video,Math.max(1,Math.round(performance.now())),result=>{
+   const mask=result&&result.categoryMask;if(!mask)throw Error("Mô hình không trả về mặt nạ phân vùng.");
+   const raw=mask.getAsUint8Array(),width=mask.width||144,height=mask.height||256;
+   if(!raw||raw.length!==width*height)throw Error("Kích thước mặt nạ AI không hợp lệ.");
+   s.maskData=new Uint8Array(raw);s.maskSoftData=softenPersonMask(s.maskData,width,height);s.maskWidth=width;s.maskHeight=height;s.maskRevision++;received=true;
+   if(typeof mask.close==="function")mask.close();
+  });
+  if(received)$("maskStatus").textContent="AI đang nhận diện người và background · "+s.maskWidth+" × "+s.maskHeight+" · xử lý trên thiết bị.";
+  return received;
+ }catch(error){
+  s.maskLastError=error.message||"Không thể tạo mặt nạ AI.";
+  $("maskStatus").textContent="Lỗi AI Mask: "+s.maskLastError;
+  console.error("[LisCine][MASK]",error);return false;
+ }
+}
+function maskBlendAt(mask,x,y,width,height){
+ if(!mask||!mask.data||!mask.width||!mask.height)return 0;
+ const mx=Math.min(mask.width-1,Math.max(0,Math.floor(x/width*mask.width))),my=Math.min(mask.height-1,Math.max(0,Math.floor(y/height*mask.height)));
+ let alpha=mask.data[my*mask.width+mx]/255;
+ const feather=Number($("maskFeather").value)/100*.22+.015;
+ alpha=smoothstep(.5-feather,.5+feather,alpha);
+ return $("maskTarget").value==="background"?1-alpha:alpha;
+}
+function applyMaskAdjustments(image,mask){
+ if(!s.maskEnabled||!mask||!mask.data)return image;
+ const d=image.data,w=image.width,h=image.height,strength=Number($("maskStrength").value)/100;
+ if(strength<=0)return image;
+ const ev=Number($("maskExposure").value),contrast=1+Number($("maskContrast").value)/100*.65,exposure=Math.pow(2,ev);
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+  const amount=maskBlendAt(mask,x,y,w,h)*strength;if(amount<=.001)continue;
+  const i=(y*w+x)*4,r=linear(d[i]),g=linear(d[i+1]),b=linear(d[i+2]);
+  const yy=.2126*r+.7152*g+.0722*b;
+  const adjusted=[r,g,b].map(v=>clamp((v*exposure-.18)*contrast+.18));
+  for(let k=0;k<3;k++){const value=[r,g,b][k]*(1-amount)+adjusted[k]*amount;d[i+k]=Math.round(encode(value))}
+ }
+ return image;
+}
+function uploadMaskTexture(){
+ if(!s.webglReady||!s.webglMaskTexture||!s.maskSoftData||s.maskUploadedRevision===s.maskRevision)return;
+ const gl=s.webgl,src=s.maskSoftData,w=s.maskWidth,h=s.maskHeight,flipped=new Uint8Array(src.length);
+ for(let y=0;y<h;y++)flipped.set(src.subarray(y*w,(y+1)*w),(h-1-y)*w);
+ gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,s.webglMaskTexture);
+ gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,w,h,0,gl.RED,gl.UNSIGNED_BYTE,flipped);
+ s.maskUploadedRevision=s.maskRevision;
+}
 function getFrame(maxEdge){const v=$("videoPlayer");if(s.mode==="image"&&s.sourceImage)return s.sourceImage.getContext("2d",{willReadFrequently:true}).getImageData(0,0,s.sourceImage.width,s.sourceImage.height);if(!v||v.readyState<2||v.videoWidth<=0)return null;const wh=fit(v.videoWidth,v.videoHeight,maxEdge||MAX_EDGE),c=canvas(wh[0],wh[1]),ctx=c.getContext("2d",{willReadFrequently:true});if(!ctx)throw Error("Không tạo được canvas đọc video.");ctx.drawImage(v,0,0,wh[0],wh[1]);const im=ctx.getImageData(0,0,wh[0],wh[1]);release(c);return im}
 function renderFrame(options){
  if(s.isProcessing||s.isAnalyzing)return;s.isProcessing=true;
@@ -252,14 +327,14 @@ function renderFrame(options){
   const before=$("beforeCanvas"),after=$("afterCanvas"),comparison=$("comparison"),clip=$("afterClip"),w=frame.width,h=frame.height;
   for(const cv of [before,after]){if(cv.width!==w)cv.width=w;if(cv.height!==h)cv.height=h}
   const bctx=before.getContext("2d",{willReadFrequently:true}),actx=after.getContext("2d",{willReadFrequently:true});bctx.putImageData(frame,0,0);
-  const p=params(),source=new ImageData(new Uint8ClampedArray(frame.data),w,h),gains=s.mode==="video"?s.sourceGains:[1,1,1];
+  if(s.maskEnabled&&s.mode==="video"&&s.maskSegmenter)updatePersonMask(v);\n  const p=params(),source=new ImageData(new Uint8ClampedArray(frame.data),w,h),gains=s.mode==="video"?s.sourceGains:[1,1,1];
   if($("autoBalance").checked)balance(source,gains);
-  const sourceStats=s.mode==="video"?s.sourceStats:stats(source),manual=manualParams(),output=transform(source,sourceStats,s.refStats,p,manual);
+  const sourceStats=s.mode==="video"?s.sourceStats:stats(source),manual=manualParams(),output=transform(source,sourceStats,s.refStats,p,manual);\n  if(s.maskEnabled&&s.mode==="video"&&s.maskSoftData)applyMaskAdjustments(output,{data:s.maskSoftData,width:s.maskWidth,height:s.maskHeight});
   actx.putImageData(output,0,0);before.hidden=false;after.hidden=false;$("compareEmpty").hidden=true;$("compareRange").disabled=false;$("compareLine").hidden=false;
   clip.style.clipPath="inset(0 0 0 "+$("compareRange").value+"%)";$("resultBadge").textContent="Đã áp dụng LUT màu";
   const rect=comparison.getBoundingClientRect();for(const cv of [before,after]){cv.style.width=rect.width+"px";cv.style.height=rect.height+"px"}
   const sample=[];for(let gy=0;gy<5;gy++)for(let gx=0;gx<5;gx++){const x=Math.min(w-1,Math.floor((gx+.5)*w/5)),y=Math.min(h-1,Math.floor((gy+.5)*h/5)),i=(y*w+x)*4;sample.push([frame.data[i],frame.data[i+1],frame.data[i+2]])}s.previewSamples=sample;
-  s.lastStats={source:sourceStats,reference:s.refStats,params:p,autoBalance:$("autoBalance").checked,sourceGains:gains,manual};if(s.webglReady)syncWebGLLut(s.lastStats);if(!playing&&s.webglReady)drawLutVideoFrame();
+  s.lastStats={source:sourceStats,reference:s.refStats,params:p,autoBalance:$("autoBalance").checked,sourceGains:gains,manual};if(s.webglReady)syncWebGLLut(s.lastStats);if(s.webglReady)drawLutVideoFrame();
   $("exportButton").disabled=false;$("exportHaldButton").disabled=false;
   if(!playing)status("Đã tự áp màu · "+(s.mode==="video"?"LUT thống nhất cho toàn video":"ảnh gốc thử nghiệm")+" · "+w+" × "+h+".");
   diagnose()
@@ -271,6 +346,26 @@ $("updateFrameButton").addEventListener("click",()=>maybeAutoProcess());
 $("playButton").addEventListener("click",()=>{const v=$("videoPlayer");if(v.paused){const ready=prepareLutPlayback();v.muted=false;if(!ready&&s.webglError){const p=v.play();if(p&&p.catch)p.catch(()=>status("Trình duyệt không thể phát video nguồn."));return}if(!ready)return;const p=v.play();if(p&&p.catch)p.catch(()=>status("Safari không thể phát video. Hãy chạm lại nút phát."))}else v.pause()});
 $("videoPlayer").addEventListener("play",()=>{$("playButton").textContent="Ⅱ Tạm dừng"});$("videoPlayer").addEventListener("pause",()=>{$("playButton").textContent="▶ Phát"});
 
+function updateMaskLabels(){
+ $("maskExposureValue").textContent=(Number($("maskExposure").value)>0?"+":"")+Number($("maskExposure").value).toFixed(1)+" EV";
+ $("maskContrastValue").textContent=$("maskContrast").value;
+ $("maskFeatherValue").textContent=$("maskFeather").value+"%";
+ $("maskStrengthValue").textContent=$("maskStrength").value+"%";
+}
+function rerenderMask(){
+ updateMaskLabels();
+ if(s.mode==="video"&&s.video&&s.sourceStats&&s.refStats&&!s.isAnalyzing){renderFrame({playing:!$("videoPlayer").paused});if(s.webglReady)drawLutVideoFrame()}
+}
+$("maskEnabled").addEventListener("change",async()=>{
+ s.maskEnabled=$("maskEnabled").checked;
+ if(!s.maskEnabled){$("maskStatus").textContent="AI Mask đã tắt.";if(s.webglReady)drawLutVideoFrame();rerenderMask();return}
+ if(s.mode!=="video"||!s.video){s.maskEnabled=false;$("maskEnabled").checked=false;$("maskStatus").textContent="Hãy chọn video của bạn trước khi bật AI Mask.";return}
+ $("maskStatus").textContent="Đang tải MediaPipe và mô hình nhận diện người…";
+ try{await ensurePersonMaskSegmenter();$("maskStatus").textContent="Mô hình đã sẵn sàng. Đang tạo mặt nạ cho khung hình hiện tại…";rerenderMask()}
+ catch(error){s.maskEnabled=false;$("maskEnabled").checked=false;$("maskStatus").textContent="Không tải được mô hình AI: "+(error.message||"lỗi không xác định")+". Kiểm tra kết nối mạng rồi thử lại.";console.error("[LisCine][MASK_INIT]",error)}
+});
+["maskTarget","maskExposure","maskContrast","maskFeather","maskStrength"].forEach(id=>$(id).addEventListener(id==="maskTarget"?"change":"input",rerenderMask));
+updateMaskLabels();
 $("lutSize").addEventListener("change",()=>{s.webglLutKey="";if(s.webglReady&&s.lastStats){syncWebGLLut(s.lastStats);drawLutVideoFrame()}});
 $("previewSeek").addEventListener("input",()=>{const v=$("videoPlayer");if(Number.isFinite(v.duration)&&v.duration>0){v.currentTime=Number($("previewSeek").value)/1000*v.duration;updatePlaybackTime()}});
 $("previewFullscreen").addEventListener("click",async()=>{const box=$("playbackFrame");try{if(document.fullscreenElement)await document.exitFullscreen();else if(box.requestFullscreen)await box.requestFullscreen();else if(box.webkitRequestFullscreen)box.webkitRequestFullscreen();else status("Trình duyệt này chưa hỗ trợ toàn màn hình cho khung xem.")}catch(e){status("Không thể mở toàn màn hình trên thiết bị này.")}});
