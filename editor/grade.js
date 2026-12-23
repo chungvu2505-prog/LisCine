@@ -81,7 +81,7 @@ export function initGrade(api) {
     for (const [c, px] of found) c.grade = analysed(c.grade, px);
   }
   async function ensureLook(say, signal) {
-    const sample = state.files.find(f => f.role === "sample");
+    const sample = api.sampleFile();
     if (state.look || !sample) return;
     say("Đang đọc màu của video mẫu…");
     await readLook(sample, signal);
@@ -110,7 +110,7 @@ export function initGrade(api) {
   for (const [k] of STEPS) $("grade-" + k).addEventListener("click", async () => {
     const c = current();
     if (!c) { toast("Chọn một cảnh trước."); return; }
-    if (k === "style" && !state.look && !state.files.some(f => f.role === "sample")) { toast("Chọn màu mẫu ở cột bên trái trước."); return; }
+    if (k === "style" && !state.look && !api.sampleFile()) { toast("Chọn màu mẫu ở cột bên trái trước."); return; }
     if (!c.grade?.px) { await api.job(async (say, bar, signal) => { if (k === "style") await ensureLook(say, signal); await gradeClips([c], say, bar, signal); if (!c.grade.look && k === "style") relook(); }); }
     else { api.checkpoint(); if (k === "style" && !c.grade.look && state.look) relook(); else change(c, { steps: { ...c.grade.steps, [k]: !c.grade.steps[k] } }); }
     api.refresh();
@@ -178,7 +178,7 @@ export function initGrade(api) {
   }
   function render() {
     if (!ready || state.step !== 3) return;
-    const c = current(), g = c?.grade, base = g || newGrade(), sample = state.files.find(f => f.role === "sample"), look = state.look;
+    const c = current(), g = c?.grade, base = g || newGrade(), sample = api.sampleFile(), look = state.look;
     renderClips();
     renderPresets();
     $("lookPick").innerHTML = look ? `<b>✓ ${esc(look.name)}</b><small>Chạm để đổi mẫu màu</small>` : "<b>＋ Chọn video hoặc ảnh màu mẫu</b><small>LisCine lấy tông màu từ đây</small>";

@@ -51,7 +51,7 @@ test("AI: ảnh thực tế → bóc tách, treatment, storyboard, lịch quay c
   await expect(page.locator(".line input").first()).toHaveValue("Quay chính");
   await page.evaluate(() => { window.print = () => { window.printed = document.querySelector("#sheetPrint").innerHTML; }; });
   await page.getByRole("button", { name: "Xuất PDF / In lịch quay" }).click();
-  await expect.poll(() => page.evaluate(() => (window.printed?.match(/<img/g) || []).length)).toBe(3);
+  await expect.poll(() => page.evaluate(() => (window.printed?.match(/<img/g) || []).length)).toBe(4);
   await page.emulateMedia({ media: "print" });
   await expect(page.locator("#sheetPrint")).toBeVisible();
   await expect(page.locator("#topBar")).toBeHidden();

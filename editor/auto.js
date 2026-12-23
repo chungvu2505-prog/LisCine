@@ -9,7 +9,7 @@ import { nearestAspect } from "./preview.js";
 export function initAuto(api) {
   const { state } = api, cfg = { match: 100, rate: 50, vfx: 50 };
   let ai = null;
-  const sampleFile = () => state.files.find(f => f.role === "sample"), learnedOf = () => state.auto?.sample || null;
+  const sampleFile = () => api.sampleFile(), learnedOf = () => state.auto?.sample || null;
   const footage = () => state.files.filter(f => api.isRaw(f) && api.kindOf(f.type) !== "audio");
   const songs = () => state.files.filter(f => api.isRaw(f) && api.kindOf(f.type) === "audio");
 
@@ -28,6 +28,7 @@ export function initAuto(api) {
     const learned = learnedOf(), file = sampleFile(), pick = $("samplePick"), music = $("autoMusic").value, song = songs().at(-1);
     pick.innerHTML = file || learned ? `<b>✓ ${esc((file || learned).name)}</b><small>Chạm để đổi video mẫu</small>` : "<b>＋ Chọn video mẫu</b><small>Dưới 3 phút. LisCine học nhịp cắt, chuyển cảnh, hiệu ứng và nhạc.</small>";
     if (file?.thumbs?.length) pick.style.setProperty("--thumb", `url(${file.thumbs[file.thumbs.length >> 1].url})`); else pick.style.removeProperty("--thumb");
+    $("sampleActions").hidden = !file && !learned;
     const facts = $("sampleFacts");
     facts.hidden = !learned;
     if (learned) {
@@ -181,13 +182,32 @@ export function initAuto(api) {
     api.syncReference();
   }
 
+  /* Bỏ video mẫu đang dùng. Bản dựng trên dòng thời gian được giữ nguyên. */
+  function forgetSample(keep = null) {
+    const old = state.files.filter(f => f.role === "sample" && f !== keep).map(f => f.id);
+    state.gone = [...new Set([...state.gone, ...old])];
+    if (state.look && old.includes(state.look.fileId)) state.look = null;
+    if (state.auto) state.auto = { ...state.auto, sample: null, style: null };
+    ai = null;
+  }
+  $("sampleDrop").addEventListener("click", () => {
+    if (state.busy) { toast("Đang xử lý, bấm Dừng trước."); return; }
+    api.checkpoint();
+    forgetSample();
+    api.renderAll();
+    api.syncReference();
+    toast("Đã bỏ video mẫu. Bản dựng hiện tại vẫn giữ nguyên. Bấm ↶ để lấy lại.");
+  });
+  $("sampleSwap").addEventListener("click", () => $("sampleFile").click());
   async function setSample(list) {
+    if (state.busy) { toast("Đang xử lý, bấm Dừng trước."); return; }
     const [file] = await api.readFiles(list.slice(0, 1), "sample");
     if (!file) return;
     if (api.kindOf(file.type) !== "video") { state.files = state.files.filter(f => f !== file); toast("Video dựng mẫu phải là tệp video."); return; }
-    state.files = state.files.filter(f => f.role !== "sample" || f === file || state.clips.some(c => c.fileId === f.id));
-    for (const f of state.files) if (f.role === "sample" && f !== file) f.role = "made";
-    ai = null;
+    state.gone = [...state.gone, file.id];
+    api.checkpoint();
+    state.gone = state.gone.filter(id => id !== file.id);
+    forgetSample(file);
     render();
     api.syncReference();
     /* Học mẫu ngay khi chọn để người dùng thấy phong cách trước khi áp dụng. */

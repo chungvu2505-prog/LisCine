@@ -7,5 +7,22 @@
  "theme_color": "#0E0F12",
  "description": "Tiền kỳ, dựng phim theo mẫu và chỉnh màu thông minh",
  "lang": "vi",
- "icons": []
+ "icons": [
+  {
+   "src": "assets/logo/icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png"
+  },
+  {
+   "src": "assets/logo/icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png"
+  },
+  {
+   "src": "assets/logo/icon-maskable.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  }
+ ]
 }
