@@ -668,3 +668,15 @@ button:disabled{opacity:1;color:var(--text-secondary)}
 #panel-color .advanced-grid label,#panel-color .advanced-grid small,#panel-color .protection-control small{font-size:10px}
 @media(min-width:1001px){#panel-color .comparison{height:clamp(260px,40vh,450px)}}
 @media(max-width:760px){#panel-color .comparison{height:clamp(190px,48vw,310px);min-height:180px}#panel-color .result-section{padding:7px}}
+
+
+/* v29: nút lịch sử dạng biểu tượng và nhãn so sánh tinh gọn */
+#panel-color .image-label{font-size:9px;padding:3px 7px;border-radius:999px;letter-spacing:.015em}
+#panel-color .before-label{left:8px}
+#panel-color .after-label{right:8px}
+#panel-color .manual-history{display:flex;justify-content:flex-start;gap:6px;margin:0 0 7px}
+#panel-color .manual-history button{display:grid;place-items:center;width:32px;min-width:32px;height:32px;min-height:32px;padding:0;border:1px solid #45404f;border-radius:50%;background:#211f29;color:#d9d1e8;font-size:17px;line-height:1;box-shadow:none;transition:background .15s ease,border-color .15s ease,transform .15s ease}
+#panel-color .manual-history button:not(:disabled):active{transform:scale(.94)}
+#panel-color .manual-history button:not(:disabled):hover{background:#302b3b;border-color:#81729b}
+#panel-color .manual-history button:disabled{opacity:.48!important;color:#8d8798!important;background:#1b1a20!important;border-color:#35323d!important;cursor:not-allowed}
+@media(max-width:760px){#panel-color .manual-history button{width:31px;min-width:31px;height:31px;min-height:31px}}
