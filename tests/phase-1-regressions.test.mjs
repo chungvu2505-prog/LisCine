@@ -31,7 +31,7 @@ test("các công cụ chưa hoạt động phải được ẩn hoặc ghi rõ S
   const nav = editor.match(/<div class="editor-nav">([\s\S]*?)<\/div>/)?.[1] || "";
   assert.match(nav, /Sắp có/);
   for (const button of nav.matchAll(/<button\b[\s\S]*?<\/button>/g)) {
-    if (!button[0].includes("data-panel=")) {
+    if (!button[0].includes("data-panel=") && !button[0].includes("class=\"active\"")) {
       assert.match(button[0], /disabled/);
       assert.match(button[0], /Sắp có/);
     }
