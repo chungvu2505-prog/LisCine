@@ -1,13 +1,16 @@
 /* Màn hình xem trước vẽ trên canvas: ghép video, ảnh, chuyển cảnh và chữ. */
 import { transitionLength } from "./plan.js";
+import { createColorEngine } from "./glcolor.js";
 export const ASPECTS = { "16:9": [1280, 720], "9:16": [720, 1280], "1:1": [960, 960], "4:5": [864, 1080] };
 export const nearestAspect = (w, h) => Object.keys(ASPECTS).reduce((a, b) => { const d = k => Math.abs(Math.log(ASPECTS[k][0] / ASPECTS[k][1] / (w / h))); return d(b) < d(a) ? b : a; });
 const ease = q => 1 - (1 - q) ** 3;
 
-export function createPreview({ canvas, holder, state, getFile, getUrl, getTrack, onReady }) {
+export function createPreview({ canvas, holder, state, getFile, getUrl, getTrack, onReady, lutOf, beatAt }) {
   const layer = document.createElement("canvas"), snap = document.createElement("canvas"), images = new Map();
   const out = canvas.getContext("2d"), ctx = layer.getContext("2d"), sx = snap.getContext("2d");
-  let active = null, clock = 0, shown = null, snapFor = null;
+  let active = null, clock = 0, shown = null, snapFor = null, scale = 1, aspect = "16:9";
+  /* before: vị trí vạch Trước/Sau (0–1); null là tắt. raw: xem bản chưa chỉnh màu. */
+  const engine = createColorEngine(), view = { before: null, raw: false };
   const pool = Array.from({ length: 3 }, () => {
     const el = document.createElement("video"), e = { el, fileId: null, clipId: null, pending: null, used: 0, primed: false };
     Object.assign(el, { playsInline: true, preload: "auto", muted: true });
@@ -43,7 +46,7 @@ export function createPreview({ canvas, holder, state, getFile, getUrl, getTrack
   /* Đưa đúng nguồn vào vị trí t; trả về true khi có thể vẽ ngay. */
   function show(c, t, playing) {
     if (c?.kind !== "video") { active?.el.pause(); active = null; return c?.kind === "image" ? imageReady(c) : true; }
-    const target = c.sourceIn + (t - c.start);
+    const speed = c.speed || 1, target = c.sourceIn + (t - c.start) * speed;
     let e = pool.find(x => x.clipId === c.id && x.fileId === c.fileId);
     if (!e) {
       e = near(active, c, target) || !playing && active?.fileId === c.fileId ? active : free(c, playing && active ? [active] : []);
@@ -51,6 +54,7 @@ export function createPreview({ canvas, holder, state, getFile, getUrl, getTrack
     }
     e.used = ++clock;
     if (active !== e) { if (active) { active.el.pause(); delete active.el.dataset.active; } active = e; e.el.dataset.active = ""; }
+    if (e.el.playbackRate !== speed) e.el.playbackRate = speed;
     e.el.muted = !!(getTrack(c.trackId)?.muted || c.muted);
     if (!ready(e)) { if (!playing) e.pending = target; return false; }
     if (Math.abs(e.el.currentTime - target) > (playing ? 0.35 : 0.02) && !(playing && e.el.ended)) { seek(e, target); return false; }
@@ -76,9 +80,25 @@ export function createPreview({ canvas, holder, state, getFile, getUrl, getTrack
   }
   const imageReady = c => { const i = image(c); return i.complete && i.naturalWidth > 0; };
 
-  function fit(target, source, w, h, c, scale = 1, dx = 0) {
-    const W = canvas.width, H = canvas.height, k = (c.fit === "cover" ? Math.max : Math.min)(W / w, H / h) * scale;
-    target.drawImage(source, (W - w * k) / 2 + dx, (H - h * k) / 2, w * k, h * k);
+  function motion(c, t) {
+    const type = c.fx?.type || "none", a = (c.fx?.amount ?? 50) / 100, q = (t - c.start) / c.duration, beat = Math.exp(-7 * beatAt(t));
+    if (type === "zoom") return { zoom: 1 + 0.24 * a * q };
+    if (type === "out") return { zoom: 1 + 0.24 * a * (1 - q) };
+    if (type === "pulse") return { zoom: 1 + 0.16 * a * beat };
+    if (type === "shake") return { zoom: 1 + 0.06 * a, x: 0.022 * a * Math.sin(t * 31) * Math.cos(t * 13), y: 0.022 * a * Math.sin(t * 27 + 1) };
+    if (type === "rgb") return { zoom: 1, shift: 0.03 * a * (0.35 + 0.65 * beat) };
+    if (type === "grain") return { zoom: 1, grain: 0.32 * a, seed: Math.floor(t * 24) % 97 };
+    return { zoom: 1 };
+  }
+  function fit(target, source, w, h, c, t, zoom = 1, dx = 0) {
+    const W = canvas.width, H = canvas.height, m = motion(c, t), k = (c.fit === "cover" ? Math.max : Math.min)(W / w, H / h) * zoom * m.zoom;
+    const at = [(W - w * k) / 2 + dx + (m.x || 0) * W, (H - h * k) / 2 + (m.y || 0) * H, w * k, h * k], lut = view.raw ? null : lutOf(c);
+    const split = view.before !== null && lut;
+    if (split) target.drawImage(engine.render(source, w, h, null, m), ...at);
+    target.save();
+    if (split) { target.beginPath(); target.rect(W * view.before, 0, W, H); target.clip(); }
+    target.drawImage(engine.render(source, w, h, lut, m), ...at);
+    target.restore();
   }
   function draw(c, t, playing) {
     const W = canvas.width, H = canvas.height;
@@ -91,17 +111,17 @@ export function createPreview({ canvas, holder, state, getFile, getUrl, getTrack
     if (c) {
       const source = c.kind === "image" ? image(c) : active.el, w = c.kind === "image" ? source.naturalWidth : source.videoWidth, h = c.kind === "image" ? source.naturalHeight : source.videoHeight;
       const type = c.transition || "none", len = transitionLength(type, c.duration), q = len ? Math.min(1, (t - c.start) / len) : 1, old = snapFor === c.id;
-      if (q >= 1) fit(ctx, source, w, h, c);
+      if (q >= 1) fit(ctx, source, w, h, c, t);
       else if (type === "zoom") {
-        fit(ctx, source, w, h, c, 1 + 0.35 * (1 - ease(q)));
+        fit(ctx, source, w, h, c, t, 1 + 0.35 * (1 - ease(q)));
         if (old && q < 0.4) { ctx.globalAlpha = 1 - q / 0.4; const s = 1 + q * 0.8; ctx.drawImage(snap, (W - W * s) / 2, (H - H * s) / 2, W * s, H * s); ctx.globalAlpha = 1; }
       } else if (type === "slide") {
         const shift = W * (1 - ease(q));
-        fit(ctx, source, w, h, c, 1, shift);
+        fit(ctx, source, w, h, c, t, 1, shift);
         ctx.fillRect(shift - W, 0, W, H);
         if (old) ctx.drawImage(snap, shift - W, 0);
       } else {
-        fit(ctx, source, w, h, c);
+        fit(ctx, source, w, h, c, t);
         const alpha = 1 - q;
         if (type === "dissolve" && old) { ctx.globalAlpha = alpha; ctx.drawImage(snap, 0, 0); ctx.globalAlpha = 1; }
         if (type === "flash") { ctx.fillStyle = `rgba(255,255,255,${alpha})`; ctx.fillRect(0, 0, W, H); }
@@ -117,7 +137,7 @@ export function createPreview({ canvas, holder, state, getFile, getUrl, getTrack
     const W = canvas.width, H = canvas.height, size = (c.size || 7) / 100 * Math.min(W, H), q = Math.min(1, (t - c.start) / 0.25, (c.start + c.duration - t) / 0.18);
     const serif = c.look === "elegant", lines = [];
     out.save();
-    out.font = (serif ? "500 " : "800 ") + size + "px " + (serif ? '"EB Garamond",serif' : "system-ui,-apple-system,sans-serif");
+    out.font = (serif ? "500 " : "800 ") + size + "px " + (serif ? '"EB Garamond",serif' : '"Be Vietnam Pro",system-ui,sans-serif');
     for (const row of String(c.text).split("\n")) {
       let line = "";
       for (const word of row.split(" ")) { const next = line ? line + " " + word : word; if (line && out.measureText(next).width > W * 0.86) { lines.push(line); line = word; } else line = next; }
@@ -139,15 +159,22 @@ export function createPreview({ canvas, holder, state, getFile, getUrl, getTrack
     });
     out.restore();
   }
-  function setAspect(name) {
-    const [w, h] = ASPECTS[name] || ASPECTS["16:9"];
+  function setAspect(name, by = 1) {
+    aspect = name; scale = by;
+    const [w, h] = (ASPECTS[name] || ASPECTS["16:9"]).map(v => Math.round(v * by / 2) * 2);
     if (layer.width === w && layer.height === h) return;
     for (const c of [canvas, layer, snap]) { c.width = w; c.height = h; }
     canvas.parentElement.style.setProperty("--ratio", w / h);
     shown = snapFor = null;
   }
   return {
-    show, draw, preload, setAspect, active: () => active,
+    show, draw, preload, setAspect, view, engine, canvas, layer, active: () => active, scaleTo: by => setAspect(aspect, by),
+    /* Chờ đúng khung hình tại t sẵn sàng, dùng khi xuất video hoặc lấy mẫu màu. */
+    async settle(c, t, limit = 8000) {
+      const until = performance.now() + limit;
+      while (!show(c, t, false)) { if (performance.now() > until) throw new Error("Không đọc được khung hình của " + (c?.name || "cảnh")); await new Promise(r => setTimeout(r, 4)); }
+    },
+    jump() { shown = snapFor = null; },
     pause() { for (const e of pool) e.el.pause(); },
     /* Safari chỉ cho phát có tiếng với thẻ video đã được mở trong lúc người dùng chạm. */
     prime() {
