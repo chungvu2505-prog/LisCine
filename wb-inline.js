@@ -1,5 +1,5 @@
 (()=>{"use strict";
-const clips=[];let busy=false,active=null;
+const clips=[];let busy=false,active=null,reviewUrl=null,reviewFile=null,reviewRaf=0,reviewLastPaint=0;
 const $=id=>document.getElementById("liscineWb"+id[0].toUpperCase()+id.slice(1));
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const linear=v=>{v/=255;return v<=.04045?v/12.92:Math.pow((v+.055)/1.055,2.4)};
@@ -125,6 +125,70 @@ function draw(){
  for(const key of["temp","tint","ev","black"]){$(key).value=c.fix[key];$(key+"Value").textContent=c.fix[key]}
  $("lutName").textContent=c.lut;
 }
+
+function reviewTime(t){if(!Number.isFinite(t)||t<0)return"00:00";return String(Math.floor(t/60)).padStart(2,"0")+":"+String(Math.floor(t%60)).padStart(2,"0")}
+function updateReviewTime(){
+ const v=$("reviewVideo"),d=v.duration;
+ $("reviewCurrent").textContent=reviewTime(v.currentTime);
+ $("reviewDuration").textContent=reviewTime(d);
+ $("reviewSeek").disabled=!Number.isFinite(d)||d<=0;
+ if(Number.isFinite(d)&&d>0&&!$("reviewSeek").matches(":active"))$("reviewSeek").value=String(Math.round(v.currentTime/d*1000));
+ $("reviewPlay").textContent=v.paused?"▶ Phát":"Ⅱ Tạm dừng";
+}
+function setReviewSplit(){
+ const value=Number($("reviewCompare").value);
+ $("reviewAfterLayer").style.clipPath="inset(0 0 0 "+(100-value)+"%)";
+ $("reviewLine").style.left=value+"%";
+}
+function drawReviewFrame(){
+ const c=active,v=$("reviewVideo"),cv=$("reviewAfter");
+ if(!c||!v||v.readyState<2||!v.videoWidth||!cv)return;
+ const scale=Math.min(1,800/Math.max(v.videoWidth,v.videoHeight)),w=Math.max(1,Math.round(v.videoWidth*scale)),h=Math.max(1,Math.round(v.videoHeight*scale));
+ if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
+ const scratch=document.createElement("canvas");scratch.width=w;scratch.height=h;
+ const ctx=scratch.getContext("2d",{willReadFrequently:true});if(!ctx)return;
+ ctx.drawImage(v,0,0,w,h);
+ const image=ctx.getImageData(0,0,w,h),d=image.data;
+ if(c.fix){
+  const m=multipliers(c.fix),tables=m.map(k=>Array.from({length:256},(_,i)=>Math.round(transfer(i/255,k,c.fix)*255)));
+  for(let i=0;i<d.length;i+=4){d[i]=tables[0][d[i]];d[i+1]=tables[1][d[i+1]];d[i+2]=tables[2][d[i+2]]}
+  cv.getContext("2d").putImageData(image,0,0);
+  $("reviewAfterLayer").hidden=false;
+  $("reviewStatus").textContent="Đang review · "+c.file.name;
+ }else{
+  $("reviewAfterLayer").hidden=true;
+  $("reviewStatus").textContent="Clip đã nạp · chờ cân bằng trắng/chỉnh sáng";
+ }
+ $("reviewEmpty").hidden=true;
+}
+function reviewTick(now){
+ const v=$("reviewVideo");
+ if(!v||v.paused||v.ended)return;
+ if(now-reviewLastPaint>=100){drawReviewFrame();reviewLastPaint=now}
+ if(typeof v.requestVideoFrameCallback==="function")reviewRaf=v.requestVideoFrameCallback(reviewTick);
+ else reviewRaf=requestAnimationFrame(reviewTick);
+}
+function startReviewLoop(){
+ const v=$("reviewVideo");reviewLastPaint=0;
+ if(!v||v.paused)return;
+ if(typeof v.requestVideoFrameCallback==="function")reviewRaf=v.requestVideoFrameCallback(reviewTick);
+ else reviewRaf=requestAnimationFrame(reviewTick);
+}
+function syncReviewVideo(){
+ const c=active,v=$("reviewVideo");
+ if(!c){
+  $("reviewEmpty").hidden=false;$("reviewAfterLayer").hidden=true;$("reviewCompare").disabled=true;$("reviewPlay").disabled=true;$("reviewSeek").disabled=true;$("reviewStatus").textContent="Chờ clip";return;
+ }
+ if(reviewFile!==c.file){
+  v.pause();if(reviewUrl)URL.revokeObjectURL(reviewUrl);
+  reviewFile=c.file;reviewUrl=URL.createObjectURL(c.file);v.src=reviewUrl;v.load();
+  $("reviewEmpty").hidden=true;$("reviewAfterLayer").hidden=true;$("reviewCompare").disabled=false;$("reviewPlay").disabled=false;
+  $("reviewStatus").textContent="Đang nạp "+c.file.name;
+ }
+ $("reviewCompare").disabled=!c.fix;
+ $("reviewAfterLayer").hidden=!c.fix;
+ drawReviewFrame();updateReviewTime();setReviewSplit();
+}
 function list(){
  const box=$("list");box.replaceChildren();
  clips.forEach(c=>{
@@ -134,6 +198,7 @@ function list(){
  });
  for(const id of["wbOne","wbAll","lightOne","lightAll"])$(id).disabled=busy||!clips.length;
  $("export").disabled=busy||!clips.some(c=>c.wb||c.light);$("add").disabled=busy;
+ syncReviewVideo();
 }
 $("add").onclick=()=>$("files").click();
 $("files").onchange=e=>{
@@ -172,6 +237,16 @@ $("export").onclick=()=>{
  document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
  say("Đã xuất "+done.length+" LUT và file danh mục.");
 };
+
+$("reviewVideo").addEventListener("loadedmetadata",updateReviewTime);
+$("reviewVideo").addEventListener("loadeddata",()=>{drawReviewFrame();updateReviewTime()});
+$("reviewVideo").addEventListener("seeked",()=>{drawReviewFrame();updateReviewTime()});
+$("reviewVideo").addEventListener("timeupdate",()=>{drawReviewFrame();updateReviewTime()});
+$("reviewVideo").addEventListener("play",startReviewLoop);
+$("reviewVideo").addEventListener("pause",()=>{drawReviewFrame();updateReviewTime()});
+$("reviewPlay").addEventListener("click",async()=>{const v=$("reviewVideo");if(v.paused){try{await v.play()}catch(e){$("reviewStatus").textContent="Safari không thể phát clip này: "+e.message}}else v.pause();updateReviewTime()});
+$("reviewSeek").addEventListener("input",()=>{const v=$("reviewVideo");if(Number.isFinite(v.duration)&&v.duration>0){v.currentTime=Number($("reviewSeek").value)/1000*v.duration;drawReviewFrame();updateReviewTime()}});
+$("reviewCompare").addEventListener("input",setReviewSplit);
 list();
 
 })();
