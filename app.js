@@ -570,17 +570,26 @@ function switchWorkspacePanel(name){
  document.body.dataset.workspace=valid;
  $("topExportButton").hidden=valid==="home";
  try{localStorage.setItem("liscine-active-panel",valid)}catch(error){}
- try{history.replaceState(null,"",location.pathname+location.search+"#workspace="+valid)}catch(error){}
+ try{sessionStorage.setItem("liscine-active-panel",valid)}catch(error){}
+ try{history.replaceState(null,"",location.pathname+"?workspace="+valid+"#workspace="+valid)}catch(error){}
  window.scrollTo({top:0,behavior:"auto"});
 }
 function getSavedWorkspace(){
  const allowed=["home","edit","template","coming","color"];
  try{
-  const match=location.hash.match(/^#workspace=(home|edit|template|coming|color)$/);
+  const query=new URLSearchParams(location.search).get("workspace");
+  if(allowed.includes(query))return query;
+ }catch(error){}
+ try{
+  const match=location.hash.match(/(?:^#|&)workspace=(home|edit|template|coming|color)(?:&|$)/);
   if(match&&allowed.includes(match[1]))return match[1];
  }catch(error){}
  try{
   const stored=localStorage.getItem("liscine-active-panel");
+  if(allowed.includes(stored))return stored;
+ }catch(error){}
+ try{
+  const stored=sessionStorage.getItem("liscine-active-panel");
   if(allowed.includes(stored))return stored;
  }catch(error){}
  return "home";
@@ -589,6 +598,10 @@ document.querySelectorAll("[data-panel]").forEach(control=>control.addEventListe
 $("brandHome").addEventListener("click",event=>{event.preventDefault();switchWorkspacePanel("home")});
 $("topExportButton").addEventListener("click",event=>{event.preventDefault();switchWorkspacePanel("color");requestAnimationFrame(()=>{$("exportTitle").scrollIntoView({behavior:"smooth",block:"start"})})});
 switchWorkspacePanel(getSavedWorkspace());
+window.addEventListener("pageshow",()=>{
+ const saved=getSavedWorkspace();
+ if(saved!==document.body.dataset.workspace)switchWorkspacePanel(saved);
+});
 updateLabels();updateProtectionState();$("luminanceProtectionValue").textContent=$("luminanceProtection").value+"%";$("referenceCropTopValue").textContent=$("referenceCropTop").value+"%";$("referenceCropBottomValue").textContent=$("referenceCropBottom").value+"%";diagnose();
 window.addEventListener("pagehide",()=>{stopLoop();if(s.videoUrl)URL.revokeObjectURL(s.videoUrl);if(s.referenceUrl)URL.revokeObjectURL(s.referenceUrl)});
 })();

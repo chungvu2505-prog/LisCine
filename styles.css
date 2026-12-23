@@ -1013,3 +1013,33 @@ button:disabled{opacity:1;color:var(--text-secondary)}
 @media(max-width:760px){
  #panel-color .result-section{margin-top:8px}
 }
+
+
+/* LisCine v44: keep preview panel visible while scrolling and separate heading from monitor */
+#panel-color .result-section{
+ margin-top:12px!important;
+ position:relative;
+}
+#panel-color .preview-panel-label{
+ font-size:10px!important;
+ line-height:1.15!important;
+ min-height:20px!important;
+ margin-bottom:4px!important;
+ gap:6px!important;
+}
+#panel-color .preview-panel-label .workspace-box-number{
+ min-width:19px!important;
+ height:17px!important;
+ font-size:9px!important;
+}
+#panel-color .comparison{
+ margin-top:14px!important;
+}
+@media(min-width:761px){
+ #panel-color .result-section{
+  position:sticky!important;
+  top:12px!important;
+  align-self:start!important;
+  z-index:20!important;
+ }
+}
