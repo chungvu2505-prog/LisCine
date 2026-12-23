@@ -569,12 +569,13 @@ function switchWorkspacePanel(name){
  document.querySelectorAll(".app-panel").forEach(panel=>{panel.hidden=panel.id!=="panel-"+valid});
  document.body.dataset.workspace=valid;
  $("topExportButton").hidden=valid==="home";
+ try{localStorage.setItem("liscine-active-panel",valid)}catch(error){}
  window.scrollTo({top:0,behavior:"auto"});
 }
 document.querySelectorAll("[data-panel]").forEach(control=>control.addEventListener("click",event=>{event.preventDefault();switchWorkspacePanel(control.dataset.panel)}));
 $("brandHome").addEventListener("click",event=>{event.preventDefault();switchWorkspacePanel("home")});
 $("topExportButton").addEventListener("click",event=>{event.preventDefault();switchWorkspacePanel("color");requestAnimationFrame(()=>{$("exportTitle").scrollIntoView({behavior:"smooth",block:"start"})})});
-switchWorkspacePanel("home");
+let savedWorkspace="home";try{const stored=localStorage.getItem("liscine-active-panel");if(["home","edit","template","coming","color"].includes(stored))savedWorkspace=stored}catch(error){}switchWorkspacePanel(savedWorkspace);
 updateLabels();updateProtectionState();$("luminanceProtectionValue").textContent=$("luminanceProtection").value+"%";$("referenceCropTopValue").textContent=$("referenceCropTop").value+"%";$("referenceCropBottomValue").textContent=$("referenceCropBottom").value+"%";diagnose();
 window.addEventListener("pagehide",()=>{stopLoop();if(s.videoUrl)URL.revokeObjectURL(s.videoUrl);if(s.referenceUrl)URL.revokeObjectURL(s.referenceUrl)});
 })();
