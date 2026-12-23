@@ -1,6 +1,6 @@
 (()=>{"use strict";
 const $=id=>document.getElementById(id),MAX_EDGE=1280,SAMPLE_EDGE=420,EPS=1e-5;
-const s={video:null,videoUrl:null,sourceFile:null,videoUrl:null,sourceImage:null,reference:null,refStats:null,refBalanceGains:[1,1,1],referenceUrl:null,referenceFile:null,sourceFrames:[],sourceStats:null,sourceGains:[1,1,1],analysisToken:0,isAnalyzing:false,analysisPromise:null,analysisPromiseKey:null,analysisCompletedKey:null,analysisRunCount:0,previewSamples:[],lastLutAudit:null,raf:0,frameCallback:0,lastPaint:0,isProcessing:false,lastStats:null,mode:"video",lastError:""};
+const s={video:null,videoUrl:null,sourceFile:null,sourceImage:null,reference:null,refStats:null,refBalanceGains:[1,1,1],referenceUrl:null,referenceFile:null,sourceFrames:[],sourceStats:null,sourceGains:[1,1,1],analysisToken:0,isAnalyzing:false,analysisPromise:null,analysisPromiseKey:null,analysisCompletedKey:null,analysisRunCount:0,previewSamples:[],lastLutAudit:null,raf:0,frameCallback:0,lastPaint:0,isProcessing:false,lastStats:null,mode:"video",lastError:""};
 const clamp=(v,a=0,b=1)=>Number.isFinite(v)?Math.max(a,Math.min(b,v)):a;
 const status=t=>{$("status").textContent=t};
 function diagnose(error){const v=$("videoPlayer"),states=["HAVE_NOTHING","HAVE_METADATA","HAVE_CURRENT_DATA","HAVE_FUTURE_DATA","HAVE_ENOUGH_DATA"];$("diagFile").textContent=s.video?s.video.name:"Chưa";$("diagSize").textContent=v.videoWidth?v.videoWidth+" × "+v.videoHeight:"Chưa có";$("diagReady").textContent=v.readyState+" · "+(states[v.readyState]||"UNKNOWN");$("diagError").textContent=error||s.lastError||"Không có";$("playButton").disabled=!s.video||v.readyState<2;$("updateFrameButton").disabled=!s.video||v.readyState<2||!s.refStats}
@@ -306,6 +306,16 @@ $("exportHaldButton").addEventListener("click",async()=>{
 });
 $("referenceCropTop").addEventListener("input",()=>{$("referenceCropTopValue").textContent=$("referenceCropTop").value+"%"});$("referenceCropTop").addEventListener("change",()=>{if(s.referenceFile)loadReferenceVideo(s.referenceFile)});
 $("referenceCropBottom").addEventListener("input",()=>{$("referenceCropBottomValue").textContent=$("referenceCropBottom").value+"%"});$("referenceCropBottom").addEventListener("change",()=>{if(s.referenceFile)loadReferenceVideo(s.referenceFile)});
+function switchWorkspacePanel(name){
+ const valid=["edit","template","coming","color"].includes(name)?name:"color";
+ document.querySelectorAll(".app-panel").forEach(panel=>{panel.hidden=panel.id!=="panel-"+valid});
+ document.querySelectorAll(".workspace-tab").forEach(tab=>{const active=tab.dataset.panel===valid;tab.classList.toggle("active",active);tab.setAttribute("aria-pressed",String(active))});
+ document.body.dataset.workspace=valid;
+ window.scrollTo({top:0,behavior:"auto"});
+}
+document.querySelectorAll(".workspace-tab").forEach(tab=>tab.addEventListener("click",()=>switchWorkspacePanel(tab.dataset.panel)));
+$("topExportButton").addEventListener("click",event=>{event.preventDefault();switchWorkspacePanel("color");requestAnimationFrame(()=>{$("exportTitle").scrollIntoView({behavior:"smooth",block:"start"})})});
+switchWorkspacePanel("color");
 updateLabels();updateProtectionState();$("luminanceProtectionValue").textContent=$("luminanceProtection").value+"%";$("referenceCropTopValue").textContent=$("referenceCropTop").value+"%";$("referenceCropBottomValue").textContent=$("referenceCropBottom").value+"%";diagnose();
 window.addEventListener("pagehide",()=>{stopLoop();if(s.videoUrl)URL.revokeObjectURL(s.videoUrl);if(s.referenceUrl)URL.revokeObjectURL(s.referenceUrl)});
 })();

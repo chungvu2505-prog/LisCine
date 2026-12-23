@@ -131,3 +131,19 @@ footer{padding:8px 0}button,.upload-btn{min-height:44px;touch-action:manipulatio
 .lut-audit{font:10px 'DM Mono';color:var(--green);line-height:1.6;margin:8px 0 0}
 #updateFrameButton[hidden]{display:none!important}
 @media(max-width:760px){.intro{margin-bottom:10px}.intro h1{font-size:25px}.intro .subhead{font-size:10px}.crop-grid{grid-template-columns:1fr}}
+
+
+/* Giai đoạn 1: thanh không gian làm việc 4 mục */
+body{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+.topbar{gap:16px}
+.top-export{display:inline-flex;align-items:center;justify-content:center;min-width:76px;min-height:44px;padding:0 18px;background:var(--accent);color:#17130e;text-decoration:none;font-size:13px;font-weight:700;border-radius:4px}
+.app-panel[hidden]{display:none!important}
+.placeholder-panel{min-height:calc(100svh - 190px);display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:32px 18px;color:var(--text)}
+.placeholder-panel h1{font-size:clamp(26px,4vw,40px);margin:0 0 12px}
+.placeholder-panel p{max-width:520px;color:var(--muted);line-height:1.7;margin:5px 0}
+.bottom-workspace-nav{position:fixed;z-index:1000;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;padding:7px 10px calc(7px + env(safe-area-inset-bottom));background:rgba(13,14,17,.97);border-top:1px solid #393a42;backdrop-filter:blur(16px)}
+.workspace-tab{min-width:0;min-height:52px;padding:7px 4px;border:1px solid transparent;border-radius:5px;background:transparent;color:#aeb0b9;font:600 12px 'DM Sans',sans-serif;line-height:1.25;touch-action:manipulation}
+.workspace-tab.active{background:#28231b;border-color:#685337;color:var(--accent)}
+.workspace-tab:focus-visible,.top-export:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media(max-width:600px){.topbar{padding-inline:12px}.top-meta{display:none}.top-export{min-width:68px}.bottom-workspace-nav{padding-inline:5px}.workspace-tab{font-size:10px;min-height:54px}}
+@media(orientation:landscape) and (min-width:761px){.workspace{padding-bottom:28px}.bottom-workspace-nav{padding-left:max(10px,env(safe-area-inset-left));padding-right:max(10px,env(safe-area-inset-right))}}
