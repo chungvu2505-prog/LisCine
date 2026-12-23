@@ -552,3 +552,14 @@ button:disabled{opacity:1;color:var(--text-secondary)}
 #panel-color .source-option-group .crop-grid p{font-size:var(--type-caption)}
 #panel-color .source-option-group .diagnostic-grid{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:7px 10px}
 @media(max-width:600px){#panel-color .source-options-content{grid-template-columns:1fr}}
+
+/* LisCine v26: compact, action-first video source cards */
+#panel-color .source-card{gap:5px;padding:9px 10px}
+#panel-color .compact-source-heading{align-items:center;margin:0;gap:8px}
+#panel-color .compact-source-heading .step{min-width:30px;padding:4px 6px;font-size:11px;line-height:1.1;text-align:center}
+#panel-color .compact-source-heading h3{margin:0;font-size:14px;line-height:1.15;font-weight:600}
+#panel-color .source-picker{width:100%;min-height:52px;padding:2px 0;gap:0}
+#panel-color .source-picker-plus{width:46px;height:46px;min-width:46px;min-height:46px;font-size:26px}
+#panel-color .file-meta{margin:0;font-size:11px;line-height:1.25;white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+#panel-color .reference-well{display:none!important}
+#panel-color .source-options{margin-top:7px}
