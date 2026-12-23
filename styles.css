@@ -1359,3 +1359,44 @@ button:disabled{opacity:1;color:var(--text-secondary)}
  #panel-color .setting-history{gap:2px}
  #panel-color .setting-history-button{width:23px;height:23px;min-width:23px;min-height:23px;font-size:15px}
 }
+
+
+/* LisCine V56 · independently collapsible control groups */
+#panel-color .control-accordion{
+ display:block;min-width:0;margin:10px 0 0;padding:0 12px;
+ border:1px solid #383a45;border-radius:11px;
+ background:linear-gradient(180deg,#191a21 0%,#14151a 100%);
+ overflow:clip;
+}
+#panel-color .control-accordion>summary{
+ position:relative;display:flex;align-items:center;justify-content:space-between;
+ gap:12px;min-height:46px;padding:8px 34px 8px 2px;
+ color:var(--text-primary);font-size:13px;font-weight:650;letter-spacing:.15px;
+ list-style:none;cursor:pointer;user-select:none;
+}
+#panel-color .control-accordion>summary::-webkit-details-marker{display:none}
+#panel-color .control-accordion>summary::marker{content:""}
+#panel-color .control-accordion>summary::after{
+ content:"⌃";position:absolute;right:4px;top:50%;transform:translateY(-50%);
+ display:grid;place-items:center;width:25px;height:25px;border:1px solid #4b4658;
+ border-radius:7px;color:#d7c2f2;font-size:17px;line-height:1;
+ transition:transform .16s ease,background .16s ease;
+}
+#panel-color .control-accordion:not([open])>summary::after{content:"⌄"}
+#panel-color .control-accordion>summary:focus-visible{outline:2px solid var(--text-accent);outline-offset:2px;border-radius:7px}
+#panel-color .control-accordion>summary:active::after{background:#30263d}
+#panel-color .control-accordion[open]>summary{border-bottom:1px solid rgba(190,170,220,.12)}
+#panel-color .control-accordion>.manual-adjustments,
+#panel-color .control-accordion>.output-controls{padding-top:10px}
+#panel-color .control-accordion>.output-controls{margin-top:0}
+#panel-color .mask-accordion{margin-top:12px}
+#panel-color .mask-accordion>section.mask-tools{margin:0;padding:12px 0 2px;border:0;background:transparent}
+#panel-color .control-accordion[hidden]{display:none!important}
+@media(max-width:700px){
+ #panel-color .control-accordion{padding-left:10px;padding-right:10px}
+ #panel-color .control-accordion>summary{min-height:44px}
+}
+
+#panel-color .control-master{margin-top:0;border-color:rgba(183,154,255,.38);background:linear-gradient(180deg,#1b1923 0%,#14151a 100%)}
+#panel-color .control-master>summary{font-size:14px;letter-spacing:.25px;color:#e4d8f5}
+#panel-color .control-master[open]>summary{border-bottom-color:rgba(183,154,255,.2)}
