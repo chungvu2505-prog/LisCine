@@ -106,7 +106,7 @@ $("exportButton").addEventListener("click",()=>{
    if(!rowPattern.test(row)||row.split(" ").length!==3||row.split(" ").some(v=>!Number.isFinite(Number(v))||Number(v)<0||Number(v)>1))throw Error("Dữ liệu RGB không hợp lệ tại dòng LUT "+(i+1)+".");
   }
   const cubeText=header.join("\n")+"\n"+data.join("\n")+"\n";
-  if(header.length!==4||header[0]!=='TITLE "LisCine Video Style '+size+'" ' .trim()||header[1]!=="LUT_3D_SIZE "+size||header[2]!=="DOMAIN_MIN 0.0 0.0 0.0"||header[3]!=="DOMAIN_MAX 1.0 1.0 1.0")throw Error("Header LUT không đúng chuẩn.");
+  if(header.length!==4||header[0]!==('TITLE "LisCine Video Style '+size+'"')||header[1]!=="LUT_3D_SIZE "+size||header[2]!=="DOMAIN_MIN 0.0 0.0 0.0"||header[3]!=="DOMAIN_MAX 1.0 1.0 1.0")throw Error("Header LUT không đúng chuẩn.");
   if(cubeText.charCodeAt(0)===0xFEFF||cubeText.includes("\r")||cubeText.startsWith("\n")||cubeText.includes("\n\n")||!cubeText.endsWith("\n")||cubeText.slice(0,-1).endsWith("\n"))throw Error("LUT có BOM, CR hoặc dòng trống đầu/cuối.");
   const lines=cubeText.slice(0,-1).split("\n");
   if(lines.length!==expected+4||lines.slice(4).length!==expected)throw Error("Tổng số dòng LUT sai: "+lines.length+"; cần "+(expected+4)+".");
