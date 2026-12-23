@@ -3,7 +3,7 @@ on:
   push:
     branches:
       - main
-      - fix/phase-1-lut-vietnamese-editor
+      - feat/phase-2-editing-engine
   pull_request:
     branches:
       - main
@@ -16,3 +16,32 @@ jobs:
         with:
           node-version: 22
       - run: node --test tests/*.test.mjs
+  browser-e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Cài Chromium và công cụ tạo video thử
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          npm install --no-save @playwright/test@1.56.1
+          npx playwright install --with-deps chromium
+      - name: Tạo video và âm thanh thử nghiệm thật
+        run: |
+          mkdir -p tests/fixtures
+          ffmpeg -hide_banner -loglevel error -f lavfi -i testsrc=size=320x180:rate=24 -f lavfi -i sine=frequency=440:sample_rate=48000 -t 2 -c:v libvpx -b:v 300k -c:a libopus -b:a 32k -shortest tests/fixtures/clip-a.webm
+          ffmpeg -hide_banner -loglevel error -f lavfi -i testsrc2=size=320x180:rate=24 -f lavfi -i sine=frequency=660:sample_rate=48000 -t 2 -c:v libvpx -b:v 300k -c:a libopus -b:a 32k -shortest tests/fixtures/clip-b.webm
+          ffmpeg -hide_banner -loglevel error -f lavfi -i sine=frequency=880:sample_rate=48000 -t 2 -c:a libopus -b:a 32k tests/fixtures/audio.webm
+      - name: Thao tác thật trên Chromium
+        run: npx playwright test
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: liscine-phase2-browser-evidence
+          path: |
+            test-results/
+            playwright-report/
+          if-no-files-found: warn
