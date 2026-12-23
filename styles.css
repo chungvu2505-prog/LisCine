@@ -696,3 +696,15 @@ button:disabled{opacity:1;color:var(--text-secondary)}
 #panel-color .video-queue-size{color:var(--text-secondary);font-size:10px;line-height:1.1}
 #panel-color .video-queue-remove{flex:0 0 30px;width:30px;min-width:30px;padding:0;border:1px solid #393541;border-radius:8px;background:#17161d;color:var(--text-secondary);font-size:18px;line-height:1}
 #panel-color .video-queue-remove:active{background:#302640}
+
+/* LisCine v32: carousel vuốt ngang trong khu vực xem trước */
+#panel-color .preview-slide-nav{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 8px;padding:5px 7px;border:1px solid #393541;border-radius:10px;background:#17161d}
+#panel-color .preview-slide-arrow{display:grid;place-items:center;flex:0 0 34px;width:34px;min-width:34px;height:32px;min-height:32px;padding:0;border:1px solid #4b4557;border-radius:8px;background:#24212b;color:#eee8f5;font-size:25px;line-height:1}
+#panel-color .preview-slide-arrow:not(:disabled):active{background:#393047;border-color:#8c78a7}
+#panel-color .preview-slide-arrow:disabled{opacity:.35;cursor:not-allowed}
+#panel-color .preview-slide-label{display:flex;align-items:center;justify-content:center;gap:9px;min-width:0;flex:1}
+#panel-color #previewSlideIndex{flex:0 0 auto;color:var(--text-accent);font-size:11px;font-variant-numeric:tabular-nums}
+#panel-color #previewSlideName{overflow:hidden;color:var(--text-secondary);font-size:11px;text-overflow:ellipsis;white-space:nowrap}
+#panel-color .playback-frame{touch-action:pan-y;user-select:none;-webkit-user-select:none}
+#panel-color .playback-frame canvas{pointer-events:none}
+@media(max-width:760px){#panel-color .preview-slide-nav{margin-bottom:6px;padding:4px 6px}#panel-color .preview-slide-arrow{width:32px;min-width:32px;flex-basis:32px;height:30px;min-height:30px}}
