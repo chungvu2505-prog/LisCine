@@ -352,6 +352,59 @@ $("videoPlayer").addEventListener("play",()=>{$("playButton").textContent="Ⅱ T
 $("videoPlayer").addEventListener("pause",()=>{$("playButton").textContent="▶ Phát";setPreviewPlaybackView(false)});
 document.addEventListener("fullscreenchange",()=>{if(document.fullscreenElement!==$("comparison")&&$("videoPlayer").paused)setPreviewPlaybackView(false)});
 document.addEventListener("webkitfullscreenchange",()=>{if(!document.webkitFullscreenElement&&$("videoPlayer").paused)setPreviewPlaybackView(false)});
+const previewScrollRail=$("previewScrollRail"),previewScrollThumb=$("previewScrollThumb");
+let previewRailDragging=false,previewRailStartY=0,previewRailStartScroll=0;
+function syncPreviewScrollRail(){
+ if(!previewScrollRail||!previewScrollThumb)return;
+ const doc=document.documentElement,maxScroll=Math.max(0,doc.scrollHeight-window.innerHeight),trackHeight=previewScrollRail.clientHeight;
+ if(trackHeight<=0)return;
+ const thumbHeight=maxScroll>2?Math.min(trackHeight,Math.max(44,trackHeight*window.innerHeight/doc.scrollHeight)):trackHeight;
+ const maxThumb= Math.max(0,trackHeight-thumbHeight),progress=maxScroll>0?window.scrollY/maxScroll:0;
+ previewScrollThumb.style.height=thumbHeight+"px";
+ previewScrollThumb.style.transform="translateY("+Math.max(0,Math.min(maxThumb,progress*maxThumb))+"px)";
+ previewScrollRail.hidden=maxScroll<=2;
+ previewScrollRail.setAttribute("aria-valuemin","0");
+ previewScrollRail.setAttribute("aria-valuemax",String(Math.round(maxScroll)));
+ previewScrollRail.setAttribute("aria-valuenow",String(Math.round(window.scrollY)));
+}
+function scrollPageFromRail(clientY,centerThumb){
+ const rect=previewScrollRail.getBoundingClientRect(),track=previewScrollRail.clientHeight,thumb=previewScrollThumb.offsetHeight;
+ const maxScroll=Math.max(0,document.documentElement.scrollHeight-window.innerHeight),maxThumb=Math.max(1,track-thumb);
+ const local=clientY-rect.top-(centerThumb?thumb/2:previewRailStartY);
+ window.scrollTo({top:Math.max(0,Math.min(maxScroll,local/maxThumb*maxScroll)),behavior:"auto"});
+}
+previewScrollThumb.addEventListener("pointerdown",event=>{
+ event.preventDefault();previewRailDragging=true;previewRailStartY=event.clientY-previewScrollThumb.getBoundingClientRect().top;previewRailStartScroll=window.scrollY;
+ previewScrollThumb.classList.add("is-dragging");previewScrollThumb.setPointerCapture(event.pointerId);
+});
+previewScrollThumb.addEventListener("pointermove",event=>{
+ if(!previewRailDragging)return;
+ const rect=previewScrollRail.getBoundingClientRect(),track=previewScrollRail.clientHeight,thumb=previewScrollThumb.offsetHeight;
+ const maxScroll=Math.max(0,document.documentElement.scrollHeight-window.innerHeight),maxThumb=Math.max(1,track-thumb);
+ const top=Math.max(0,Math.min(maxThumb,event.clientY-rect.top-previewRailStartY));
+ window.scrollTo({top:top/maxThumb*maxScroll,behavior:"auto"});
+});
+function endPreviewRailDrag(){previewRailDragging=false;previewScrollThumb.classList.remove("is-dragging")}
+["pointerup","pointercancel","lostpointercapture"].forEach(name=>previewScrollThumb.addEventListener(name,endPreviewRailDrag));
+previewScrollRail.addEventListener("pointerdown",event=>{
+ if(event.target===previewScrollThumb)return;
+ event.preventDefault();const rect=previewScrollRail.getBoundingClientRect(),track=previewScrollRail.clientHeight,thumb=previewScrollThumb.offsetHeight;
+ const maxScroll=Math.max(0,document.documentElement.scrollHeight-window.innerHeight),maxThumb=Math.max(1,track-thumb);
+ const top=Math.max(0,Math.min(maxThumb,event.clientY-rect.top-thumb/2));
+ window.scrollTo({top:top/maxThumb*maxScroll,behavior:"auto"});
+});
+previewScrollRail.addEventListener("keydown",event=>{
+ const step=event.key==="PageDown"||event.key==="PageUp"?window.innerHeight*.85:120;
+ if(event.key==="ArrowDown"||event.key==="PageDown"){event.preventDefault();window.scrollBy({top:step,behavior:"auto"})}
+ else if(event.key==="ArrowUp"||event.key==="PageUp"){event.preventDefault();window.scrollBy({top:-step,behavior:"auto"})}
+ else if(event.key==="Home"){event.preventDefault();window.scrollTo({top:0,behavior:"auto"})}
+ else if(event.key==="End"){event.preventDefault();window.scrollTo({top:document.documentElement.scrollHeight,behavior:"auto"})}
+});
+window.addEventListener("scroll",syncPreviewScrollRail,{passive:true});
+window.addEventListener("resize",syncPreviewScrollRail);
+if("ResizeObserver" in window)new ResizeObserver(syncPreviewScrollRail).observe(document.body);
+syncPreviewScrollRail();
+
 
 function updateMaskLabels(){
  $("maskExposureValue").textContent=(Number($("maskExposure").value)>0?"+":"")+Number($("maskExposure").value).toFixed(1)+" EV";
