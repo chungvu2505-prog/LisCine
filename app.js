@@ -21,7 +21,9 @@ function balance(im,gains){const d=im.data;gains=gains||balanceGains(im);for(let
 function smoothstep(a,b,x){const t=clamp((x-a)/(b-a));return t*t*(3-2*t)}
 function toneCurve(L,amount){const x=clamp(L/100),edge=x*(1-x);return clamp((x+amount*(2*x-1)*edge*1.8)*100,0,100)}
 function mapPixel(r,g,b,ss,rs,p){const v=toLab(r,g,b),L=v[0],roll=smoothstep(4,20,L)*(1-smoothstep(80,97,L)),as=safeScale(ss.std[1],rs.std[1]),bs=safeScale(ss.std[2],rs.std[2]),ta=rs.mean[1]+(v[1]-ss.mean[1])*as,tb=rs.mean[2]+(v[2]-ss.mean[2])*bs,blend=clamp(p.intensity)*roll;let a=(v[1]+(ta-v[1])*blend)*p.saturation,b2=(v[2]+(tb-v[2])*blend)*p.saturation;const src=Math.hypot(v[1],v[2]),dst=Math.hypot(a,b2),floor=src>4?src*(.82+.18*(1-blend)):0;if(dst<floor&&dst>EPS){a*=floor/dst;b2*=floor/dst}else if(dst<=EPS&&floor>0){a=v[1]/src*floor;b2=v[2]/src*floor}const curved=toneCurve(L,p.contrast*.55*roll),outL=L+(curved-L)*(1-clamp(p.protection));return rgbSafe(outL,a,b2)}
-function transform(im,ss,rs,p){const d=im.data,out=new Uint8ClampedArray(d.length);for(let i=0;i<d.length;i+=4){if(d[i+3]<1){out.set(d.subarray(i,i+4),i);continue}const rgb=mapPixel(d[i],d[i+1],d[i+2],ss,rs,p);out[i]=rgb[0];out[i+1]=rgb[1];out[i+2]=rgb[2];out[i+3]=d[i+3]}return new ImageData(out,im.width,im.height)}
+function manualParams(){return{temperature:+$("manualTemperature").value/100,tint:+$("manualTint").value/100,saturation:+$("manualSaturation").value/100,exposure:+$("manualExposure").value,contrast:+$("manualContrast").value/100,highlights:+$("manualHighlights").value/100,shadows:+$("manualShadows").value/100}}
+function applyManualAdjustments(rgb,m){if(!m||!(m.temperature||m.tint||m.saturation||m.exposure||m.contrast||m.highlights||m.shadows))return rgb;let c=rgb.map(v=>linear(v));const temp=m.temperature*.18,tint=m.tint*.14;c[0]*=1+temp;c[2]*=1-temp;c[1]*=1+tint;c[0]*=1-tint*.35;c[2]*=1-tint*.35;const exposure=Math.pow(2,m.exposure);c=c.map(v=>v*exposure);const contrast=1+m.contrast*.8;c=c.map(v=>(v-.18)*contrast+.18);const yc=.2126*c[0]+.7152*c[1]+.0722*c[2],hi=smoothstep(.28,.92,yc),sh=1-smoothstep(.04,.52,yc),toneFactor=1+m.highlights*.72*hi+m.shadows*.72*sh;c=c.map(v=>v*toneFactor);const sat=1+m.saturation;c=c.map(v=>yc+(v-yc)*sat);return c.map(v=>encode(clamp(v)))}
+function transform(im,ss,rs,p,manual){const d=im.data,out=new Uint8ClampedArray(d.length),m=manual||manualParams();for(let i=0;i<d.length;i+=4){if(d[i+3]<1){out.set(d.subarray(i,i+4),i);continue}const rgb=applyManualAdjustments(mapPixel(d[i],d[i+1],d[i+2],ss,rs,p),m);out[i]=rgb[0];out[i+1]=rgb[1];out[i+2]=rgb[2];out[i+3]=d[i+3]}return new ImageData(out,im.width,im.height)}
 function fit(w,h,max){const z=Math.min(1,(max||MAX_EDGE)/Math.max(w,h));return[Math.max(1,Math.round(w*z)),Math.max(1,Math.round(h*z))]}
 function invalidate(){s.lastStats=null;$("exportButton").disabled=true;$("exportHaldButton").disabled=true;$("resultBadge").textContent="CHỜ XEM TRƯỚC"}
 function params(){const preset=$("stylePreset").value,base=preset==="cinema"?{sat:1.04,contrast:.82}:preset==="clean"?{sat:1.12,contrast:.38}:{sat:1,contrast:.48};return{intensity:+$("intensity").value/100,protection:$("keepLuminance").checked?(+$("luminanceProtection").value/100):0,saturation:base.sat*(+$("saturation").value/100),contrast:base.contrast*(+$("styleIntensity").value/100)}}
@@ -210,19 +212,19 @@ function renderFrame(options){
   const bctx=before.getContext("2d",{willReadFrequently:true}),actx=after.getContext("2d",{willReadFrequently:true});bctx.putImageData(frame,0,0);
   const p=params(),source=new ImageData(new Uint8ClampedArray(frame.data),w,h),gains=s.mode==="video"?s.sourceGains:[1,1,1];
   if($("autoBalance").checked)balance(source,gains);
-  const sourceStats=s.mode==="video"?s.sourceStats:stats(source),output=transform(source,sourceStats,s.refStats,p);
+  const sourceStats=s.mode==="video"?s.sourceStats:stats(source),manual=manualParams(),output=transform(source,sourceStats,s.refStats,p,manual);
   actx.putImageData(output,0,0);before.hidden=false;after.hidden=false;$("compareEmpty").hidden=true;$("compareRange").disabled=false;$("compareLine").hidden=false;
   clip.style.clipPath="inset(0 0 0 "+$("compareRange").value+"%)";$("resultBadge").textContent="ĐÃ ÁP MÀU · LUT DÙNG CHUNG";
   const rect=comparison.getBoundingClientRect();for(const cv of [before,after]){cv.style.width=rect.width+"px";cv.style.height=rect.height+"px"}
   const sample=[];for(let gy=0;gy<5;gy++)for(let gx=0;gx<5;gx++){const x=Math.min(w-1,Math.floor((gx+.5)*w/5)),y=Math.min(h-1,Math.floor((gy+.5)*h/5)),i=(y*w+x)*4;sample.push([frame.data[i],frame.data[i+1],frame.data[i+2]])}s.previewSamples=sample;
-  s.lastStats={source:sourceStats,reference:s.refStats,params:p,autoBalance:$("autoBalance").checked,sourceGains:gains};if(s.webglReady)syncWebGLLut(s.lastStats);if(!playing&&s.webglReady)drawLutVideoFrame();
+  s.lastStats={source:sourceStats,reference:s.refStats,params:p,autoBalance:$("autoBalance").checked,sourceGains:gains,manual};if(s.webglReady)syncWebGLLut(s.lastStats);if(!playing&&s.webglReady)drawLutVideoFrame();
   $("exportButton").disabled=false;$("exportHaldButton").disabled=false;
   if(!playing)status("Đã tự áp màu · "+(s.mode==="video"?"LUT thống nhất cho toàn video":"ảnh gốc thử nghiệm")+" · "+w+" × "+h+".");
   diagnose()
  }catch(e){console.error(e);s.lastError="Lỗi xem trước: "+(e.message||"không xác định");diagnose(s.lastError);status(s.lastError)}
  finally{s.isProcessing=false}
 }
-$("updateFrameButton").addEventListener("click",()=>renderFrame());
+$("updateFrameButton").addEventListener("click",()=>maybeAutoProcess());
 $("playButton").addEventListener("click",()=>{const v=$("videoPlayer");if(v.paused){const ready=prepareLutPlayback();v.muted=false;if(!ready&&s.webglError){const p=v.play();if(p&&p.catch)p.catch(()=>status("Trình duyệt không thể phát video nguồn."));return}if(!ready)return;const p=v.play();if(p&&p.catch)p.catch(()=>status("Safari không thể phát video. Hãy chạm lại nút phát."))}else v.pause()});
 $("videoPlayer").addEventListener("play",()=>{$("playButton").textContent="Ⅱ TẠM DỪNG"});$("videoPlayer").addEventListener("pause",()=>{$("playButton").textContent="▶ PHÁT"});
 
@@ -234,8 +236,24 @@ $("originalHoldButton").addEventListener("pointerdown",e=>{e.preventDefault();se
 ["pointerup","pointercancel","pointerleave","lostpointercapture"].forEach(name=>$("originalHoldButton").addEventListener(name,()=>setOriginalBypass(false)));
 $("originalHoldButton").addEventListener("contextmenu",e=>e.preventDefault());
 $("compareRange").addEventListener("input",()=>{$("afterClip").style.clipPath="inset(0 0 0 "+$("compareRange").value+"%)";$("compareLine").style.left=$("compareRange").value+"%"});
+const manualIds=["manualTemperature","manualTint","manualSaturation","manualExposure","manualContrast","manualHighlights","manualShadows"];let manualUndoStack=[],manualRedoStack=[],manualLastState=null;
+function readManualState(){return Object.fromEntries(manualIds.map(id=>[id,$(id).value]))}
+function sameManual(x,y){return !!x&&!!y&&manualIds.every(id=>String(x[id])===String(y[id]))}
+function refreshManualLabels(){for(const id of manualIds){const o=$(id+"Value"),v=Number($(id).value);o.textContent=id==="manualExposure"?((v>0?"+":"")+v.toFixed(2)+" EV"):((v>0?"+":"")+v)}}
+function updateManualHistory(){$("manualUndo").disabled=!manualUndoStack.length;$("manualRedo").disabled=!manualRedoStack.length}
+function commitManualHistory(){const now=readManualState();if(!sameManual(manualLastState,now)){manualUndoStack.push(manualLastState||now);if(manualUndoStack.length>40)manualUndoStack.shift();manualRedoStack=[];manualLastState=now;updateManualHistory()}}
+function commitManualHistoryFrom(before){const now=readManualState();if(!sameManual(before,now)){manualUndoStack.push(before);if(manualUndoStack.length>40)manualUndoStack.shift();manualRedoStack=[];manualLastState=now;updateManualHistory()}}
+function setManualState(state){for(const id of manualIds)$(id).value=state[id];refreshManualLabels();manualLastState=readManualState();rerender();updateManualHistory()}
+manualLastState=readManualState();
+manualIds.forEach(id=>{const el=$(id);el.addEventListener("input",()=>{refreshManualLabels();rerender()});el.addEventListener("change",commitManualHistory);el.addEventListener("dblclick",()=>{const before=readManualState();el.value="0";commitManualHistoryFrom(before);refreshManualLabels();rerender()})});
+$("manualUndo").addEventListener("click",()=>{if(!manualUndoStack.length)return;manualRedoStack.push(readManualState());setManualState(manualUndoStack.pop())});
+$("manualRedo").addEventListener("click",()=>{if(!manualRedoStack.length)return;manualUndoStack.push(readManualState());setManualState(manualRedoStack.pop())});
+$("manualReset").addEventListener("click",()=>{const before=readManualState();for(const id of manualIds)$(id).value="0";commitManualHistoryFrom(before);refreshManualLabels();rerender()});
+document.querySelectorAll("[data-adjust-tab]").forEach(btn=>btn.addEventListener("click",()=>{const tab=btn.dataset.adjustTab;document.querySelectorAll("[data-adjust-tab]").forEach(b=>{const active=b===btn;b.classList.toggle("is-active",active);b.setAttribute("aria-selected",active?"true":"false")});$("manualAdjustments").hidden=tab!=="basic";$("outputControls").hidden=tab!=="copy"}));
+document.querySelectorAll("[data-adjust-mode]").forEach(btn=>btn.addEventListener("click",()=>{const mode=btn.dataset.adjustMode;document.querySelectorAll("[data-adjust-mode]").forEach(b=>{const active=b===btn;b.classList.toggle("is-active",active);b.setAttribute("aria-pressed",active?"true":"false")});$("manualAdjustments").dataset.mode=mode;$("manualAdvancedNote").hidden=mode!=="advanced";manualIds.forEach(id=>{$(id).step=id==="manualExposure"?(mode==="advanced"?"0.01":"0.05"):"1"})}));
+
 function updateLabels(){$("intensityValue").textContent=$("intensity").value+"%";$("saturationValue").textContent=$("saturation").value+"%";$("styleIntensityValue").textContent=$("styleIntensity").value+"%"}
-function rerender(){updateLabels();invalidate();if(s.mode==="video"&&s.sourceStats&&s.refStats){if($("videoPlayer").paused)renderFrame()}else if(s.mode==="image"&&s.refStats&&s.sourceImage)renderFrame()}
+function rerender(){updateLabels();invalidate();if(s.mode==="video"&&s.sourceStats&&s.refStats){renderFrame({playing:!$("videoPlayer").paused})}else if(s.mode==="image"&&s.refStats&&s.sourceImage)renderFrame()}
 ["intensity","saturation","styleIntensity","stylePreset"].forEach(id=>$(id).addEventListener(id==="stylePreset"?"change":"input",rerender));
 $("autoBalance").addEventListener("change",()=>{if(s.reference)s.refStats=getReferenceStats();if(s.sourceFrames.length)rebuildSourceProfile();rerender()});
 $("keepLuminance").addEventListener("change",()=>{updateProtectionState();rerender()});
@@ -253,11 +271,11 @@ function validateLutContext(snapshot){
  const p=snapshot.params;
  if(!p||!["intensity","protection","saturation","contrast"].every(k=>Number.isFinite(p[k])))throw Error("Thiếu thông số chỉnh màu hiện tại.");
  if(snapshot.autoBalance&&(!validTriplet(snapshot.sourceGains)||snapshot.sourceGains.some(v=>v<=0)))throw Error("Thiếu dữ liệu cân bằng màu hợp lệ.");
- return{ss:snapshot.source,rs:snapshot.reference,p,auto:!!snapshot.autoBalance,gains:snapshot.sourceGains||[1,1,1]};
+ return{ss:snapshot.source,rs:snapshot.reference,p,auto:!!snapshot.autoBalance,gains:snapshot.sourceGains||[1,1,1],manual:snapshot.manual||{temperature:0,tint:0,saturation:0,exposure:0,contrast:0,highlights:0,shadows:0}};
 }
 function mappedLutRgb(r,g,b,ctx){
  const input=[r,g,b],balanced=ctx.auto?input.map((v,k)=>clamp(v*ctx.gains[k],0,255)):input;
- const rgb=mapPixel(balanced[0],balanced[1],balanced[2],ctx.ss,ctx.rs,ctx.p);
+ const rgb=applyManualAdjustments(mapPixel(balanced[0],balanced[1],balanced[2],ctx.ss,ctx.rs,ctx.p),ctx.manual);
  if(!Array.isArray(rgb)||rgb.length!==3||!rgb.every(Number.isFinite))throw Error("LUT chứa giá trị RGB không hữu hạn.");
  const out=rgb.map(v=>clamp(v/255));
  if(!out.every(v=>Number.isFinite(v)&&v>=0&&v<=1))throw Error("LUT chứa NaN, Infinity hoặc giá trị ngoài miền 0–1.");
