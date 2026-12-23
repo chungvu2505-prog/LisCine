@@ -956,3 +956,23 @@ button:disabled{opacity:1;color:var(--text-secondary)}
  display:flex;align-items:center;gap:6px;
 }
 #panel-color .workspace-box-number{min-width:22px;height:19px;font-size:10px}
+
+
+/* LisCine v40: show the preview heading and use the concise panel names */
+#panel-color .result-heading{
+ justify-content:space-between!important;
+}
+#panel-color .result-heading>div{
+ display:block!important;
+ min-width:0;
+}
+#panel-color .result-heading .eyebrow{
+ display:flex!important;
+ align-items:center;
+ gap:6px;
+ margin:0 0 2px;
+ color:var(--text-primary);
+}
+#panel-color .result-heading h3{
+ display:none;
+}
