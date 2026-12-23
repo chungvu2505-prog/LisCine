@@ -16,7 +16,7 @@ Có thể chọn một ảnh gốc thay cho video để thử nhanh. Chế độ
 
 Khung hình xử lý được thu nhỏ với cạnh dài tối đa 1280 px. Ứng dụng chỉ tạo ảnh làm việc tạm cho từng khung hình xem trước và giải phóng canvas sau khi đọc dữ liệu. Nên dùng video H.264/MP4 có độ phân giải phù hợp và đóng các ứng dụng nặng nếu Safari thiếu bộ nhớ.
 
-LisCine chỉ xem trước màu trên video, chưa xuất lại video thành MP4. LUT được tạo từ thống kê màu của khung hình video gốc và thống kê gộp của video mẫu (hoặc ảnh mẫu); khi đổi cảnh hoặc ánh sáng, hãy cân chỉnh và xuất LUT lại.
+Mục II · Dựng hiện có Editor Workspace nền tảng: thư viện media cục bộ, Preview video/ảnh, nhiều track, kéo thả clip, tách clip, cuộn và zoom Timeline, điều chỉnh kích thước/thu gọn panel. Các thông số Inspector hiện là giao diện nền; engine render, hiệu ứng và xuất MP4 chưa được kết nối.\n\nLisCine chỉ xem trước màu trên video ở mục I, chưa xuất lại video thành MP4. LUT được tạo từ thống kê màu của khung hình video gốc và thống kê gộp của video mẫu (hoặc ảnh mẫu); khi đổi cảnh hoặc ánh sáng, hãy cân chỉnh và xuất LUT lại.
 
 ## Bật GitHub Pages
 
