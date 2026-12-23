@@ -1,4 +1,4 @@
-const CACHE_NAME="liscine-shell-v66";
+const CACHE_NAME="liscine-shell-v67";
 const SHELL=["./","./index.html","./styles.css","./editor-workspace.css","./editor-workspace.js","./app.js","./wb.html","./wb.js","./wb-inline.js","./manifest.webmanifest","./assets/fonts/EBGaramond-vietnamese.woff2","./assets/fonts/EBGaramond-latin.woff2","./assets/fonts/OFL.txt"];
 self.addEventListener("install",event=>{event.waitUntil((async()=>{const c=await caches.open(CACHE_NAME);await c.addAll(SHELL);await self.skipWaiting()})())});
 self.addEventListener("activate",event=>{event.waitUntil((async()=>{const keys=await caches.keys();await Promise.all(keys.filter(k=>k.startsWith("liscine-shell-")&&k!==CACHE_NAME).map(k=>caches.delete(k)));await self.clients.claim()})())});
