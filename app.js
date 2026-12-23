@@ -217,7 +217,7 @@ function renderFrame(options){
   if($("autoBalance").checked)balance(source,gains);
   const sourceStats=s.mode==="video"?s.sourceStats:stats(source),manual=manualParams(),output=transform(source,sourceStats,s.refStats,p,manual);
   actx.putImageData(output,0,0);before.hidden=false;after.hidden=false;$("compareEmpty").hidden=true;$("compareRange").disabled=false;$("compareLine").hidden=false;
-  clip.style.clipPath="inset(0 0 0 "+$("compareRange").value+"%)";$("resultBadge").textContent="Đã áp màu · LUT dùng chung";
+  clip.style.clipPath="inset(0 0 0 "+$("compareRange").value+"%)";$("resultBadge").textContent="Đã áp dụng LUT màu";
   const rect=comparison.getBoundingClientRect();for(const cv of [before,after]){cv.style.width=rect.width+"px";cv.style.height=rect.height+"px"}
   const sample=[];for(let gy=0;gy<5;gy++)for(let gx=0;gx<5;gx++){const x=Math.min(w-1,Math.floor((gx+.5)*w/5)),y=Math.min(h-1,Math.floor((gy+.5)*h/5)),i=(y*w+x)*4;sample.push([frame.data[i],frame.data[i+1],frame.data[i+2]])}s.previewSamples=sample;
   s.lastStats={source:sourceStats,reference:s.refStats,params:p,autoBalance:$("autoBalance").checked,sourceGains:gains,manual};if(s.webglReady)syncWebGLLut(s.lastStats);if(!playing&&s.webglReady)drawLutVideoFrame();

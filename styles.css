@@ -635,3 +635,36 @@ button:disabled{opacity:1;color:var(--text-secondary)}
  #panel-color .playback-frame{max-height:52vh}
  #panel-color #videoLutCanvas{max-height:52vh}
 }
+
+
+/* v28: tinh gọn vùng xem trước Bước 2 */
+#panel-color .result-section{padding:8px;border-radius:12px}
+#panel-color .result-section>.stage-heading{display:none!important}
+#panel-color .result-heading{justify-content:flex-end;min-height:18px;margin:0 0 5px}
+#panel-color .result-heading>div{display:none!important}
+#panel-color .result-badge{font-size:10px;line-height:1.15;padding:4px 9px;border-radius:999px;border:1px solid rgba(226,189,131,.28);background:rgba(226,189,131,.07);color:var(--text-secondary)}
+#panel-color .comparison{margin:0;height:clamp(250px,40vh,450px);min-height:190px;border:1px solid #34313d;border-radius:13px;overflow:hidden;background:#090a0d!important}
+#panel-color .comparison canvas,#panel-color .after-clip canvas{border-radius:12px}
+#panel-color .after-clip{border-right:1px solid rgba(226,189,131,.8)}
+#panel-color .image-label{top:9px;padding:4px 8px;border:1px solid rgba(255,255,255,.13);border-radius:999px;background:rgba(15,16,21,.72);color:#e7e3dc;font-size:10px;line-height:1.1;letter-spacing:.01em;backdrop-filter:blur(8px)}
+#panel-color .before-label{left:9px}
+#panel-color .after-label{right:9px}
+#panel-color .compare-line span{width:25px;height:25px;font-size:12px;border:1px solid rgba(255,255,255,.22);box-shadow:0 2px 8px rgba(0,0,0,.22)}
+#panel-color .compare-control{gap:7px;margin:5px 1px 0;font-size:10px;line-height:1.1;color:var(--text-secondary)}
+#panel-color .compare-control span{font-size:10px;color:var(--text-secondary);white-space:nowrap}
+#panel-color .compare-control input{min-height:27px;margin:2px 0;accent-color:#c9b5ed}
+#panel-color .memory-notice{display:none!important}
+#panel-color .color-stage-grid{font-size:12px}
+#panel-color .panel-title h3{font-size:14px;line-height:1.15}
+#panel-color .adjustment-tab,#panel-color .adjustment-mode{font-size:11px;min-height:30px}
+#panel-color .manual-history button{font-size:11px;min-height:33px}
+#panel-color .manual-slider-heading label{font-size:12px}
+#panel-color .manual-slider-heading output{font-size:11px}
+#panel-color .manual-slider p{font-size:9px}
+#panel-color .manual-slider input{min-height:29px}
+#panel-color .copy-color-button{font-size:12px;min-height:38px}
+#panel-color .control-label label,#panel-color .control-label output{font-size:11px}
+#panel-color .advanced-controls>summary{font-size:11px;min-height:31px}
+#panel-color .advanced-grid label,#panel-color .advanced-grid small,#panel-color .protection-control small{font-size:10px}
+@media(min-width:1001px){#panel-color .comparison{height:clamp(260px,40vh,450px)}}
+@media(max-width:760px){#panel-color .comparison{height:clamp(190px,48vw,310px);min-height:180px}#panel-color .result-section{padding:7px}}
