@@ -4,7 +4,8 @@ import { readFileSync } from "node:fs";
 
 const app = readFileSync(new URL("../app.js", import.meta.url), "utf8");
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
-const editor = html.slice(html.indexOf('id="panel-edit"'), html.indexOf('id="panel-template"'));\nconst editorJs = readFileSync(new URL("../editor-workspace.js", import.meta.url), "utf8");
+const editor = html.slice(html.indexOf('id="panel-edit"'), html.indexOf('id="panel-template"'));
+const editorJs = readFileSync(new URL("../editor-workspace.js", import.meta.url), "utf8");
 
 test("LUT 3D được nạp với cờ lật ảnh GPU đặt về 0 trước texImage3D", () => {
   const start = app.indexOf("function syncWebGLLut");
@@ -23,6 +24,7 @@ test("nhãn giao diện mục Dựng dùng tiếng Việt", () => {
   assert.doesNotMatch(visible, /\b(?:Media|Preview|Inspector|Track|Zoom|Timeline|Audio|Import|Export|Split|Delete|Player|clip)\b/i);
   assert.match(editor, /LisCine/);
   assert.doesNotMatch(editor, /LISCINE|LisCine\s*<small>V\d+/);
+  assert.doesNotMatch(editorJs, /Chọn một clip|Nguồn: |Bảng thông số|♫ AUDIO| · Video/);
 });
 
 test("các công cụ chưa hoạt động phải được ẩn hoặc ghi Sắp có và vô hiệu hóa", () => {
