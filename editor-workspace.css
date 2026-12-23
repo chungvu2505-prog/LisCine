@@ -20,7 +20,7 @@ body.editor-mode .workspace{max-width:none;width:100%;height:100dvh;margin:0;pad
 .editor-tool{height:29px;min-width:31px;padding:0 9px;border:1px solid transparent;border-radius:4px;background:transparent;color:#c5cad2}
 .editor-tool:hover,.editor-tool.active{background:#2a3038;border-color:#3a424d;color:#fff}
 .editor-tool:disabled{opacity:.35;cursor:not-allowed}.editor-tool-sep{height:20px;width:1px;background:#363a42;margin:0 5px;flex:0 0 1px}
-.editor-main{flex:1;min-height:0;display:grid;grid-template-columns:var(--media-w,238px) 6px minmax(240px,1fr) 6px var(--inspect-w,286px);grid-template-rows:minmax(180px,1fr) 6px var(--timeline-h,270px);gap:0;background:#0d0e11}
+.editor-main{position:relative;flex:1;min-height:0;display:grid;grid-template-columns:var(--media-w,238px) 6px minmax(240px,1fr) 6px var(--inspect-w,286px);grid-template-rows:minmax(180px,1fr) 6px var(--timeline-h,270px);gap:0;background:#0d0e11}
 .editor-panel{min-width:0;min-height:0;background:#1b1d22;overflow:hidden;display:flex;flex-direction:column}
 .editor-panel-head{height:38px;flex:0 0 38px;padding:0 11px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #30333a;color:#dce0e6;font-weight:650}
 .editor-panel-head small{color:#8d96a2;font-weight:400}
@@ -45,7 +45,7 @@ body.editor-mode .workspace{max-width:none;width:100%;height:100dvh;margin:0;pad
 .editor-empty{padding:20px 10px;text-align:center;color:#8993a0;border:1px dashed #353b45;border-radius:5px;font-size:12px}
 .editor-preview-stage{flex:1;min-height:0;display:grid;place-items:center;padding:14px;background:radial-gradient(ellipse at center,#202329 0,#111216 68%)}
 .editor-preview-frame{position:relative;max-width:100%;max-height:100%;width:min(100%,760px);aspect-ratio:16/9;background:#050607;display:grid;place-items:center;overflow:hidden;outline:1px solid #343942}
-.editor-preview-frame video{max-width:100%;max-height:100%;width:100%;height:100%;object-fit:contain;background:#050607}
+.editor-preview-frame video,.editor-preview-frame img{max-width:100%;max-height:100%;width:100%;height:100%;object-fit:contain;background:#050607}
 .editor-preview-placeholder{padding:20px;text-align:center;color:#788390}.editor-preview-placeholder b{display:block;font-size:24px;color:#414a56;margin-bottom:8px}
 .editor-preview-controls{height:48px;flex:0 0 48px;display:flex;align-items:center;gap:10px;padding:0 12px;border-top:1px solid #30333a}
 .editor-preview-controls button{border:0;background:#2b3038;color:#e7ebf0;border-radius:50%;width:30px;height:30px}
