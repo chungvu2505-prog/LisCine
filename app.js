@@ -1,6 +1,6 @@
 (()=>{"use strict";
 const $=id=>document.getElementById(id),MAX_EDGE=1280,SAMPLE_EDGE=420,EPS=1e-5;
-const s={video:null,videoUrl:null,sourceImage:null,reference:null,refStats:null,refBalanceGains:[1,1,1],referenceUrl:null,referenceFile:null,sourceFrames:[],sourceStats:null,sourceGains:[1,1,1],analysisToken:0,isAnalyzing:false,previewSamples:[],lastLutAudit:null,raf:0,frameCallback:0,lastPaint:0,isProcessing:false,lastStats:null,mode:"video",lastError:""};
+const s={video:null,videoUrl:null,sourceFile:null,videoUrl:null,sourceImage:null,reference:null,refStats:null,refBalanceGains:[1,1,1],referenceUrl:null,referenceFile:null,sourceFrames:[],sourceStats:null,sourceGains:[1,1,1],analysisToken:0,isAnalyzing:false,analysisPromise:null,analysisPromiseKey:null,analysisCompletedKey:null,analysisRunCount:0,previewSamples:[],lastLutAudit:null,raf:0,frameCallback:0,lastPaint:0,isProcessing:false,lastStats:null,mode:"video",lastError:""};
 const clamp=(v,a=0,b=1)=>Number.isFinite(v)?Math.max(a,Math.min(b,v)):a;
 const status=t=>{$("status").textContent=t};
 function diagnose(error){const v=$("videoPlayer"),states=["HAVE_NOTHING","HAVE_METADATA","HAVE_CURRENT_DATA","HAVE_FUTURE_DATA","HAVE_ENOUGH_DATA"];$("diagFile").textContent=s.video?s.video.name:"Chưa";$("diagSize").textContent=v.videoWidth?v.videoWidth+" × "+v.videoHeight:"Chưa có";$("diagReady").textContent=v.readyState+" · "+(states[v.readyState]||"UNKNOWN");$("diagError").textContent=error||s.lastError||"Không có";$("playButton").disabled=!s.video||v.readyState<2;$("updateFrameButton").disabled=!s.video||v.readyState<2||!s.refStats}
@@ -52,7 +52,7 @@ async function loadReferenceVideo(file){
  if(!file.type.startsWith("video/")&&!allowed.includes(ext))return status("Tệp video mẫu không đúng định dạng hỗ trợ.");
  let url;const v=document.createElement("video");
  try{
-  s.analysisToken++;s.isAnalyzing=false;s.refStats=null;s.referenceFile=file;invalidate();status("Đang phân tích video mẫu…");
+  s.analysisToken++;s.isAnalyzing=false;s.analysisCompletedKey=null;s.referenceFile=file;invalidate();status("Đang phân tích video mẫu…");
   url=URL.createObjectURL(file);v.muted=true;v.playsInline=true;v.preload="auto";v.src=url;
   const metadata=waitEvent(v,"loadedmetadata");v.load();await metadata;
   if(!Number.isFinite(v.duration)||v.duration<=0)throw Error("Video mẫu không có thời lượng hợp lệ.");
@@ -80,7 +80,7 @@ function setVideo(file){
  if(!file)return;
  const ext=(file.name.split(".").pop()||"").toLowerCase(),allowed=["mp4","mov","m4v","webm"];
  if(!file.type.startsWith("video/")&&!allowed.includes(ext)){status("Tệp không có định dạng video được hỗ trợ.");return}
- stopLoop();s.analysisToken++;s.isAnalyzing=false;s.sourceFrames=[];s.sourceStats=null;s.sourceGains=[1,1,1];s.lastStats=null;
+ stopLoop();s.analysisToken++;s.isAnalyzing=false;s.analysisCompletedKey=null;s.sourceFile=file;s.sourceFrames=[];s.sourceStats=null;s.sourceGains=[1,1,1];s.lastStats=null;
  const v=$("videoPlayer");v.pause();if(s.videoUrl)URL.revokeObjectURL(s.videoUrl);
  if(s.sourceImage){release(s.sourceImage);s.sourceImage=null}
  s.mode="video";s.lastError="";s.videoUrl=URL.createObjectURL(file);s.video={name:file.name,size:file.size};
@@ -98,9 +98,30 @@ function rebuildSourceProfile(){
  const items=s.sourceFrames.map(im=>{const copy=new ImageData(new Uint8ClampedArray(im.data),im.width,im.height);if($("autoBalance").checked)balance(copy,s.sourceGains);return stats(copy)});
  s.sourceStats=combineStats(items);return true
 }
+const analysisFileIds=new WeakMap();let nextAnalysisFileId=1;
+function analysisFileId(file){if(!file||typeof file!=="object")return"none";if(!analysisFileIds.has(file))analysisFileIds.set(file,nextAnalysisFileId++);return analysisFileIds.get(file)}
+function currentAnalysisKey(){
+ const reference=s.referenceFile||s.reference;
+ return [analysisFileId(s.sourceFile),analysisFileId(reference),Number($("referenceCropTop").value)||0,Number($("referenceCropBottom").value)||0].join("|")
+}
 async function analyzeSourceVideo(){
+ const key=currentAnalysisKey();
+ if(s.analysisCompletedKey===key){console.info("[LisCine][ANALYSIS] SKIP already completed",key);return}
+ if(s.analysisPromise&&s.analysisPromiseKey===key){console.info("[LisCine][ANALYSIS] SKIP duplicate request",key);return s.analysisPromise}
+ const run=performSourceAnalysis();
+ s.analysisPromise=run;s.analysisPromiseKey=key;
+ try{await run}
+ finally{
+  if(s.analysisPromise===run){s.analysisPromise=null;s.analysisPromiseKey=null}
+  if(key===currentAnalysisKey()){
+   s.analysisCompletedKey=key;
+   console.info("[LisCine][ANALYSIS] COMPLETE", "runs="+s.analysisRunCount, key, "success="+Boolean(s.sourceStats&&s.refStats))
+  }
+ }
+}
+async function performSourceAnalysis(){
  const v=$("videoPlayer");if(!s.video||!s.refStats||!v||v.readyState<2||!v.videoWidth||s.isAnalyzing)return;
- const token=++s.analysisToken,wasPaused=v.paused,originalTime=v.currentTime;s.isAnalyzing=true;v.pause();s.sourceFrames=[];s.sourceStats=null;invalidate();
+ const token=++s.analysisToken,wasPaused=v.paused,originalTime=v.currentTime;s.analysisRunCount++;console.info("[LisCine][ANALYSIS] START #"+s.analysisRunCount,currentAnalysisKey());s.isAnalyzing=true;v.pause();s.sourceFrames=[];s.sourceStats=null;invalidate();
  try{
   status("Đang phân tích video của tôi… lấy mẫu nhiều khung hình.");
   if(!Number.isFinite(v.duration)||v.duration<=0)throw Error("Video của tôi không có thời lượng hợp lệ.");
