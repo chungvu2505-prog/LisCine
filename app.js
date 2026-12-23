@@ -1,6 +1,6 @@
 (()=>{"use strict";
 const $=id=>document.getElementById(id),MAX_EDGE=1280,SAMPLE_EDGE=420,EPS=1e-5;
-const s={video:null,videoUrl:null,sourceImage:null,reference:null,refStats:null,refBalanceGains:[1,1,1],referenceUrl:null,raf:0,frameCallback:0,lastPaint:0,isProcessing:false,lastStats:null,mode:"video",lastError:""};
+const s={video:null,videoUrl:null,sourceImage:null,reference:null,refStats:null,refBalanceGains:[1,1,1],referenceUrl:null,referenceFile:null,sourceFrames:[],sourceStats:null,sourceGains:[1,1,1],analysisToken:0,isAnalyzing:false,previewSamples:[],lastLutAudit:null,raf:0,frameCallback:0,lastPaint:0,isProcessing:false,lastStats:null,mode:"video",lastError:""};
 const clamp=(v,a=0,b=1)=>Number.isFinite(v)?Math.max(a,Math.min(b,v)):a;
 const status=t=>{$("status").textContent=t};
 function diagnose(error){const v=$("videoPlayer"),states=["HAVE_NOTHING","HAVE_METADATA","HAVE_CURRENT_DATA","HAVE_FUTURE_DATA","HAVE_ENOUGH_DATA"];$("diagFile").textContent=s.video?s.video.name:"Chưa";$("diagSize").textContent=v.videoWidth?v.videoWidth+" × "+v.videoHeight:"Chưa có";$("diagReady").textContent=v.readyState+" · "+(states[v.readyState]||"UNKNOWN");$("diagError").textContent=error||s.lastError||"Không có";$("playButton").disabled=!s.video||v.readyState<2;$("updateFrameButton").disabled=!s.video||v.readyState<2||!s.refStats}
@@ -27,35 +27,161 @@ function invalidate(){s.lastStats=null;$("exportButton").disabled=true;$("export
 function params(){const preset=$("stylePreset").value,base=preset==="cinema"?{sat:1.04,contrast:.82}:preset==="clean"?{sat:1.12,contrast:.38}:{sat:1,contrast:.48};return{intensity:+$("intensity").value/100,protection:$("keepLuminance").checked?(+$("luminanceProtection").value/100):0,saturation:base.sat*(+$("saturation").value/100),contrast:base.contrast*(+$("styleIntensity").value/100)}}
 function showReferenceMeta(name,dimensions,count){$("referenceMeta").textContent=name+" · "+dimensions+(count?" · "+count+" khung hình":"")}
 function getReferenceStats(){if(!s.reference)return null;const im=new ImageData(new Uint8ClampedArray(s.reference.data),s.reference.width,s.reference.height);if($("autoBalance").checked)balance(im,s.refBalanceGains);return stats(im)}
-async function loadReferenceImage(file){if(!file||!file.type.startsWith("image/"))return status("Vui lòng chọn ảnh màu mẫu hợp lệ.");let b;try{status("Đang phân tích ảnh màu mẫu…");b=await createImageBitmap(file);const wh=fit(b.width,b.height,SAMPLE_EDGE),c=canvas(wh[0],wh[1]),ctx=c.getContext("2d",{willReadFrequently:true});ctx.drawImage(b,0,0,wh[0],wh[1]);b.close();b=null;s.reference=ctx.getImageData(0,0,wh[0],wh[1]);s.refBalanceGains=balanceGains(s.reference);s.refStats=getReferenceStats();$("referencePreview").src=URL.createObjectURL(await new Promise(resolve=>c.toBlob(resolve,"image/jpeg",.82)));$("referencePreview").hidden=false;$("referenceVideoPreview").hidden=true;$("referenceEmpty").hidden=true;showReferenceMeta(file.name,wh[0]+" × "+wh[1],0);release(c);invalidate();if(s.video||s.sourceImage)renderFrame();status("Đã phân tích ảnh màu mẫu. Có thể xem trước áp style.")}catch(e){if(b)b.close();console.error(e);status("Không thể đọc ảnh màu mẫu. Hãy thử JPG, PNG hoặc WebP.")}}
+async function loadReferenceImage(file){if(!file||!file.type.startsWith("image/"))return status("Vui lòng chọn ảnh màu mẫu hợp lệ.");let b;try{s.analysisToken++;s.isAnalyzing=false;s.referenceFile=null;status("Đang phân tích ảnh màu mẫu…");b=await createImageBitmap(file);const wh=fit(b.width,b.height,SAMPLE_EDGE),c=canvas(wh[0],wh[1]),ctx=c.getContext("2d",{willReadFrequently:true});ctx.drawImage(b,0,0,wh[0],wh[1]);b.close();b=null;s.reference=ctx.getImageData(0,0,wh[0],wh[1]);s.refBalanceGains=balanceGains(s.reference);s.refStats=getReferenceStats();$("referencePreview").src=URL.createObjectURL(await new Promise(resolve=>c.toBlob(resolve,"image/jpeg",.82)));$("referencePreview").hidden=false;$("referenceVideoPreview").hidden=true;$("referenceEmpty").hidden=true;showReferenceMeta(file.name,wh[0]+" × "+wh[1],0);release(c);invalidate();await maybeAutoProcess();status("Đã phân tích ảnh màu mẫu. Có thể xem trước áp style.")}catch(e){if(b)b.close();console.error(e);status("Không thể đọc ảnh màu mẫu. Hãy thử JPG, PNG hoặc WebP.")}}
 function waitEvent(target,event){return new Promise((resolve,reject)=>{const done=()=>{clean();resolve()},fail=()=>{clean();reject(Error("Safari không đọc được video mẫu."))},clean=()=>{target.removeEventListener(event,done);target.removeEventListener("error",fail)};target.addEventListener(event,done,{once:true});target.addEventListener("error",fail,{once:true})})}
-async function loadReferenceVideo(file){if(!file||!file.type.startsWith("video/"))return status("Vui lòng chọn video màu mẫu hợp lệ.");let url;const v=document.createElement("video");try{status("Đang mở video mẫu và lấy khung hình tham chiếu…");url=URL.createObjectURL(file);v.muted=true;v.playsInline=true;v.preload="auto";v.src=url;const metadataReady=waitEvent(v,"loadedmetadata");v.load();await metadataReady;if(!Number.isFinite(v.duration)||v.duration<=0)throw Error("Video mẫu không có thời lượng hợp lệ.");const times=[.12,.31,.5,.69,.88].map(t=>Math.min(Math.max(.04,v.duration-.04),v.duration*t)),items=[];let dimensions="";for(const time of times){const seekReady=waitEvent(v,"seeked");v.currentTime=time;await seekReady;if(v.readyState<2)await waitEvent(v,"loadeddata");const wh=fit(v.videoWidth,v.videoHeight,SAMPLE_EDGE),c=canvas(wh[0],wh[1]),ctx=c.getContext("2d",{willReadFrequently:true});ctx.drawImage(v,0,0,wh[0],wh[1]);items.push(stats(ctx.getImageData(0,0,wh[0],wh[1])));dimensions=wh[0]+" × "+wh[1];release(c)}s.refStats=combineStats(items);s.reference=null;s.refBalanceGains=[1,1,1];if(s.referenceUrl)URL.revokeObjectURL(s.referenceUrl);s.referenceUrl=url;url=null;$("referencePreview").hidden=true;$("referenceVideoPreview").src=s.referenceUrl;$("referenceVideoPreview").hidden=false;$("referenceVideoPreview").currentTime=0;$("referenceEmpty").hidden=true;showReferenceMeta(file.name,dimensions,items.length);invalidate();if(s.video||s.sourceImage)renderFrame();status("Đã lấy "+items.length+" khung hình rải đều từ video mẫu và gộp thống kê màu.")}catch(e){console.error(e);status("Không thể phân tích video mẫu. Hãy thử MP4 H.264 hoặc dùng ảnh màu mẫu dự phòng.")}finally{if(url)URL.revokeObjectURL(url);v.removeAttribute("src");v.load()}}
-function setVideo(file){if(!file)return;const ext=(file.name.split(".").pop()||"").toLowerCase(),allowed=["mp4","mov","m4v","webm"];if(!file.type.startsWith("video/")&&!allowed.includes(ext)){status("Tệp không có định dạng video được hỗ trợ.");return}stopLoop();const v=$("videoPlayer");v.pause();if(s.videoUrl)URL.revokeObjectURL(s.videoUrl);if(s.sourceImage){release(s.sourceImage);s.sourceImage=null}s.mode="video";s.lastError="";s.videoUrl=URL.createObjectURL(file);s.video={name:file.name,size:file.size};v.removeAttribute("src");v.src=s.videoUrl;v.hidden=false;v.muted=true;v.playsInline=true;v.setAttribute("playsinline","");v.preload="metadata";$("videoEmpty").hidden=true;$("videoMeta").textContent=file.name+" · Đang nhận tệp…";invalidate();diagnose();v.load();status("Đã nhận video gốc. Đang đọc metadata…")}
-async function loadStill(file){if(!file||!file.type.startsWith("image/"))return status("Vui lòng chọn ảnh gốc hợp lệ.");let b;try{b=await createImageBitmap(file);const wh=fit(b.width,b.height,MAX_EDGE),c=canvas(wh[0],wh[1]);c.getContext("2d").drawImage(b,0,0,wh[0],wh[1]);s.sourceImage=c;s.mode="image";$("videoPlayer").hidden=true;$("videoEmpty").hidden=false;$("videoEmpty").textContent="Đang dùng ảnh gốc để xem thử";$("videoMeta").textContent=file.name;b.close();b=null;invalidate();if(s.refStats)renderFrame();status("Đã nạp ảnh gốc thử nghiệm.")}catch(e){if(b)b.close();status("Không thể đọc ảnh gốc.")}}
-$("videoInput").addEventListener("change",e=>setVideo(e.target.files[0]));$("referenceInput").addEventListener("change",e=>loadReferenceImage(e.target.files[0]));$("referenceVideoInput").addEventListener("change",e=>loadReferenceVideo(e.target.files[0]));$("stillInput").addEventListener("change",e=>loadStill(e.target.files[0]));
-$("videoPlayer").addEventListener("loadedmetadata",()=>{const v=$("videoPlayer"),wh=fit(v.videoWidth,v.videoHeight,MAX_EDGE),dur=Number.isFinite(v.duration)?Math.floor(v.duration/60)+":"+String(Math.floor(v.duration%60)).padStart(2,"0"):"Không xác định";$("videoMeta").textContent=(s.video?s.video.name:"Video")+" · "+dur+" · "+v.videoWidth+" × "+v.videoHeight+" · xem trước "+wh[0]+" × "+wh[1];v.hidden=false;diagnose();if(s.refStats)renderFrame()});
-$("videoPlayer").addEventListener("canplay",()=>{s.lastError="";diagnose();status("Video gốc đã sẵn sàng. Bố có thể phát, tua hoặc cập nhật khung hình.");if(s.refStats)renderFrame()});
+function referenceCrop(im){
+ const d=im.data,w=im.width,h=im.height,blackRow=y=>{let dark=0,total=0;for(let x=0;x<w;x+=2){const i=(y*w+x)*4,r=d[i],g=d[i+1],b=d[i+2],mx=Math.max(r,g,b),mn=Math.min(r,g,b);if(.2126*r+.7152*g+.0722*b<19&&mx-mn<17)dark++;total++}return total>0&&dark/total>.94};
+ const blackCol=x=>{let dark=0,total=0;for(let y=0;y<h;y+=2){const i=(y*w+x)*4,r=d[i],g=d[i+1],b=d[i+2],mx=Math.max(r,g,b),mn=Math.min(r,g,b);if(.2126*r+.7152*g+.0722*b<19&&mx-mn<17)dark++;total++}return total>0&&dark/total>.94};
+ let top=Math.floor(h*(Number($("referenceCropTop").value)||0)/100),bottom=h-Math.floor(h*(Number($("referenceCropBottom").value)||0)/100),left=0,right=w;
+ let n=0;while(top<Math.min(h*.18,bottom-h*.62)&&n++<Math.floor(h*.18)&&blackRow(top))top++;
+ n=0;while(bottom>Math.max(top+h*.62,h*.82)&&n++<Math.floor(h*.18)&&blackRow(bottom-1))bottom--;
+ n=0;while(left<w*.12&&n++<Math.floor(w*.12)&&blackCol(left))left++;
+ n=0;while(right>w*.88&&n++<Math.floor(w*.12)&&blackCol(right-1))right--;
+ if(bottom-top<Math.floor(h*.55)||right-left<Math.floor(w*.65))throw Error("Không tìm được vùng hình ảnh hợp lệ sau khi bỏ viền đen. Hãy giảm mức cắt mép.");
+ const out=new ImageData(right-left,bottom-top);
+ for(let y=top;y<bottom;y++){const from=(y*w+left)*4,to=(y-top)*(right-left)*4;out.data.set(d.subarray(from,from+(right-left)*4),to)}
+ return out
+}
+function seekTo(video,time){
+ if(Math.abs(video.currentTime-time)<.015&&video.readyState>=2)return Promise.resolve();
+ const ready=waitEvent(video,"seeked");video.currentTime=time;return ready.then(async()=>{if(video.readyState<2)await waitEvent(video,"loadeddata")})
+}
+async function loadReferenceVideo(file){
+ if(!file)return;
+ const ext=(file.name.split(".").pop()||"").toLowerCase(),allowed=["mp4","mov","m4v","webm"];
+ if(!file.type.startsWith("video/")&&!allowed.includes(ext))return status("Tệp video mẫu không đúng định dạng hỗ trợ.");
+ let url;const v=document.createElement("video");
+ try{
+  s.analysisToken++;s.isAnalyzing=false;s.refStats=null;s.referenceFile=file;invalidate();status("Đang phân tích video mẫu…");
+  url=URL.createObjectURL(file);v.muted=true;v.playsInline=true;v.preload="auto";v.src=url;
+  const metadata=waitEvent(v,"loadedmetadata");v.load();await metadata;
+  if(!Number.isFinite(v.duration)||v.duration<=0)throw Error("Video mẫu không có thời lượng hợp lệ.");
+  const times=[.12,.31,.5,.69,.88].map(t=>Math.min(Math.max(.04,v.duration-.04),v.duration*t)),items=[];let dimensions="";
+  for(const time of [...new Set(times)]){
+   await seekTo(v,time);
+   const wh=fit(v.videoWidth,v.videoHeight,SAMPLE_EDGE),cv=canvas(wh[0],wh[1]),ctx=cv.getContext("2d",{willReadFrequently:true});
+   if(!ctx)throw Error("Không tạo được vùng đọc khung hình mẫu.");
+   ctx.drawImage(v,0,0,wh[0],wh[1]);
+   const trimmed=referenceCrop(ctx.getImageData(0,0,wh[0],wh[1])),sample=stats(trimmed);
+   dimensions=wh[0]+" × "+wh[1];
+   if(sample.mean[0]>=8)items.push(sample);
+   release(cv)
+  }
+  if(items.length<2)throw Error("Chỉ còn "+items.length+" khung mẫu đủ sáng sau khi loại viền đen và khung quá tối. Cần ít nhất 2 khung hợp lệ.");
+  s.refStats=combineStats(items);s.reference=null;s.refBalanceGains=[1,1,1];
+  if(s.referenceUrl)URL.revokeObjectURL(s.referenceUrl);s.referenceUrl=url;url=null;
+  $("referencePreview").hidden=true;$("referenceVideoPreview").src=s.referenceUrl;$("referenceVideoPreview").hidden=false;$("referenceVideoPreview").currentTime=0;$("referenceEmpty").hidden=true;
+  showReferenceMeta(file.name,dimensions,items.length);invalidate();await maybeAutoProcess();
+  status("Đã phân tích "+items.length+"/5 khung mẫu hợp lệ · đã lọc viền đen và khung quá tối.")
+ }catch(e){console.error(e);s.refStats=null;invalidate();status("Lỗi phân tích video mẫu: "+(e.message||"Không đọc được video."))}
+ finally{if(url)URL.revokeObjectURL(url);v.removeAttribute("src");v.load()}
+}
+function setVideo(file){
+ if(!file)return;
+ const ext=(file.name.split(".").pop()||"").toLowerCase(),allowed=["mp4","mov","m4v","webm"];
+ if(!file.type.startsWith("video/")&&!allowed.includes(ext)){status("Tệp không có định dạng video được hỗ trợ.");return}
+ stopLoop();s.analysisToken++;s.isAnalyzing=false;s.sourceFrames=[];s.sourceStats=null;s.sourceGains=[1,1,1];s.lastStats=null;
+ const v=$("videoPlayer");v.pause();if(s.videoUrl)URL.revokeObjectURL(s.videoUrl);
+ if(s.sourceImage){release(s.sourceImage);s.sourceImage=null}
+ s.mode="video";s.lastError="";s.videoUrl=URL.createObjectURL(file);s.video={name:file.name,size:file.size};
+ v.removeAttribute("src");v.src=s.videoUrl;v.hidden=false;v.muted=true;v.playsInline=true;v.setAttribute("playsinline","");v.preload="auto";
+ $("videoEmpty").hidden=true;$("videoMeta").textContent=file.name+" · Đang nhận tệp…";invalidate();diagnose();v.load();status("Đã nhận video của tôi. Đang đọc thông tin video…")
+}
+async function loadStill(file){
+ if(!file||!file.type.startsWith("image/"))return status("Vui lòng chọn ảnh gốc hợp lệ.");
+ let b;try{b=await createImageBitmap(file);const wh=fit(b.width,b.height,MAX_EDGE),cv=canvas(wh[0],wh[1]);cv.getContext("2d").drawImage(b,0,0,wh[0],wh[1]);s.sourceImage=cv;s.mode="image";$("videoPlayer").hidden=true;$("videoEmpty").hidden=false;$("videoEmpty").textContent="Đang dùng ảnh gốc để xem thử";$("videoMeta").textContent=file.name;b.close();b=null;invalidate();if(s.refStats)renderFrame();status("Đã nạp ảnh gốc thử nghiệm.")}catch(e){if(b)b.close();status("Lỗi đọc ảnh gốc: "+(e.message||"Không thể đọc ảnh."))}
+}
+function rebuildSourceProfile(){
+ if(!s.sourceFrames.length)return false;
+ const perFrameGains=s.sourceFrames.map(im=>balanceGains(im));
+ s.sourceGains=[0,1,2].map(k=>perFrameGains.reduce((sum,g)=>sum+g[k],0)/perFrameGains.length);
+ const items=s.sourceFrames.map(im=>{const copy=new ImageData(new Uint8ClampedArray(im.data),im.width,im.height);if($("autoBalance").checked)balance(copy,s.sourceGains);return stats(copy)});
+ s.sourceStats=combineStats(items);return true
+}
+async function analyzeSourceVideo(){
+ const v=$("videoPlayer");if(!s.video||!s.refStats||!v||v.readyState<2||!v.videoWidth||s.isAnalyzing)return;
+ const token=++s.analysisToken,wasPaused=v.paused,originalTime=v.currentTime;s.isAnalyzing=true;v.pause();s.sourceFrames=[];s.sourceStats=null;invalidate();
+ try{
+  status("Đang phân tích video của tôi… lấy mẫu nhiều khung hình.");
+  if(!Number.isFinite(v.duration)||v.duration<=0)throw Error("Video của tôi không có thời lượng hợp lệ.");
+  const times=[.08,.28,.5,.72,.92].map(t=>Math.min(Math.max(.03,v.duration-.03),v.duration*t)),frames=[];
+  for(const time of [...new Set(times)]){
+   if(token!==s.analysisToken)return;
+   await seekTo(v,time);
+   const wh=fit(v.videoWidth,v.videoHeight,SAMPLE_EDGE),cv=canvas(wh[0],wh[1]),ctx=cv.getContext("2d",{willReadFrequently:true});
+   if(!ctx)throw Error("Không tạo được vùng đọc video của tôi.");
+   ctx.drawImage(v,0,0,wh[0],wh[1]);frames.push(ctx.getImageData(0,0,wh[0],wh[1]));release(cv)
+  }
+  if(token!==s.analysisToken)return;
+  if(frames.length<2)throw Error("Không đủ khung hình để tạo thống kê màu.");
+  s.sourceFrames=frames;
+  if(!rebuildSourceProfile())throw Error("Không tạo được thống kê màu dùng chung.");
+  status("Đã phân tích "+frames.length+" khung hình video của tôi. Đang dựng xem trước…");
+ }catch(e){console.error(e);s.sourceFrames=[];s.sourceStats=null;invalidate();s.lastError="Lỗi phân tích video của tôi: "+(e.message||"Không xác định.");status(s.lastError)}
+ finally{
+  if(token===s.analysisToken){s.isAnalyzing=false;try{if(Number.isFinite(originalTime)&&Math.abs(v.currentTime-originalTime)>.02)await seekTo(v,originalTime)}catch(e){console.error(e);status("Đã phân tích nhưng không thể quay lại vị trí phát ban đầu: "+(e.message||"lỗi tua video."))}}
+ }
+ if(token===s.analysisToken&&s.sourceStats&&s.refStats){renderFrame();$("playButton").disabled=false;status("Đã tự áp màu · thống kê chung từ "+s.sourceFrames.length+" khung hình video của tôi và video mẫu.");if(!wasPaused)try{await v.play()}catch(e){status("Đã phân tích xong. Chạm nút phát để tiếp tục video.")}}
+}
+async function maybeAutoProcess(){
+ if(!s.refStats)return;
+ if(s.mode==="image"&&s.sourceImage){renderFrame();return}
+ if(s.video&&$("videoPlayer").readyState>=2)await analyzeSourceVideo();
+}
+$("videoInput").addEventListener("change",e=>setVideo(e.target.files[0]));
+$("referenceInput").addEventListener("change",e=>loadReferenceImage(e.target.files[0]));
+$("referenceVideoInput").addEventListener("change",e=>loadReferenceVideo(e.target.files[0]));
+$("stillInput").addEventListener("change",e=>loadStill(e.target.files[0]));
+$("videoPlayer").addEventListener("loadedmetadata",()=>{const v=$("videoPlayer"),wh=fit(v.videoWidth,v.videoHeight,MAX_EDGE),dur=Number.isFinite(v.duration)?Math.floor(v.duration/60)+":"+String(Math.floor(v.duration%60)).padStart(2,"0"):"Không xác định";$("videoMeta").textContent=(s.video?s.video.name:"Video")+" · "+dur+" · "+v.videoWidth+" × "+v.videoHeight+" · xem trước "+wh[0]+" × "+wh[1];v.hidden=false;diagnose();maybeAutoProcess()});
+$("videoPlayer").addEventListener("canplay",()=>{s.lastError="";diagnose();if(s.refStats)maybeAutoProcess();else status("Video của tôi đã sẵn sàng. Chọn video mẫu để tự phân tích và áp màu.")});
 $("videoPlayer").addEventListener("error",()=>{const code=$("videoPlayer").error&&$("videoPlayer").error.code,msg=code===3||code===4?"Safari không giải mã được video. Hãy thử MP4 H.264 SDR.":"Không thể mở video trên Safari.";s.lastError=msg;diagnose(msg);status(msg)});
-$("videoPlayer").addEventListener("play",()=>{diagnose();startLoop()});$("videoPlayer").addEventListener("pause",()=>{stopLoop();renderFrame();diagnose()});$("videoPlayer").addEventListener("seeked",()=>{renderFrame();diagnose()});$("videoPlayer").addEventListener("timeupdate",()=>{if($("videoPlayer").paused)renderFrame();diagnose()});
+$("videoPlayer").addEventListener("play",()=>{diagnose();startLoop()});
+$("videoPlayer").addEventListener("pause",()=>{stopLoop();if(!s.isAnalyzing)renderFrame();diagnose()});
+$("videoPlayer").addEventListener("seeked",()=>{if(!s.isAnalyzing)renderFrame();diagnose()});
+$("videoPlayer").addEventListener("timeupdate",()=>{if($("videoPlayer").paused&&!s.isAnalyzing)renderFrame();diagnose()});
 function stopLoop(){if(s.raf)cancelAnimationFrame(s.raf);s.raf=0;const v=$("videoPlayer");if(s.frameCallback&&v.cancelVideoFrameCallback){v.cancelVideoFrameCallback(s.frameCallback);s.frameCallback=0}}
 function startLoop(){stopLoop();s.lastPaint=0;const v=$("videoPlayer");if(typeof v.requestVideoFrameCallback==="function"){const tick=now=>{s.frameCallback=0;if(v.paused||v.ended)return;if(now-s.lastPaint>=120&&!s.isProcessing&&v.readyState>=2){renderFrame({playing:true});s.lastPaint=now}if(!v.paused&&!v.ended)s.frameCallback=v.requestVideoFrameCallback(tick)};s.frameCallback=v.requestVideoFrameCallback(tick);return}const tick=t=>{if(v.paused||v.ended){s.raf=0;return}if(t-s.lastPaint>=120&&!s.isProcessing){if(v.readyState>=2)renderFrame({playing:true});s.lastPaint=t}s.raf=requestAnimationFrame(tick)};s.raf=requestAnimationFrame(tick)}
 function getFrame(maxEdge){const v=$("videoPlayer");if(s.mode==="image"&&s.sourceImage)return s.sourceImage.getContext("2d",{willReadFrequently:true}).getImageData(0,0,s.sourceImage.width,s.sourceImage.height);if(!v||v.readyState<2||v.videoWidth<=0)return null;const wh=fit(v.videoWidth,v.videoHeight,maxEdge||MAX_EDGE),c=canvas(wh[0],wh[1]),ctx=c.getContext("2d",{willReadFrequently:true});if(!ctx)throw Error("Không tạo được canvas đọc video.");ctx.drawImage(v,0,0,wh[0],wh[1]);const im=ctx.getImageData(0,0,wh[0],wh[1]);release(c);return im}
-function renderFrame(options){if(s.isProcessing)return;s.isProcessing=true;try{if(!s.refStats){status("Hãy chọn video màu mẫu hoặc ảnh màu mẫu trước.");return}const v=$("videoPlayer"),playing=!!(options&&options.playing);if(s.mode==="video"&&(!v||v.readyState<2||!v.videoWidth)){diagnose("Đang chờ video gốc có khung hình hợp lệ.");return}const frame=getFrame(playing?800:MAX_EDGE);if(!frame)return;const before=$("beforeCanvas"),after=$("afterCanvas"),comparison=$("comparison"),clip=$("afterClip"),w=frame.width,h=frame.height;for(const c of [before,after]){if(c.width!==w)c.width=w;if(c.height!==h)c.height=h}const bctx=before.getContext("2d",{willReadFrequently:true}),actx=after.getContext("2d",{willReadFrequently:true});bctx.putImageData(frame,0,0);let output,sourceStats,gains=[1,1,1],p=params();const source=new ImageData(new Uint8ClampedArray(frame.data),w,h);if($("autoBalance").checked)gains=balance(source);sourceStats=stats(source);output=transform(source,sourceStats,s.refStats,p);actx.putImageData(output,0,0);before.hidden=false;after.hidden=false;$("compareEmpty").hidden=true;$("compareRange").disabled=false;$("compareLine").hidden=false;clip.style.clipPath="inset(0 0 0 "+$("compareRange").value+"%)";$("resultBadge").textContent="ĐÃ ÁP MÀU · OUTPUT";const rect=comparison.getBoundingClientRect();for(const c of [before,after]){c.style.width=rect.width+"px";c.style.height=rect.height+"px"}if(!playing){s.lastStats={source:sourceStats,reference:s.refStats,params:p,autoBalance:$("autoBalance").checked,sourceGains:gains};$("exportButton").disabled=false;$("exportHaldButton").disabled=false}status("Đã cập nhật khung hình"+(s.mode==="video"&&Number.isFinite(v.currentTime)?" tại "+v.currentTime.toFixed(2)+" giây":"")+" · "+w+" × "+h+".");diagnose()}catch(e){console.error(e);s.lastError="Lỗi xem trước: "+(e.message||"không xác định");diagnose(s.lastError);status(s.lastError)}finally{s.isProcessing=false}}
+function renderFrame(options){
+ if(s.isProcessing||s.isAnalyzing)return;s.isProcessing=true;
+ try{
+  if(!s.refStats){status("Hãy chọn video mẫu trước.");return}
+  const v=$("videoPlayer"),playing=!!(options&&options.playing);
+  if(s.mode==="video"&&(!v||v.readyState<2||!v.videoWidth)){diagnose("Đang chờ video của tôi có khung hình hợp lệ.");return}
+  if(s.mode==="video"&&!s.sourceStats){status("Đang phân tích video của tôi…");return}
+  const frame=getFrame(playing?800:MAX_EDGE);if(!frame)return;
+  const before=$("beforeCanvas"),after=$("afterCanvas"),comparison=$("comparison"),clip=$("afterClip"),w=frame.width,h=frame.height;
+  for(const cv of [before,after]){if(cv.width!==w)cv.width=w;if(cv.height!==h)cv.height=h}
+  const bctx=before.getContext("2d",{willReadFrequently:true}),actx=after.getContext("2d",{willReadFrequently:true});bctx.putImageData(frame,0,0);
+  const p=params(),source=new ImageData(new Uint8ClampedArray(frame.data),w,h),gains=s.mode==="video"?s.sourceGains:[1,1,1];
+  if($("autoBalance").checked)balance(source,gains);
+  const sourceStats=s.mode==="video"?s.sourceStats:stats(source),output=transform(source,sourceStats,s.refStats,p);
+  actx.putImageData(output,0,0);before.hidden=false;after.hidden=false;$("compareEmpty").hidden=true;$("compareRange").disabled=false;$("compareLine").hidden=false;
+  clip.style.clipPath="inset(0 0 0 "+$("compareRange").value+"%)";$("resultBadge").textContent="ĐÃ ÁP MÀU · LUT DÙNG CHUNG";
+  const rect=comparison.getBoundingClientRect();for(const cv of [before,after]){cv.style.width=rect.width+"px";cv.style.height=rect.height+"px"}
+  const sample=[];for(let gy=0;gy<5;gy++)for(let gx=0;gx<5;gx++){const x=Math.min(w-1,Math.floor((gx+.5)*w/5)),y=Math.min(h-1,Math.floor((gy+.5)*h/5)),i=(y*w+x)*4;sample.push([frame.data[i],frame.data[i+1],frame.data[i+2]])}s.previewSamples=sample;
+  s.lastStats={source:sourceStats,reference:s.refStats,params:p,autoBalance:$("autoBalance").checked,sourceGains:gains};
+  $("exportButton").disabled=false;$("exportHaldButton").disabled=false;
+  if(!playing)status("Đã tự áp màu · "+(s.mode==="video"?"LUT thống nhất cho toàn video":"ảnh gốc thử nghiệm")+" · "+w+" × "+h+".");
+  diagnose()
+ }catch(e){console.error(e);s.lastError="Lỗi xem trước: "+(e.message||"không xác định");diagnose(s.lastError);status(s.lastError)}
+ finally{s.isProcessing=false}
+}
 $("updateFrameButton").addEventListener("click",()=>renderFrame());
 $("playButton").addEventListener("click",async()=>{const v=$("videoPlayer");if(v.paused){try{await v.play()}catch(e){status("Safari không thể phát video. Hãy chạm nút phát trên trình phát.")}}else v.pause()});
 $("videoPlayer").addEventListener("play",()=>{$("playButton").textContent="Ⅱ TẠM DỪNG"});$("videoPlayer").addEventListener("pause",()=>{$("playButton").textContent="▶ PHÁT"});
 $("compareRange").addEventListener("input",()=>{$("afterClip").style.clipPath="inset(0 0 0 "+$("compareRange").value+"%)";$("compareLine").style.left=$("compareRange").value+"%"});
 function updateLabels(){$("intensityValue").textContent=$("intensity").value+"%";$("saturationValue").textContent=$("saturation").value+"%";$("styleIntensityValue").textContent=$("styleIntensity").value+"%"}
-function rerender(){updateLabels();invalidate();if($("videoPlayer").paused&&s.refStats&&(s.video||s.sourceImage))renderFrame()}
+function rerender(){updateLabels();invalidate();if(s.mode==="video"&&s.sourceStats&&s.refStats){if($("videoPlayer").paused)renderFrame()}else if(s.mode==="image"&&s.refStats&&s.sourceImage)renderFrame()}
 ["intensity","saturation","styleIntensity","stylePreset"].forEach(id=>$(id).addEventListener(id==="stylePreset"?"change":"input",rerender));
-$("autoBalance").addEventListener("change",()=>{if(s.reference)s.refStats=getReferenceStats();rerender()});
+$("autoBalance").addEventListener("change",()=>{if(s.reference)s.refStats=getReferenceStats();if(s.sourceFrames.length)rebuildSourceProfile();rerender()});
 $("keepLuminance").addEventListener("change",()=>{updateProtectionState();rerender()});
 $("luminanceProtection").addEventListener("input",()=>{$("luminanceProtectionValue").textContent=$("luminanceProtection").value+"%";rerender()});
 function updateProtectionState(){const locked=$("keepLuminance").checked;$("luminanceProtection").disabled=!locked;$("luminanceState").textContent=locked?"GIỮ CẤU TRÚC SÁNG GỐC · "+$("luminanceProtection").value+"%":"CHO PHÉP STYLE ĐIỀU CHỈNH ĐỘ SÁNG"}
 $("toneOnlyButton").addEventListener("click",()=>{$("keepLuminance").checked=true;$("luminanceProtection").value=96;$("luminanceProtectionValue").textContent="96%";$("autoBalance").checked=false;updateProtectionState();rerender();status("Đã bật chế độ ưu tiên màu, giữ cấu trúc sáng gốc.")});
 const LUT_3D_SIZE=33;
 function validateLutContext(snapshot){
- if(!snapshot)throw Error("Chưa có kết quả xem trước. Hãy nạp nguồn, reference và cập nhật khung hình trước khi xuất LUT.");
+ if(!snapshot)throw Error("Chưa có kết quả xem trước. Hãy chọn đủ hai nguồn và chờ phân tích hoàn tất.");
  const validTriplet=x=>Array.isArray(x)&&x.length===3&&x.every(Number.isFinite);
  for(const key of ["source","reference"]){
   const item=snapshot[key];
@@ -79,42 +205,37 @@ function downloadBlob(blob,name){
  a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();
  setTimeout(()=>URL.revokeObjectURL(url),1500);
 }
+function interpolateCube(values,size,rgb){
+ const p=rgb.map(v=>clamp(v/255)*(size-1)),lo=p.map(Math.floor),hi=p.map((v,i)=>Math.min(size-1,lo[i]+1)),f=p.map((v,i)=>v-lo[i]),out=[0,0,0];
+ for(let dz=0;dz<2;dz++)for(let dy=0;dy<2;dy++)for(let dx=0;dx<2;dx++){
+  const r=dx?hi[0]:lo[0],g=dy?hi[1]:lo[1],b=dz?hi[2]:lo[2],weight=(dx?f[0]:1-f[0])*(dy?f[1]:1-f[1])*(dz?f[2]:1-f[2]),offset=((b*size+g)*size+r)*3;
+  for(let k=0;k<3;k++)out[k]+=values[offset+k]*weight
+ }
+ return out
+}
 $("exportButton").addEventListener("click",()=>{
  try{
-  const size=Number($("lutSize").value)||LUT_3D_SIZE;
-  if(size!==17&&size!==33)throw Error("Kích thước LUT không được hỗ trợ.");
-  const ctx=validateLutContext(s.lastStats),expected=size**3,header=[
-   'TITLE "LisCine Video Style '+size+'"',
-   "LUT_3D_SIZE "+size,
-   "DOMAIN_MIN 0.0 0.0 0.0",
-   "DOMAIN_MAX 1.0 1.0 1.0"
-  ];
-  const data=[];
-  // .cube order: Blue outer, Green middle, Red inner. Red changes fastest.
-  for(let blue=0;blue<size;blue++){
-   for(let green=0;green<size;green++){
-    for(let red=0;red<size;red++){
-     const rgb=mappedLutRgb(red/(size-1)*255,green/(size-1)*255,blue/(size-1)*255,ctx);
-     data.push(rgb.map(v=>v.toFixed(6)).join(" "));
-    }
-   }
+  const size=Number($("lutSize").value)||LUT_3D_SIZE;if(size!==17&&size!==33)throw Error("Kích thước LUT không được hỗ trợ.");
+  const ctx=validateLutContext(s.lastStats),expected=size**3,header=['TITLE "LisCine Video Style '+size+'"',"LUT_3D_SIZE "+size,"DOMAIN_MIN 0.0 0.0 0.0","DOMAIN_MAX 1.0 1.0 1.0"],data=[],values=new Float32Array(expected*3);
+  for(let blue=0;blue<size;blue++)for(let green=0;green<size;green++)for(let red=0;red<size;red++){
+   const index=((blue*size+green)*size+red)*3,rgb=mappedLutRgb(red/(size-1)*255,green/(size-1)*255,blue/(size-1)*255,ctx);
+   const row=rgb.map(v=>v.toFixed(6));for(let k=0;k<3;k++)values[index+k]=Number(row[k]);
+   data.push(row.join(" "))
   }
-  if(data.length!==expected)throw Error("Nguồn LUT không đầy đủ: nhận "+data.length+" / "+expected+" bộ RGB. Không tự nội suy hoặc bù dữ liệu.");
+  if(data.length!==expected)throw Error("Nguồn LUT không đầy đủ: nhận "+data.length+" / "+expected+" bộ RGB.");
   const rowPattern=/^(?:0|1)\.\d{6} (?:0|1)\.\d{6} (?:0|1)\.\d{6}$/;
-  for(let i=0;i<data.length;i++){
-   const row=data[i];
-   if(!rowPattern.test(row)||row.split(" ").length!==3||row.split(" ").some(v=>!Number.isFinite(Number(v))||Number(v)<0||Number(v)>1))throw Error("Dữ liệu RGB không hợp lệ tại dòng LUT "+(i+1)+".");
-  }
+  for(let i=0;i<data.length;i++){const row=data[i];if(!rowPattern.test(row)||row.split(" ").some(v=>!Number.isFinite(Number(v))||Number(v)<0||Number(v)>1))throw Error("Dữ liệu RGB không hợp lệ tại dòng LUT "+(i+1)+".")}
   const cubeText=header.join("\n")+"\n"+data.join("\n")+"\n";
-  if(header.length!==4||header[0]!==('TITLE "LisCine Video Style '+size+'"')||header[1]!=="LUT_3D_SIZE "+size||header[2]!=="DOMAIN_MIN 0.0 0.0 0.0"||header[3]!=="DOMAIN_MAX 1.0 1.0 1.0")throw Error("Header LUT không đúng chuẩn.");
-  if(cubeText.charCodeAt(0)===0xFEFF||cubeText.includes("\r")||cubeText.startsWith("\n")||cubeText.includes("\n\n")||!cubeText.endsWith("\n")||cubeText.slice(0,-1).endsWith("\n"))throw Error("LUT có BOM, CR hoặc dòng trống đầu/cuối.");
-  const lines=cubeText.slice(0,-1).split("\n");
-  if(lines.length!==expected+4||lines.slice(4).length!==expected)throw Error("Tổng số dòng LUT sai: "+lines.length+"; cần "+(expected+4)+".");
-  // Blob is intentionally created only after all content and line-count checks pass.
-  const blob=new Blob([cubeText],{type:"application/octet-stream"});
-  if(blob.size===0)throw Error("Tệp LUT rỗng.");
+  if(header.length!==4||cubeText.charCodeAt(0)===0xFEFF||cubeText.includes("\r")||cubeText.includes("\n\n")||!cubeText.endsWith("\n"))throw Error("Header hoặc định dạng .cube không hợp lệ.");
+  const lines=cubeText.slice(0,-1).split("\n");if(lines.length!==expected+4)throw Error("Tổng số dòng LUT sai.");
+  const blob=new Blob([cubeText],{type:"application/octet-stream"});if(blob.size===0)throw Error("Tệp LUT rỗng.");
+  if(!s.previewSamples.length)throw Error("Không có điểm ảnh xem trước để đo sai số LUT.");
+  const errors=[];for(const rgb of s.previewSamples){const direct=mappedLutRgb(rgb[0],rgb[1],rgb[2],ctx).map(v=>Math.round(v*255)/255),lut=interpolateCube(values,size,rgb);for(let k=0;k<3;k++)errors.push(Math.abs(direct[k]-lut[k])*255)}
+  const mean=errors.reduce((sum,x)=>sum+x,0)/errors.length,max=Math.max(...errors);
+  s.lastLutAudit={size,points:s.previewSamples.length,meanAbsoluteChannelError:mean,maxAbsoluteChannelError:max,unit:"8-bit RGB",method:"Trilinear interpolation of generated .cube versus direct preview transform",timestamp:new Date().toISOString()};
+  const audit=$("lutAudit");if(audit)audit.textContent="Sai số .cube so với xem trước: MAE "+mean.toFixed(3)+" / 255 · Max "+max.toFixed(3)+" / 255 · "+s.previewSamples.length+" điểm.";
   downloadBlob(blob,size===33?"liscine33.cube":"liscine17.cube");
-  status("Đã xuất "+(size===33?"liscine33.cube":"liscine17.cube")+" · "+expected.toLocaleString("en-US")+" bộ RGB hợp lệ · UTF-8 không BOM · LF.");
+  status("Đã xuất "+(size===33?"liscine33.cube":"liscine17.cube")+" · "+expected.toLocaleString("en-US")+" điểm màu · Sai số xem trước: MAE "+mean.toFixed(3)+" / 255, Max "+max.toFixed(3)+" / 255.")
  }catch(e){console.error(e);status("Không thể xuất LUT: "+(e.message||"lỗi không xác định"))}
 });
 $("exportButton").disabled=true;
@@ -162,6 +283,8 @@ $("exportHaldButton").addEventListener("click",async()=>{
  }catch(e){console.error(e);status("Không thể xuất HaldCLUT: "+(e.message||"lỗi không xác định"))}
  finally{if(c)release(c)}
 });
-updateLabels();updateProtectionState();$("luminanceProtectionValue").textContent=$("luminanceProtection").value+"%";diagnose();
+$("referenceCropTop").addEventListener("input",()=>{$("referenceCropTopValue").textContent=$("referenceCropTop").value+"%"});$("referenceCropTop").addEventListener("change",()=>{if(s.referenceFile)loadReferenceVideo(s.referenceFile)});
+$("referenceCropBottom").addEventListener("input",()=>{$("referenceCropBottomValue").textContent=$("referenceCropBottom").value+"%"});$("referenceCropBottom").addEventListener("change",()=>{if(s.referenceFile)loadReferenceVideo(s.referenceFile)});
+updateLabels();updateProtectionState();$("luminanceProtectionValue").textContent=$("luminanceProtection").value+"%";$("referenceCropTopValue").textContent=$("referenceCropTop").value+"%";$("referenceCropBottomValue").textContent=$("referenceCropBottom").value+"%";diagnose();
 window.addEventListener("pagehide",()=>{stopLoop();if(s.videoUrl)URL.revokeObjectURL(s.videoUrl);if(s.referenceUrl)URL.revokeObjectURL(s.referenceUrl)});
 })();

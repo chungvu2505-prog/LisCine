@@ -121,3 +121,13 @@ footer{padding:8px 0}button,.upload-btn{min-height:44px;touch-action:manipulatio
 .compare-control{gap:6px;font-size:8px}.compare-control span{white-space:nowrap}
 }
 @media(min-width:761px) and (max-width:1050px){.advanced-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.comparison{height:440px}}
+
+/* Việc 2: lấy mẫu đa khung, cắt mép tham chiếu và trạng thái sai số LUT */
+.intro{margin-bottom:12px}.intro h1{font-size:clamp(24px,3vw,34px);letter-spacing:-.8px}
+.intro .eyebrow{margin-bottom:6px}.intro .subhead{margin-top:6px;font-size:11px}
+.workspace{padding-top:18px}.reference-crop{margin-top:10px}.crop-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:10px 0 12px}
+.crop-grid label{display:grid;grid-template-columns:1fr auto;gap:6px;font-size:11px}.crop-grid output{color:var(--accent);font:11px 'DM Mono'}
+.crop-grid input{grid-column:1/-1;width:100%;accent-color:var(--accent);min-height:30px}.crop-grid p{grid-column:1/-1;margin:0;color:var(--muted);font-size:10px;line-height:1.5}
+.lut-audit{font:10px 'DM Mono';color:var(--green);line-height:1.6;margin:8px 0 0}
+#updateFrameButton[hidden]{display:none!important}
+@media(max-width:760px){.intro{margin-bottom:10px}.intro h1{font-size:25px}.intro .subhead{font-size:10px}.crop-grid{grid-template-columns:1fr}}
