@@ -94,7 +94,7 @@ $("exportButton").addEventListener("click",()=>{
   const url=URL.createObjectURL(blob),a=document.createElement("a");
   a.href=url;a.download="liscine-"+size+".cube";a.click();
   setTimeout(()=>URL.revokeObjectURL(url),1200);
-  status("Đã xuất LUT "+size+"³ hợp lệ · "+expected+" điểm màu · "+(size===33?"33³ mặc định":"17³ nhẹ").".replace('"+(size===33?"33³ mặc định":"17³ nhẹ")+".','"+(size===33?"33³ mặc định":"17³ nhẹ")+"'));
+  status("Đã xuất LUT "+size+"³ hợp lệ · "+expected+" điểm màu · "+(size===33?"mặc định":"chế độ nhẹ")+".");
  }catch(e){console.error(e);status("Không thể tạo LUT: "+(e.message||"lỗi không xác định"))}
 });
 $("exportButton").disabled=true;updateLabels();updateProtectionState();$("luminanceProtectionValue").textContent=$("luminanceProtection").value+"%";diagnose();
