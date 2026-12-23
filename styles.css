@@ -1047,3 +1047,56 @@ button:disabled{opacity:1;color:var(--text-secondary)}
 
 /* LisCine V45: show the deployed build number clearly under the brand */
 .topbar .brand small{display:block;font-size:10px;line-height:1.15;letter-spacing:.08em;font-weight:600;color:var(--text-secondary);margin-top:3px}
+
+
+/* LisCine V45: make preview sticky across the full control-column scroll span */
+@media(min-width:1001px){
+ #panel-color{
+  grid-template-areas:
+   "nav nav nav"
+   "sources preview controls"
+   "sources preview controls"
+   "export export export"
+   "status status status"
+   "footer footer footer";
+ }
+ #panel-color .result-section{
+  position:sticky!important;
+  top:12px!important;
+  align-self:start!important;
+  height:max-content;
+ }
+ #panel-color .input-area,#panel-color .control-panel{align-self:start}
+}
+@media(min-width:761px) and (max-width:1000px){
+ #panel-color{
+  grid-template-areas:
+   "nav nav"
+   "sources sources"
+   "preview controls"
+   "preview controls"
+   "export export"
+   "status status"
+   "footer footer";
+ }
+ #panel-color .result-section{
+  position:sticky!important;
+  top:12px!important;
+  align-self:start!important;
+  height:max-content;
+ }
+ #panel-color .control-panel{align-self:start}
+}
+/* Compact label for panel 02, without changing the comparison monitor. */
+#panel-color .preview-panel-label{
+ font-size:8px!important;
+ line-height:1.1!important;
+ min-height:17px!important;
+ margin-bottom:3px!important;
+ gap:5px!important;
+}
+#panel-color .preview-panel-label .workspace-box-number{
+ min-width:18px!important;
+ height:16px!important;
+ font-size:8px!important;
+}
