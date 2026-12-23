@@ -1400,3 +1400,12 @@ button:disabled{opacity:1;color:var(--text-secondary)}
 #panel-color .control-master{margin-top:0;border-color:rgba(183,154,255,.38);background:linear-gradient(180deg,#1b1923 0%,#14151a 100%)}
 #panel-color .control-master>summary{font-size:14px;letter-spacing:.25px;color:#e4d8f5}
 #panel-color .control-master[open]>summary{border-bottom-color:rgba(183,154,255,.2)}
+
+/* LisCine V57 · cân bằng trắng và đồng bộ frame */
+#panel-color .white-balance-panel{margin:12px 0 0;padding:12px;border:1px solid rgba(183,154,255,.32);border-radius:12px;background:linear-gradient(180deg,#191922 0%,#14151a 100%)}
+#panel-color .white-balance-intro{margin:8px 0 12px;color:var(--text-secondary);font-size:12px;line-height:1.55}
+#panel-color .white-balance-actions{display:flex;flex-wrap:wrap;gap:8px}
+#panel-color .white-balance-actions button{min-height:42px;flex:1 1 145px;padding:8px 12px;border-radius:8px}
+#panel-color .white-balance-actions .primary-btn{background:#302640!important;color:var(--text-primary);border:1px solid var(--text-accent)}
+#panel-color .white-balance-status{margin:10px 0 0;color:var(--text-secondary);font-size:11px;line-height:1.5}
+#panel-color .white-balance-readout{margin-top:8px;padding:8px 10px;border:1px solid rgba(183,154,255,.22);border-radius:7px;color:#d9c5ff;font-size:11px;font-variant-numeric:tabular-nums}
