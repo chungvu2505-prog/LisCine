@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 
 const app = readFileSync(new URL("../app.js", import.meta.url), "utf8");
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
-const editor = html.slice(html.indexOf('id="panel-edit"'), html.indexOf('id="panel-template"'));
+const editor = html.slice(html.indexOf('id="panel-edit"'), html.indexOf('id="panel-template"'));\nconst editorJs = readFileSync(new URL("../editor-workspace.js", import.meta.url), "utf8");
 
 test("LUT 3D được nạp với cờ lật ảnh GPU đặt về 0 trước texImage3D", () => {
   const start = app.indexOf("function syncWebGLLut");
