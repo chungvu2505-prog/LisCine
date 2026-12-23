@@ -1420,3 +1420,7 @@ button:disabled{opacity:1;color:var(--text-secondary)}
 #panel-color .video-queue-wb.is-error{color:#f0a34a;background:rgba(240,163,74,.12)}
 #panel-color .video-queue-wb.is-processing{color:#d8c3ff;animation:liscine-wb-spin 1s linear infinite}
 @keyframes liscine-wb-spin{to{transform:rotate(360deg)}}
+
+/* LisCine V62 · tích hợp công cụ WB trực tiếp trong ô 04 */
+#panel-color .white-balance-tool-frame{display:block;width:100%;height:980px;min-height:720px;border:0;border-radius:10px;background:#101114;}
+@media(max-width:700px){#panel-color .white-balance-tool-frame{height:1120px;min-height:820px}}
