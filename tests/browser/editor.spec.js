@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import path from "node:path";
+import path from "node:path";\nimport { mkdir } from "node:fs/promises";
 const fixture=(name)=>path.resolve("tests/fixtures",name);
 async function openEditor(page,width=1180,height=820){
   await page.setViewportSize({width,height});
