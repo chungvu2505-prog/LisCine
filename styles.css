@@ -1409,3 +1409,14 @@ button:disabled{opacity:1;color:var(--text-secondary)}
 #panel-color .white-balance-actions .primary-btn{background:#302640!important;color:var(--text-primary);border:1px solid var(--text-accent)}
 #panel-color .white-balance-status{margin:10px 0 0;color:var(--text-secondary);font-size:11px;line-height:1.5}
 #panel-color .white-balance-readout{margin-top:8px;padding:8px 10px;border:1px solid rgba(183,154,255,.22);border-radius:7px;color:#d9c5ff;font-size:11px;font-variant-numeric:tabular-nums}
+
+/* LisCine V58 · Auto White Balance + Auto Exposure */
+#panel-color .white-balance-panel{border-color:rgba(183,154,255,.42)}
+#panel-color .white-balance-actions .primary-btn{font-weight:650}
+#panel-color .video-queue-row{position:relative}
+#panel-color .video-queue-wb{display:grid;place-items:center;flex:0 0 25px;width:25px;height:25px;border-radius:50%;font-size:17px;font-weight:800;color:var(--text-secondary)}
+#panel-color .video-queue-wb[hidden]{display:none}
+#panel-color .video-queue-wb.is-done{color:#36c982;background:rgba(54,201,130,.12)}
+#panel-color .video-queue-wb.is-error{color:#f0a34a;background:rgba(240,163,74,.12)}
+#panel-color .video-queue-wb.is-processing{color:#d8c3ff;animation:liscine-wb-spin 1s linear infinite}
+@keyframes liscine-wb-spin{to{transform:rotate(360deg)}}
