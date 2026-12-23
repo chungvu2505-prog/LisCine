@@ -1,6 +1,6 @@
 # LisCine – Áp màu cho video
 
-LisCine chạy trực tiếp trên trình duyệt, không tải video/ảnh lên máy chủ và không cần API trả phí.
+LisCine chạy trực tiếp trên trình duyệt và không cần API trả phí. Video, ảnh không rời khỏi máy, trừ ảnh thu nhỏ khi bạn tự bật AI ở mục Dựng.
 
 ## Cách sử dụng
 
@@ -16,7 +16,12 @@ Có thể chọn một ảnh gốc thay cho video để thử nhanh. Chế độ
 
 Khung hình xử lý được thu nhỏ với cạnh dài tối đa 1280 px. Ứng dụng chỉ tạo ảnh làm việc tạm cho từng khung hình xem trước và giải phóng canvas sau khi đọc dữ liệu. Nên dùng video H.264/MP4 có độ phân giải phù hợp và đóng các ứng dụng nặng nếu Safari thiếu bộ nhớ.
 
-Mục II · Dựng hiện có Editor Workspace nền tảng: thư viện media cục bộ, Preview video/ảnh, nhiều track, kéo thả clip, tách clip, cuộn và zoom Timeline, điều chỉnh kích thước/thu gọn panel. Các thông số Inspector hiện là giao diện nền; engine render, hiệu ứng và xuất MP4 chưa được kết nối.\n\nLisCine chỉ xem trước màu trên video ở mục I, chưa xuất lại video thành MP4. LUT được tạo từ thống kê màu của khung hình video gốc và thống kê gộp của video mẫu (hoặc ảnh mẫu); khi đổi cảnh hoặc ánh sáng, hãy cân chỉnh và xuất LUT lại.
+## Mục II · Dựng
+
+- Dòng thời gian nhiều lớp (chữ, hình, âm thanh): cắt, tách, kéo đổi lớp, khóa, hoàn tác, lưu dự án trên thiết bị.
+- **✦ Dựng tự động:** chọn video mẫu và video của bạn. LisCine học nhịp cắt, chuyển cảnh, nhịp nhạc và tỷ lệ khung của mẫu, tạo nhạc nền không bản quyền cùng tốc độ rồi xếp cảnh lên dòng thời gian. Từng cảnh thay được clip, đổi đoạn, khóa lại và dựng tiếp.
+- **AI (tùy chọn):** bật Gemini và dán mã API của riêng bạn để AI hiểu nội dung, chọn cảnh và viết chữ. Mã chỉ lưu trên thiết bị. Khi bật, ảnh thu nhỏ của video được gửi tới Google; với gói miễn phí, Google có thể dùng dữ liệu này để cải thiện sản phẩm. Khi tắt, mọi thứ chạy trên máy.
+- Chưa có: xuất video hoàn chỉnh.
 
 ## Bật GitHub Pages
 
@@ -39,4 +44,4 @@ Mở ứng dụng: https://chungvu2505-prog.github.io/LisCine/
 
 ## Phạm vi và chi phí
 
-Bản này tập trung Phase 1: video + ảnh màu mẫu → xem trước trực tiếp → xuất LUT. Không có backend, API trả phí, xuất MP4 hay chức năng Phase 2.
+Mục Màu sắc: video + ảnh màu mẫu → xem trước trực tiếp → xuất LUT. Mục Dựng: dựng thủ công và tự động. Không có backend hay API trả phí, chưa xuất MP4.

@@ -1,0 +1,160 @@
+/* Phân tích hình và âm thanh trên thiết bị. Không phụ thuộc giao diện nên chạy thử được bằng Node. */
+
+/* ---------- Khung hình ---------- */
+export const FRAME_W = 32, FRAME_H = 18;
+export function frameFeature(rgba) {
+  const n = rgba.length / 4, rgb = new Float32Array(n * 3), hist = new Float32Array(64);
+  let sum = 0, colour = 0;
+  for (let i = 0; i < n; i++) {
+    const r = rgba[i * 4], g = rgba[i * 4 + 1], b = rgba[i * 4 + 2], y = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+    rgb[i * 3] = r / 255; rgb[i * 3 + 1] = g / 255; rgb[i * 3 + 2] = b / 255;
+    sum += y;
+    colour += (Math.max(r, g, b) - Math.min(r, g, b)) / 255;
+    hist[(r >> 6) * 16 + (g >> 6) * 4 + (b >> 6)] += 1 / n;
+  }
+  return { rgb, hist, mean: sum / n, colour: colour / n };
+}
+export function pixelChange(a, b) {
+  let sum = 0;
+  for (let i = 0; i < a.rgb.length; i++) sum += Math.abs(a.rgb[i] - b.rgb[i]);
+  return sum / a.rgb.length;
+}
+export function frameDistance(a, b) {
+  let hist = 0;
+  for (let i = 0; i < 64; i++) hist += Math.abs(a.hist[i] - b.hist[i]);
+  return 0.5 * Math.min(1, pixelChange(a, b) * 3) + 0.25 * hist;
+}
+/* Độ nét: năng lượng Laplace trên ảnh xám. */
+export function sharpness(rgba, w, h) {
+  const y = new Float32Array(w * h);
+  for (let i = 0; i < y.length; i++) y[i] = 0.2126 * rgba[i * 4] + 0.7152 * rgba[i * 4 + 1] + 0.0722 * rgba[i * 4 + 2];
+  let sum = 0;
+  for (let r = 1; r < h - 1; r++) for (let c = 1; c < w - 1; c++) {
+    const i = r * w + c, v = 4 * y[i] - y[i - 1] - y[i + 1] - y[i - w] - y[i + w];
+    sum += v * v;
+  }
+  return Math.sqrt(sum / ((w - 2) * (h - 2)));
+}
+const median = list => { const s = [...list].sort((a, b) => a - b); return s.length ? s[s.length >> 1] : 0; };
+
+/* Trả về các điểm cắt {left,right,type}: cảnh đổi giữa khung left và khung right. */
+export function detectCuts(frames) {
+  const n = frames.length, d = new Float32Array(n), cuts = [];
+  for (let i = 1; i < n; i++) d[i] = frameDistance(frames[i - 1], frames[i]);
+  const spike = i => {
+    /* Chồng mờ đổi màu từ từ: mỗi khung chỉ khác một chút nên không tính là điểm cắt. */
+    if (pixelChange(frames[i - 1], frames[i]) < 0.07) return false;
+    const near = [];
+    for (let k = Math.max(1, i - 8); k <= Math.min(n - 1, i + 8); k++) if (Math.abs(k - i) > 1) near.push(d[k]);
+    return d[i] > Math.max(0.13, median(near) * 2.5 + 0.05);
+  };
+  for (let i = 1; i < n; i++) {
+    if (!spike(i)) continue;
+    let end = i;
+    while (end + 1 < n && end - i < 5 && spike(end + 1)) end++;
+    /* Vài khung trắng hoặc đen liên tiếp nằm giữa hai cảnh vẫn là một lần chuyển cảnh. */
+    for (let j = end + 1; j < n && j - i <= 5; j++) if (spike(j) && frames.slice(i, j).every(f => f.mean > 0.85 || f.mean < 0.05)) { end = j; break; }
+    const before = frames[i - 1], after = frames[end], inside = frames.slice(i, end);
+    const lights = inside.map(f => f.mean), outer = [before.mean, after.mean];
+    let type = "cut";
+    if (lights.length && Math.max(...lights) > Math.max(0.72, Math.max(...outer) + 0.18)) type = "flash";
+    else if (lights.length && Math.min(...lights) < Math.min(0.06, Math.min(...outer) - 0.06)) type = "black";
+    /* Chuỗi thay đổi liên tục mà hai đầu vẫn giống nhau là chớp sáng hoặc rung máy trong cùng một cảnh. */
+    if (frameDistance(before, after) > 0.1 || type !== "cut") {
+      let peak = i;
+      for (let k = i; k <= end; k++) if (d[k] > d[peak]) peak = k;
+      cuts.push({ left: peak - 1, right: peak, type });
+    }
+    i = end;
+  }
+  /* Chồng mờ: hai đầu khác hẳn nhau, khung giữa gần đúng bằng trung bình của hai đầu. */
+  const R = 4;
+  for (let i = R; i < n - R; i++) {
+    if (cuts.some(c => Math.abs(c.right - i) <= R + 2)) continue;
+    const a = frames[i - R], b = frames[i + R], m = frames[i];
+    let span = 0, residual = 0;
+    for (let k = 0; k < m.rgb.length; k++) { span += Math.abs(a.rgb[k] - b.rgb[k]); residual += Math.abs(m.rgb[k] - (a.rgb[k] + b.rgb[k]) / 2); }
+    if (span / m.rgb.length > 0.1 && residual / span < 0.22 && frameDistance(a, b) > 0.22) { cuts.push({ left: i, right: i + 1, type: "dissolve" }); i += R; }
+  }
+  return cuts.sort((a, b) => a.right - b.right);
+}
+export function cutsToScenes(cutTimes, duration) {
+  const edges = [{ time: 0, type: "none" }];
+  for (const c of cutTimes) if (c.time - edges.at(-1).time > 0.12 && duration - c.time > 0.12) edges.push(c);
+  return edges.map((e, i) => { const end = edges[i + 1]?.time ?? duration; return { start: e.time, duration: end - e.time, transition: e.type }; });
+}
+
+/* ---------- Nhịp nhạc ---------- */
+function fft(re, im) {
+  const n = re.length;
+  for (let i = 1, j = 0; i < n; i++) {
+    let bit = n >> 1;
+    for (; j & bit; bit >>= 1) j ^= bit;
+    j ^= bit;
+    if (i < j) { [re[i], re[j]] = [re[j], re[i]]; [im[i], im[j]] = [im[j], im[i]]; }
+  }
+  for (let len = 2; len <= n; len <<= 1) {
+    const ang = -2 * Math.PI / len, half = len >> 1;
+    for (let k = 0; k < half; k++) {
+      const wr = Math.cos(ang * k), wi = Math.sin(ang * k);
+      for (let i = k; i < n; i += len) {
+        const j = i + half, xr = re[j] * wr - im[j] * wi, xi = re[j] * wi + im[j] * wr;
+        re[j] = re[i] - xr; im[j] = im[i] - xi; re[i] += xr; im[i] += xi;
+      }
+    }
+  }
+}
+const HOP = 256, WIN = 1024;
+export function onsetEnvelope(x) {
+  const frames = Math.max(0, Math.floor((x.length - WIN) / HOP) + 1), env = new Float32Array(frames);
+  const win = Float32Array.from({ length: WIN }, (_, i) => 0.5 - 0.5 * Math.cos(2 * Math.PI * i / WIN));
+  let prev = null;
+  for (let f = 0; f < frames; f++) {
+    const re = new Float32Array(WIN), im = new Float32Array(WIN), mag = new Float32Array(WIN / 2);
+    for (let i = 0; i < WIN; i++) re[i] = x[f * HOP + i] * win[i];
+    fft(re, im);
+    let flux = 0;
+    for (let k = 1; k < WIN / 2; k++) { mag[k] = Math.log1p(20 * Math.hypot(re[k], im[k])); if (prev) flux += Math.max(0, mag[k] - prev[k]); }
+    env[f] = flux;
+    prev = mag;
+  }
+  return env;
+}
+export function detectBeat(x, sampleRate) {
+  const none = { bpm: 0, phase: 0, confidence: 0 };
+  let energy = 0;
+  for (let i = 0; i < x.length; i += 16) energy += x[i] * x[i];
+  if (x.length < sampleRate * 3 || energy / (x.length / 16) < 1e-7) return none;
+  const raw = onsetEnvelope(x), rate = sampleRate / HOP, n = raw.length, env = new Float32Array(n), span = Math.round(rate * 0.4);
+  let run = 0;
+  const prefix = new Float64Array(n + 1);
+  for (let i = 0; i < n; i++) prefix[i + 1] = run += raw[i];
+  for (let i = 0; i < n; i++) { const a = Math.max(0, i - span), b = Math.min(n, i + span + 1); env[i] = Math.max(0, raw[i] - (prefix[b] - prefix[a]) / (b - a)); }
+  const ac = lag => { let s = 0; for (let i = 0; i + lag < n; i++) s += env[i] * env[i + lag]; return s / (n - lag); };
+  const zero = ac(0);
+  if (!(zero > 0)) return none;
+  let best = null;
+  for (let lag = Math.floor(rate * 60 / 190); lag <= Math.ceil(rate * 60 / 60); lag++) {
+    const bpm = 60 * rate / lag, prior = Math.exp(-0.5 * (Math.log2(bpm / 115) / 0.7) ** 2), v = ac(lag), score = v * prior;
+    if (!best || score > best.score) best = { bpm, score, v };
+  }
+  /* Tinh chỉnh tốc độ và pha bằng lược nhịp trên toàn bài. */
+  const at = p => { const i = Math.floor(p), f = p - i; return i + 1 < n ? env[i] * (1 - f) + env[i + 1] * f : 0; };
+  let fine = { sum: -1 };
+  for (let b = best.bpm * 0.97; b <= best.bpm * 1.03; b += 0.05) {
+    const period = rate * 60 / b;
+    for (let ph = 0; ph < period; ph += 1.5) {
+      let sum = 0, count = 0;
+      for (let p = ph; p < n; p += period, count++) sum += at(p);
+      if (sum / count > fine.sum) fine = { sum: sum / count, bpm: b, phase: ph };
+    }
+  }
+  /* Đỉnh thông lượng xuất hiện khi tiếng gõ lọt vào nửa sau cửa sổ phân tích. */
+  const period = 60 / fine.bpm, offset = WIN * 0.62 / sampleRate;
+  return { bpm: Math.round(fine.bpm * 10) / 10, phase: ((fine.phase / rate + offset) % period + period) % period, confidence: Math.min(1, best.v / zero) };
+}
+export function beatAlignment(cutTimes, beat) {
+  if (!beat.bpm || !cutTimes.length) return 0;
+  const p = 60 / beat.bpm / 2;
+  return cutTimes.filter(t => { const r = ((t - beat.phase) % p + p) % p; return Math.min(r, p - r) < 0.07; }).length / cutTimes.length;
+}

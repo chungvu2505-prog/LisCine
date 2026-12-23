@@ -1,16 +1,17 @@
-(() => {
-"use strict";
+import { createPreview, nearestAspect } from "./editor/preview.js";
+import { TRANSITIONS, rankMoments, overlap } from "./editor/plan.js";
+import { analyzeFootage, imageThumb } from "./editor/media.js";
+import { initAuto } from "./editor/auto.js";
+
 const root = document.getElementById("panel-edit");
-if (!root) return;
 const $ = id => document.getElementById(id);
-const video = $("editorVideo"), image = $("editorImagePreview");
-const LABEL_W = 148, MIN_CLIP = 0.15, STALL_LIMIT = 4;
+const LABEL_W = 148, MIN_CLIP = 0.15, STALL_LIMIT = 5;
 const newTrack = (id, name, kind) => ({ id, name, kind, locked: false, hidden: false, muted: false, height: 66 });
 const state = {
   files: [], clips: [],
-  tracks: [newTrack("v1", "V1 · Hình ảnh", "video"), newTrack("v2", "V2 · Hình ảnh", "video"), newTrack("a1", "A1 · Âm thanh", "audio")],
+  tracks: [newTrack("t1", "T1 · Chữ", "text"), newTrack("v1", "V1 · Hình ảnh", "video"), newTrack("v2", "V2 · Hình ảnh", "video"), newTrack("a1", "A1 · Âm thanh", "audio")],
   selected: null, playhead: 0, zoom: 70, duration: 30, playing: false, raf: 0, lastFrame: 0, stalled: 0,
-  history: [], future: [], audioPlayers: new Map(), drawer: ""
+  history: [], future: [], audioPlayers: new Map(), drawer: "", aspect: "16:9", auto: null, holding: 0
 };
 
 /* ---------- Tiện ích ---------- */
@@ -30,9 +31,11 @@ const getTrack = id => state.tracks.find(t => t.id === id);
 const isLocked = c => !!getTrack(c.trackId)?.locked;
 const contentEnd = () => state.clips.reduce((m, c) => Math.max(m, endOf(c)), 0);
 const kindOf = type => type.startsWith("audio/") ? "audio" : type.startsWith("image/") ? "image" : "video";
-const trackKind = clipKind => clipKind === "audio" ? "audio" : "video";
-/* Độ dài thật của tệp nguồn; ảnh tĩnh không có giới hạn. */
-const sourceLength = c => c.kind === "image" ? Infinity : getFile(c.fileId)?.duration ?? Infinity;
+const trackKind = clipKind => clipKind === "audio" || clipKind === "text" ? clipKind : "video";
+const isVisual = c => c.kind === "video" || c.kind === "image";
+const endless = c => c.kind === "image" || c.kind === "text";
+/* Độ dài thật của tệp nguồn; ảnh tĩnh và chữ không có giới hạn. */
+const sourceLength = c => endless(c) ? Infinity : getFile(c.fileId)?.duration ?? Infinity;
 const getUrl = file => file.url || (file.url = URL.createObjectURL(file.blob));
 function recalcDuration() { state.duration = Math.max(10, contentEnd() + 2); }
 
@@ -65,7 +68,7 @@ async function storeGet(store, key) {
 }
 
 /* ---------- Hoàn tác / làm lại ---------- */
-function snap() { return { clips: state.clips.map(c => ({ ...c })), tracks: state.tracks.map(t => ({ ...t })), selected: state.selected, playhead: state.playhead }; }
+function snap() { return { clips: state.clips.map(c => ({ ...c })), tracks: state.tracks.map(t => ({ ...t })), selected: state.selected, playhead: state.playhead, aspect: state.aspect }; }
 function checkpoint(before = snap()) {
   state.history.push(before);
   if (state.history.length > 80) state.history.shift();
@@ -76,6 +79,7 @@ function checkpoint(before = snap()) {
 function restore(s) {
   stopPlayback();
   Object.assign(state, { clips: s.clips, tracks: s.tracks, selected: s.selected });
+  setAspect(s.aspect);
   recalcDuration();
   renderAll();
   setPlayhead(s.playhead);
@@ -92,7 +96,10 @@ function probeDuration(entry) {
     const el = document.createElement(kindOf(entry.type));
     const done = value => { el.onloadedmetadata = el.onerror = null; el.removeAttribute("src"); el.load(); resolve(value); };
     el.preload = "metadata";
-    el.onloadedmetadata = () => done(Number.isFinite(el.duration) && el.duration > 0 ? el.duration : null);
+    el.onloadedmetadata = () => {
+      if (el.videoWidth) { entry.width = el.videoWidth; entry.height = el.videoHeight; }
+      done(Number.isFinite(el.duration) && el.duration > 0 ? el.duration : null);
+    };
     el.onerror = () => done(null);
     el.src = getUrl(entry);
   });
@@ -107,7 +114,8 @@ function appendClip(file) {
   state.clips.push(clip);
   return clip;
 }
-async function importFiles(list) {
+/* Đọc tệp vào thư viện nhưng chưa đặt lên dòng thời gian. */
+async function readFiles(list) {
   const entries = [], rejected = [];
   for (const file of [...list]) {
     if (!/^(video|audio|image)\//.test(file.type)) { rejected.push(file.name); continue; }
@@ -118,18 +126,36 @@ async function importFiles(list) {
     }
     entries.push(entry);
   }
-  if (entries.length) {
-    stopPlayback();
-    checkpoint();
-    state.files.push(...entries);
-    const added = entries.map(appendClip).filter(Boolean);
-    if (added.length) state.selected = added[0].id;
-    recalcDuration();
-    renderAll();
-    if (added.length) setPlayhead(added[0].start);
-  }
   if (rejected.length) setStatus("Không đọc được: " + rejected.join(", "));
+  state.files.push(...entries);
+  renderMedia();
+  makeThumbs(entries);
+  return entries;
 }
+async function importFiles(list) {
+  const first = !state.clips.length, entries = await readFiles(list);
+  if (!entries.length) return;
+  stopPlayback();
+  checkpoint();
+  const shape = entries.find(e => e.width);
+  if (first && shape) setAspect(nearestAspect(shape.width, shape.height));
+  const added = entries.map(appendClip).filter(Boolean);
+  if (added.length) state.selected = added[0].id;
+  recalcDuration();
+  renderAll();
+  if (added.length) setPlayhead(added[0].start);
+}
+let thumbQueue = Promise.resolve();
+function makeThumbs(files) {
+  for (const f of files) thumbQueue = thumbQueue.then(async () => {
+    const kind = kindOf(f.type);
+    if (f.thumbs || kind === "audio" || !state.files.includes(f)) return;
+    try { f.thumbs = kind === "image" ? [{ t: 0, url: await imageThumb(getUrl(f)) }] : (await analyzeFootage(getUrl(f), { quick: true })).thumbs; } catch { f.thumbs = []; }
+    renderMedia();
+    if (!state.holding) renderTimeline();
+  });
+}
+const thumbAt = (file, t) => file?.thumbs?.reduce((a, b) => Math.abs(b.t - t) < Math.abs(a.t - t) ? b : a, file.thumbs[0])?.url;
 function renderMedia() {
   const list = $("editorMediaList");
   list.replaceChildren();
@@ -141,7 +167,7 @@ function renderMedia() {
     const b = document.createElement("button"), kind = kindOf(file.type);
     b.type = "button";
     b.className = "editor-media-item";
-    b.innerHTML = '<span class="editor-media-thumb">' + ({ audio: "♫", image: "▧", video: "▶" }[kind]) + '</span><strong title="' + esc(file.name) + '">' + esc(file.name) + '</strong><small>' + (file.duration ? fmt(file.duration) : Math.round(file.size / 1024) + " KB") + "</small>";
+    b.innerHTML = '<span class="editor-media-thumb"' + (file.thumbs?.length ? ' style="background-image:url(' + thumbAt(file, (file.duration || 0) / 2) + ')"' : "") + ">" + (file.thumbs?.length ? "" : { audio: "♫", image: "▧", video: "▶" }[kind]) + '</span><strong title="' + esc(file.name) + '">' + esc(file.name) + '</strong><small>' + (file.duration ? fmt(file.duration) : Math.round(file.size / 1024) + " KB") + "</small>";
     b.addEventListener("click", () => {
       const before = snap(), clip = appendClip(file);
       if (!clip) return;
@@ -183,7 +209,9 @@ function lockedNotice(c) { if (!isLocked(c)) return false; setStatus("Lớp đan
 /* ---------- Kéo và cắt đoạn ---------- */
 function trackPointer(el, e, onMove, onEnd) {
   el.setPointerCapture(e.pointerId);
+  state.holding++;
   const finish = cancelled => ev => {
+    state.holding--;
     el.removeEventListener("pointermove", onMove);
     el.removeEventListener("pointerup", up);
     el.removeEventListener("pointercancel", cancel);
@@ -237,14 +265,14 @@ function startTrim(e, handle, el, c, px) {
   const old = { start: c.start, end: endOf(c), sourceIn: c.sourceIn }, others = siblings(c.trackId, c.id);
   const prevEnd = Math.max(0, ...others.filter(o => endOf(o) <= old.start + 1e-3).map(endOf));
   const nextStart = Math.min(Infinity, ...others.filter(o => o.start >= old.end - 1e-3).map(o => o.start));
-  const earliest = c.kind === "image" ? prevEnd : Math.max(prevEnd, old.start - old.sourceIn);
+  const earliest = endless(c) ? prevEnd : Math.max(prevEnd, old.start - old.sourceIn);
   const latest = Math.min(nextStart, old.start - old.sourceIn + sourceLength(c));
   trackPointer(handle, e, ev => {
     const delta = (ev.clientX - sx) / px;
     if (left) {
       c.start = clamp(snapTime(old.start + delta, c.id), earliest, old.end - MIN_CLIP);
       c.duration = old.end - c.start;
-      c.sourceIn = c.kind === "image" ? 0 : Math.max(0, old.sourceIn + c.start - old.start);
+      c.sourceIn = endless(c) ? 0 : Math.max(0, old.sourceIn + c.start - old.start);
     } else {
       c.duration = clamp(snapTime(old.end + delta, c.id), old.start + MIN_CLIP, Math.max(latest, old.start + MIN_CLIP)) - c.start;
     }
@@ -265,13 +293,19 @@ function placeClip(el, c, px) {
   el.style.width = width + "px";
   /* Vùng chạm tới 44px, thu lại khi đoạn quá ngắn để vẫn còn chỗ nắm kéo. */
   el.style.setProperty("--handle", Math.min(state.selected === c.id ? 44 : 22, width / 3) + "px");
-  el.querySelector(".editor-clip-head").textContent = c.name + " · " + fmt(c.duration);
+  el.querySelector(".editor-clip-head").textContent = (c.pinned ? "🔒 " : "") + (c.kind === "text" ? c.text : c.name) + " · " + fmt(c.duration);
+}
+function filmOf(c, px) {
+  const file = getFile(c.fileId);
+  if (!isVisual(c) || !file?.thumbs?.length) return { audio: "♫ ÂM THANH", image: "▧ HÌNH ẢNH", video: "▶ VIDEO", text: "T CHỮ" }[c.kind];
+  const count = Math.max(1, Math.min(40, Math.ceil(c.duration * px / 56)));
+  return Array.from({ length: count }, (_, i) => '<i style="background-image:url(' + thumbAt(file, c.sourceIn + c.duration * (i + 0.5) / count) + ')"></i>').join("");
 }
 function clipNode(c, px) {
   const el = document.createElement("div");
-  el.className = "editor-clip" + (c.kind === "audio" ? " audio" : "") + (state.selected === c.id ? " selected" : "");
+  el.className = "editor-clip" + (c.kind === "audio" || c.kind === "text" ? " " + c.kind : "") + (state.selected === c.id ? " selected" : "");
   el.dataset.clip = c.id;
-  el.innerHTML = '<button class="editor-trim-handle left" type="button" aria-label="Cắt đầu đoạn"></button><div class="editor-clip-head"></div><div class="editor-clip-film">' + ({ audio: "♫ ÂM THANH", image: "▧ HÌNH ẢNH", video: "▶ VIDEO" }[c.kind]) + '</div><button class="editor-trim-handle right" type="button" aria-label="Cắt cuối đoạn"></button>';
+  el.innerHTML = '<button class="editor-trim-handle left" type="button" aria-label="Cắt đầu đoạn"></button><div class="editor-clip-head"></div><div class="editor-clip-film">' + filmOf(c, px) + "</div>" + (c.transition && c.transition !== "none" ? '<span class="editor-clip-transition" title="' + TRANSITIONS[c.transition] + '">⧓</span>' : "") + '<button class="editor-trim-handle right" type="button" aria-label="Cắt cuối đoạn"></button>';
   placeClip(el, c, px);
   el.addEventListener("pointerdown", e => { if (!e.target.closest(".editor-trim-handle")) startMove(e, el, c, px); });
   el.addEventListener("click", () => { if (!el.dataset.dragged) selectClip(c); });
@@ -335,15 +369,45 @@ function renderTimeline() {
   }
   updateTimeLabels();
 }
+const field = (label, control) => '<label class="editor-field"><span>' + label + "</span>" + control + "</label>";
+const numberField = (id, label, value) => field(label, '<input id="' + id + '" type="number" inputmode="decimal" min="0" step="0.1" value="' + value.toFixed(2) + '">');
+const selectField = (id, label, options, value) => field(label, '<select id="' + id + '">' + Object.entries(options).map(([k, v]) => '<option value="' + k + '"' + (k === value ? " selected" : "") + ">" + v + "</option>").join("") + "</select>");
+const checkField = (id, label, checked) => '<label class="editor-check"><input id="' + id + '" type="checkbox"' + (checked ? " checked" : "") + "><span>" + label + "</span></label>";
+const TEXT_POSITIONS = { top: "Trên", center: "Giữa", bottom: "Dưới" }, TEXT_LOOKS = { outline: "Đậm viền đen", box: "Nền đen", plain: "Đậm đổ bóng", elegant: "Thanh lịch" };
 function renderInspector() {
   const c = getClip(state.selected), body = $("editorInspectorContent");
   if (!c) { body.innerHTML = '<div class="editor-inspector-empty">Chọn một đoạn trên dòng thời gian để điều chỉnh.</div>'; return; }
-  const field = (id, label, value) => '<label class="editor-field"><span>' + label + '</span><input id="' + id + '" type="number" inputmode="decimal" min="0" step="0.1" value="' + value.toFixed(2) + '"></label>';
-  body.innerHTML = "<h4>" + esc(c.name) + '</h4><p class="editor-clip-length">Thời lượng: ' + fmt(c.duration) + "</p>" +
-    field("clipStart", "Vị trí trên dòng thời gian (giây)", c.start) + field("clipIn", "Điểm đầu nguồn (giây)", c.sourceIn) + field("clipOut", "Điểm cuối nguồn (giây)", c.sourceOut) +
-    '<button class="editor-tool" id="applyClipTiming" type="button">Áp dụng thời gian</button>';
-  $("applyClipTiming").addEventListener("click", () => {
-    if (lockedNotice(c)) return;
+  const reach = sourceLength(c) - c.duration;
+  let html = "<h4>" + (c.kind === "text" ? "Chữ" : esc(c.name)) + '</h4><p class="editor-clip-length">Thời lượng: ' + fmt(c.duration) + "</p>";
+  if (isVisual(c)) {
+    if (c.slot !== undefined) html += '<button class="editor-tool wide" id="clipPin" type="button" aria-pressed="' + !!c.pinned + '">' + (c.pinned ? "🔒 Đã khóa cảnh · Chạm để mở" : "Khóa cảnh này khi dựng lại") + "</button>";
+    html += '<div class="editor-pair"><button class="editor-tool" id="clipReplace" type="button">Thay clip</button>' + (c.kind === "video" ? '<button class="editor-tool" id="clipOther" type="button">Đổi đoạn khác</button>' : "") + '</div><div id="clipChoices" class="editor-choices" hidden></div>';
+    if (c.kind === "video" && reach > 0.05) html += field("Khoảnh khắc trong video gốc", '<input id="clipMoment" type="range" min="0" max="' + reach.toFixed(2) + '" step="0.04" value="' + c.sourceIn.toFixed(2) + '">');
+    html += selectField("clipTransition", "Chuyển cảnh vào đoạn này", TRANSITIONS, c.transition || "none") + selectField("clipFit", "Khung hình", { contain: "Hiện đủ hình", cover: "Lấp đầy khung" }, c.fit || "contain");
+    if (c.kind === "video") html += checkField("clipMuted", "Tắt tiếng đoạn này", c.muted);
+  } else if (c.kind === "text") {
+    html += field("Nội dung", '<textarea id="textBody" rows="3" maxlength="200">' + esc(c.text) + "</textarea>") + selectField("textPosition", "Vị trí", TEXT_POSITIONS, c.position) + selectField("textLook", "Kiểu chữ", TEXT_LOOKS, c.look) +
+      field("Cỡ chữ", '<input id="textSize" type="range" min="3" max="18" step="0.5" value="' + c.size + '">') + field("Màu chữ", '<input id="textColor" type="color" value="' + esc(c.color) + '">');
+  }
+  html += "<details><summary>Thời gian chính xác</summary>" + numberField("clipStart", "Vị trí trên dòng thời gian (giây)", c.start) + numberField("clipIn", "Điểm đầu nguồn (giây)", c.sourceIn) + numberField("clipOut", "Điểm cuối nguồn (giây)", c.sourceOut) + '<button class="editor-tool wide" id="applyClipTiming" type="button">Áp dụng thời gian</button></details>';
+  body.innerHTML = html;
+  const listen = (id, type, fn) => $(id)?.addEventListener(type, e => { if (!lockedNotice(c)) fn(e.target); });
+  /* Kéo thanh trượt hay gõ chữ liên tục chỉ tạo một bước hoàn tác. */
+  const live = (id, apply) => { let saved = false; listen(id, "input", el => { if (!saved) { checkpoint(); saved = true; } apply(el); paint(); }); $(id)?.addEventListener("change", () => { saved = false; renderTimeline(); }); };
+  const choose = (id, apply) => listen(id, "change", el => { checkpoint(); apply(el); refresh(); });
+  listen("clipPin", "click", () => { checkpoint(); c.pinned = !c.pinned; refresh(); });
+  listen("clipReplace", "click", () => showChoices(c));
+  listen("clipOther", "click", () => otherMoment(c));
+  live("clipMoment", el => { stopPlayback(); c.sourceIn = Number(el.value); c.sourceOut = c.sourceIn + c.duration; if (state.playhead < c.start || state.playhead >= endOf(c)) { state.playhead = shownAt = c.start; updateTimeLabels(); } });
+  choose("clipTransition", el => { c.transition = el.value; });
+  choose("clipFit", el => { c.fit = el.value; });
+  choose("clipMuted", el => { c.muted = el.checked; });
+  live("textBody", el => { c.text = el.value; });
+  live("textSize", el => { c.size = Number(el.value); });
+  live("textColor", el => { c.color = el.value; });
+  choose("textPosition", el => { c.position = el.value; });
+  choose("textLook", el => { c.look = el.value; });
+  listen("applyClipTiming", "click", () => {
     const num = (id, fallback) => { const v = parseFloat($(id).value); return Number.isFinite(v) ? Math.max(0, v) : fallback; };
     const max = sourceLength(c), inn = clamp(num("clipIn", c.sourceIn), 0, max - MIN_CLIP), out = clamp(num("clipOut", c.sourceOut), inn + MIN_CLIP, max);
     checkpoint();
@@ -380,39 +444,15 @@ function activeVisual(t) {
   }
   return null;
 }
-let pendingSeek = null;
-function seekVideo(t) {
-  /* Safari chậm khi tua dồn dập: chỉ giữ yêu cầu mới nhất. */
-  if (video.readyState < 1 || video.seeking) { pendingSeek = t; return; }
-  pendingSeek = null;
-  video.currentTime = Math.max(0.001, t);
-}
-const flushSeek = () => { if (pendingSeek !== null) seekVideo(pendingSeek); };
-video.addEventListener("loadedmetadata", flushSeek);
-video.addEventListener("seeked", flushSeek);
-/* Hiển thị đúng nguồn tại thời điểm t; trả về true khi video đã sẵn sàng phát. */
-function showFrame(c, t, tolerance = 0.02) {
+const preview = createPreview({ canvas: $("editorCanvas"), holder: $("editorSources"), state, getFile, getUrl, getTrack, onReady: () => { if (!state.playing) paint(); } });
+let shownAt = 0;
+function setAspect(name) { state.aspect = name; $("editorAspect").value = name; preview.setAspect(name); }
+/* Khi đang dừng: nạp đúng nguồn tại vị trí cần xem rồi vẽ; nguồn chưa sẵn sàng thì vẽ khi tải xong. */
+function paint() {
+  const c = activeVisual(shownAt);
   $("editorPreviewPlaceholder").hidden = state.clips.length > 0;
   $("editorCurrentClip").textContent = c ? c.name : state.clips.length ? "Khoảng trống" : "Chưa chọn đoạn";
-  video.hidden = c?.kind !== "video";
-  image.hidden = c?.kind !== "image";
-  if (c?.kind !== "video") {
-    if (!video.paused) video.pause();
-    if (c) { const url = getUrl(getFile(c.fileId)); if (image.src !== url) image.src = url; }
-    return true;
-  }
-  const url = getUrl(getFile(c.fileId)), target = c.sourceIn + (t - c.start);
-  video.muted = !!getTrack(c.trackId).muted;
-  if (video.src !== url) {
-    pendingSeek = target;
-    video.preload = "auto";
-    video.src = url;
-    video.load();
-    return false;
-  }
-  if (pendingSeek === null && !video.seeking && Math.abs(video.currentTime - target) > tolerance) seekVideo(target);
-  else if (pendingSeek !== null || video.seeking) { if (!state.playing) pendingSeek = target; }
-  return pendingSeek === null && !video.seeking && video.readyState >= 2;
+  if (preview.show(c, shownAt, false)) preview.draw(c, shownAt, false);
 }
 function audioPlayer(c) {
   let a = state.audioPlayers.get(c.id);
@@ -452,35 +492,42 @@ const pauseAudio = () => { for (const a of state.audioPlayers.values()) if (!a.m
 function clearAudioPlayers() { for (const a of state.audioPlayers.values()) { a.pause(); a.remove(); } state.audioPlayers.clear(); }
 
 /* ---------- Phát ---------- */
+function upcoming(t) {
+  return state.clips.filter(c => c.kind === "video" && c.start > t && c.start < t + 4 && !getTrack(c.trackId)?.hidden).sort((a, b) => a.start - b.start).slice(0, 2);
+}
 function playbackTick(now) {
   if (!state.playing) return;
   const dt = clamp((now - state.lastFrame) / 1000, 0, 0.12), c = activeVisual(state.playhead);
   state.lastFrame = now;
-  if (showFrame(c, state.playhead, 0.4)) {
+  if (preview.show(c, state.playhead, true)) {
     state.stalled = 0;
-    if (c?.kind === "video") {
-      if (video.paused && !video.ended) playVideo();
-      /* Hình là đồng hồ chính nên tiếng và đầu phát không trôi khỏi hình. */
-      const t = c.start + video.currentTime - c.sourceIn;
-      state.playhead = video.ended || t >= endOf(c) - 0.01 ? endOf(c) : Math.max(c.start, t);
-    } else state.playhead += dt;
+    const el = c?.kind === "video" ? preview.active().el : null;
+    if (el?.paused && !el.ended) playVideo(el);
+    preview.draw(c, state.playhead, true);
     syncAudio(state.playhead);
+    state.playhead += dt + drift(c, el);
+    if (c) $("editorCurrentClip").textContent = c.name;
   } else {
     pauseAudio();
     state.stalled += dt;
-    if (state.stalled > STALL_LIMIT) {
-      stopPlayback();
-      setStatus("Không phát được " + c.name);
-      return;
-    }
+    if (state.stalled > STALL_LIMIT) { stopPlayback(); setStatus("Không phát được " + c.name); return; }
   }
-  if (state.playhead >= contentEnd() - 1e-3) { state.playhead = contentEnd(); stopPlayback(); updateTimeLabels(); return; }
+  preload();
+  if (state.playhead >= contentEnd() - 1e-3) { stopPlayback(); setPlayhead(contentEnd()); return; }
   updateTimeLabels();
   followPlayhead();
   state.raf = requestAnimationFrame(playbackTick);
 }
-function playVideo() {
-  video.play().catch(err => { if (err.name === "NotAllowedError") { stopPlayback(); setStatus("Chạm ▶ lần nữa để phát"); } });
+const preload = () => preview.preload(upcoming(state.playhead));
+/* Kéo đồng hồ về phía nhạc (nếu có) hoặc hình, từng chút một để không giật. */
+function drift(c, el) {
+  const music = state.clips.find(x => x.kind === "audio" && audioActive(x, state.playhead) && !state.audioPlayers.get(x.id)?.paused);
+  const lead = music ? music.start + state.audioPlayers.get(music.id).currentTime - music.sourceIn - state.playhead
+    : el && !el.ended && !el.paused ? c.start + el.currentTime - c.sourceIn - state.playhead : 0;
+  return Math.abs(lead) < 0.5 ? clamp(lead * 0.12, -0.012, 0.03) : 0;
+}
+function playVideo(el) {
+  el.play().catch(err => { if (err.name === "NotAllowedError") { stopPlayback(); setStatus("Chạm ▶ lần nữa để phát"); } });
 }
 function followPlayhead() {
   const scroll = $("editorTimelineScroll"), x = LABEL_W + state.playhead * state.zoom;
@@ -493,17 +540,18 @@ function startPlayback() {
   state.stalled = 0;
   state.lastFrame = performance.now();
   $("editorPlayButton").textContent = "Ⅱ";
-  const c = activeVisual(state.playhead);
-  showFrame(c, state.playhead);
-  if (c?.kind === "video") playVideo();
+  const c = activeVisual(state.playhead), ok = preview.show(c, state.playhead, true);
+  if (c?.kind === "video") playVideo(preview.active().el);
+  preload();
+  preview.prime();
   primeAudio();
-  syncAudio(state.playhead);
+  if (ok) syncAudio(state.playhead);
   state.raf = requestAnimationFrame(playbackTick);
 }
 function stopPlayback() {
   state.playing = false;
   cancelAnimationFrame(state.raf);
-  video.pause();
+  preview.pause();
   for (const a of state.audioPlayers.values()) a.pause();
   $("editorPlayButton").textContent = "▶";
 }
@@ -511,9 +559,9 @@ function togglePlay() { state.playing ? stopPlayback() : startPlayback(); }
 function setPlayhead(t) {
   state.playhead = clamp(Number(t) || 0, 0, state.duration);
   /* Ở đúng điểm kết thúc vẫn giữ khung hình cuối thay vì màn hình đen. */
-  const end = contentEnd(), at = end && Math.abs(state.playhead - end) < 1e-3 ? end - 0.04 : state.playhead;
-  showFrame(activeVisual(at), at);
-  if (state.playing) syncAudio(state.playhead);
+  const end = contentEnd();
+  shownAt = end && Math.abs(state.playhead - end) < 1e-3 ? end - 0.04 : state.playhead;
+  if (state.playing) syncAudio(state.playhead); else paint();
   updateTimeLabels();
 }
 
@@ -525,7 +573,7 @@ function splitSelected() {
   if (lockedNotice(c)) return;
   stopPlayback();
   checkpoint();
-  const offset = t - c.start, right = { ...c, id: uid(), start: t, sourceIn: c.sourceIn + offset, duration: c.duration - offset };
+  const offset = t - c.start, right = { ...c, id: uid(), transition: "none", start: t, sourceIn: c.sourceIn + offset, duration: c.duration - offset };
   c.duration = offset;
   c.sourceOut = c.sourceIn + offset;
   state.clips.push(right);
@@ -543,11 +591,75 @@ function deleteSelected() {
   refresh();
 }
 function addTrack() {
-  const kind = getTrack(getClip(state.selected)?.trackId)?.kind || "video", same = state.tracks.filter(t => t.kind === kind), n = same.length + 1;
+  const chosen = getTrack(getClip(state.selected)?.trackId)?.kind, kind = chosen === "audio" ? "audio" : "video", same = state.tracks.filter(t => t.kind === kind), n = same.length + 1;
   checkpoint();
   const track = newTrack((kind === "audio" ? "a" : "v") + n, (kind === "audio" ? "A" + n + " · Âm thanh" : "V" + n + " · Hình ảnh"), kind);
   state.tracks.splice(state.tracks.indexOf(same.at(-1)) + 1, 0, track);
   refresh();
+}
+/* ---------- Thay clip, đổi khoảnh khắc, thêm chữ ---------- */
+function putSource(c, file, sourceIn) {
+  const kind = kindOf(file.type), length = kind === "image" ? c.duration : Math.min(c.duration, file.duration);
+  checkpoint();
+  Object.assign(c, { fileId: file.id, name: file.name, kind, duration: length, sourceIn: kind === "image" ? 0 : clamp(sourceIn, 0, file.duration - length) });
+  c.sourceOut = c.sourceIn + c.duration;
+  recalcDuration();
+  refresh();
+  setPlayhead(c.start);
+}
+function showChoices(c) {
+  const box = $("clipChoices");
+  box.hidden = !box.hidden;
+  if (box.hidden) return;
+  box.replaceChildren();
+  const add = (label, thumb, action) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "editor-choice";
+    b.innerHTML = '<span class="editor-media-thumb"' + (thumb ? ' style="background-image:url(' + thumb + ')"' : "") + ">" + (thumb ? "" : "＋") + "</span><small>" + esc(label) + "</small>";
+    b.addEventListener("click", action);
+    box.append(b);
+  };
+  const use = file => { stopPlayback(); const best = file.moments?.length ? rankMoments([file], { dur: c.duration, used: usedBy(c) })[0]?.sourceIn : 0; putSource(c, file, best || 0); };
+  add("Tệp mới", "", () => {
+    const input = Object.assign(document.createElement("input"), { type: "file", accept: "video/*,image/*" });
+    input.addEventListener("change", async () => { const [file] = await readFiles(input.files); if (file && getClip(c.id)) use(file); });
+    input.click();
+  });
+  for (const f of state.files) if (kindOf(f.type) !== "audio") add(f.name, thumbAt(f, (f.duration || 0) / 2), () => use(f));
+}
+const usedBy = skip => state.clips.filter(x => x.kind === "video" && x.id !== skip.id).map(x => ({ fileId: x.fileId, start: x.sourceIn, end: x.sourceIn + x.duration }));
+const tried = new Map();
+async function otherMoment(c) {
+  stopPlayback();
+  const files = state.files.filter(f => kindOf(f.type) === "video");
+  for (const f of files) if (!f.moments) {
+    setStatus("Đang xem " + f.name + "…");
+    try { Object.assign(f, await analyzeFootage(getUrl(f))); } catch { f.moments = []; }
+  }
+  if (!getClip(c.id)) return;
+  const seen = tried.get(c.id) || [];
+  seen.push({ fileId: c.fileId, start: c.sourceIn, end: c.sourceIn + c.duration });
+  const list = rankMoments(files.filter(f => f.duration >= c.duration), { dur: c.duration, used: usedBy(c) });
+  const fresh = m => overlap(seen, m.fileId, m.sourceIn, m.sourceIn + m.length) < 0.5;
+  let next = list.find(fresh);
+  if (!next) { seen.splice(0, seen.length - 1); next = list.find(fresh); }
+  tried.set(c.id, seen);
+  if (!next) { setStatus("Không còn đoạn nào khác đủ dài"); return; }
+  putSource(c, getFile(next.fileId), next.sourceIn);
+}
+function addText() {
+  let track = state.tracks.find(t => t.kind === "text" && !t.locked);
+  if (!track) { setStatus("Lớp chữ đang bị khóa"); return; }
+  stopPlayback();
+  checkpoint();
+  const c = { id: uid(), fileId: null, name: "Chữ", kind: "text", trackId: track.id, duration: 2.5, sourceIn: 0, sourceOut: 2.5, text: "Nhập chữ", position: "bottom", look: "outline", size: 7, color: "#ffffff" };
+  c.start = freeStart(track.id, state.playhead, c.duration, c.id);
+  state.clips.push(c);
+  state.selected = c.id;
+  recalcDuration();
+  refresh();
+  setPlayhead(c.start + 0.3);
 }
 function setZoom(v) {
   state.zoom = clamp(Number(v) || 70, 18, 240);
@@ -597,8 +709,8 @@ async function saveProject() {
     for (const f of state.files) await storePut("assets", f.id, f.blob);
     await storePut("projects", "latest", {
       name: $("editorProjectName").value || "Dự án chưa đặt tên", savedAt: Date.now(),
-      files: state.files.map(({ id, name, type, size, duration }) => ({ id, name, type, size, duration })),
-      clips: state.clips.map(c => ({ ...c })), tracks: state.tracks.map(t => ({ ...t })), zoom: state.zoom
+      files: state.files.map(({ id, name, type, size, duration, width, height, moments, made, isSample }) => ({ id, name, type, size, duration, width, height, moments, made, isSample })),
+      clips: state.clips.map(c => ({ ...c })), tracks: state.tracks.map(t => ({ ...t })), zoom: state.zoom, aspect: state.aspect, auto: state.auto
     });
     setStatus("Đã lưu trên thiết bị");
     return true;
@@ -622,13 +734,17 @@ async function openProject() {
     stopPlayback();
     clearAudioPlayers();
     for (const f of state.files) if (f.url) URL.revokeObjectURL(f.url);
+    makeThumbs(files);
     /* Bản v68 có thể đã lưu đoạn hỏng (thời lượng không phải số); khôi phục về độ dài nguồn. */
     const clips = p.clips.map(c => {
       if (Number.isFinite(c.duration) && c.duration > 0) return { ...c };
       const duration = files.find(f => f.id === c.fileId)?.duration || 5;
       return { ...c, start: Number.isFinite(c.start) ? c.start : 0, duration, sourceIn: 0, sourceOut: duration };
     });
-    Object.assign(state, { files, clips, tracks: p.tracks.map(t => ({ ...t })), selected: clips[0]?.id || null, playhead: 0, history: [], future: [] });
+    Object.assign(state, { files, clips, tracks: p.tracks.map(t => ({ ...t })), selected: clips[0]?.id || null, playhead: 0, history: [], future: [], auto: p.auto || null });
+    if (!state.tracks.some(t => t.kind === "text")) state.tracks.unshift(newTrack("t1", "T1 · Chữ", "text"));
+    preview.reset();
+    setAspect(p.aspect || "16:9");
     $("editorProjectName").value = p.name;
     recalcDuration();
     setZoom(p.zoom);
@@ -663,6 +779,8 @@ on("editorCollapseInspector", () => setCollapsed("inspector", true));
 on("restoreMedia", () => setCollapsed("media", false));
 on("restoreInspector", () => setCollapsed("inspector", false));
 on("editorProjectName", markDirty, "input");
+on("editorAddText", () => { root.classList.remove("show-add-menu"); addText(); });
+on("editorAspect", e => { checkpoint(); setAspect(e.target.value); paint(); }, "change");
 function toggleFullscreen() {
   const el = $("editorPreviewFrame");
   if (document.fullscreenElement || document.webkitFullscreenElement) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
@@ -695,6 +813,7 @@ document.addEventListener("click", e => {
 });
 $("brandHome")?.addEventListener("click", () => { stopPlayback(); document.body.classList.remove("editor-mode"); });
 if (document.body.dataset.workspace === "edit") document.body.classList.add("editor-mode");
+setAspect(state.aspect);
 setZoom(state.zoom);
 renderAll();
-})();
+initAuto({ $, root, state, uid, kindOf, getUrl, contentEnd, checkpoint, readFiles, stopPlayback, setAspect, recalcDuration, renderAll, setPlayhead, setStatus, newTrack, setZoom, isVisual });
