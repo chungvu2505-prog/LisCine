@@ -203,8 +203,8 @@ async function analyzeDense(url, blob, duration, progress, signal) {
     if (i % 4 === 0) { progress(t / duration); await new Promise(r => setTimeout(r)); }
   }
   const path = cameraPath(shifts, step);
-  list.forEach((s, i) => { s.steady = path[i].steady; s.cam = path[i].cam; s.go = path[i].speed; });
-  return { thumbs, moments: findMoments(list.filter((_, i) => i % 2 === 0), duration), ...(rate && { fps: Math.round(rate) }), seen: 8 };
+  list.forEach((s, i) => { s.steady = path[i].steady; s.cam = path[i].cam; s.go = path[i].speed; s.vx = path[i].ux; s.vy = path[i].uy; s.jit = path[i].tremble; });
+  return { thumbs, moments: findMoments(list.filter((_, i) => i % 2 === 0), duration), ...(rate && { fps: Math.round(rate) }), seen: 9 };
 }
 /* Soi từng khung quanh vài mốc của một clip. Trả về cho mỗi mốc danh sách {d, change, sharp}. */
 export async function closeLook(url, marks, signal, tick = () => {}) {

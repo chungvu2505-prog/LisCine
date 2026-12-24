@@ -19,6 +19,13 @@ Mở ứng dụng: https://chungvu2505-prog.github.io/LisCine/
 - iPad: nút lưu mở bảng Chia sẻ (Lưu vào Tệp, Lưu video). Máy tính: lưu về thư mục Tải về hoặc chọn nơi lưu. Bản vừa xuất được giữ lại trên máy cho tới lần xuất sau.
 - Bộ mã hóa AAC, MP3 và GIF chạy trong trình duyệt, giấy phép ở `vendor/`.
 
+## Chạm là tới, nhạc linh hoạt, cảnh quay tay (v87)
+
+- Chạm thanh màu sang mục Màu; chạm hình, chữ, hiệu ứng, nhạc thì mở đúng bảng của phần đó.
+- Bảng Nhạc: nhạc của tôi, AI tạo, tiếng video mẫu hoặc không nhạc; chỉ ra khung nên cắt, nên chuyển và khớp hình vào nhạc.
+- Chế độ Quay tay: né chỗ giật và lúc chỉnh khung, nối nhát cắt theo đà máy.
+- Cách làm: [docs/quay-tay-va-doc-nhac.md](docs/quay-tay-va-doc-nhac.md).
+
 ## Các lớp và làm lại từng phần (v86)
 
 - Dòng thời gian xếp lớp: Chữ, Màu, Hiệu ứng, Hình, Nhạc, Tiếng động; chồng nhiều lớp cùng loại, có hình phủ.

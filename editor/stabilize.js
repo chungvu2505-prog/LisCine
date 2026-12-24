@@ -3,7 +3,7 @@
    Đo bằng khớp từng ô ảnh nhỏ, nên người đi lại trong khung không kéo lệch cả hình. Phần tính là hàm thuần. */
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v)), median = l => { const s = [...l].sort((a, b) => a - b); return s.length ? s[s.length >> 1] : 0; }, r5 = v => Math.round(v * 1e5) / 1e5;
 /* Phần khung được phép cắt để đổi lấy độ mượt. */
-export const LEVELS = { off: ["Tắt", 0], low: ["Ít cắt khung", 1.06], mid: ["Đề xuất", 1.14], high: ["Mượt nhất", 1.25] };
+export const LEVELS = { off: ["Tắt", 0], hand: ["Giữ hơi tay (handheld)", 1.1], low: ["Ít cắt khung", 1.06], mid: ["Đề xuất", 1.14], high: ["Mượt nhất", 1.25] };
 
 /* ---------- Đo ---------- */
 /* Ảnh xám và bản thu nhỏ bốn lần. */
@@ -75,9 +75,10 @@ export function zoomFor(fix, w, h) {
 }
 export function shakeOf(path, fps) { let s = 0, n = 0; const f = Math.max(1, Math.round(fps / 15)); for (let i = f * 2; i < path.length; i++) { s += Math.hypot(...["x", "y"].map(k => path[i][k] - 2 * path[i - f][k] + path[i - 2 * f][k])); n++; } return n ? s / n * 100 : 0; }
 /* Chọn đường mượt mà vẫn nằm trong mức cắt khung cho phép. */
-export function steady(path, { fps, w, h, limit = 1.14 }) {
+export function steady(path, { fps, w, h, limit = 1.14, keep = false }) {
   const take = fn => { const l = Object.fromEntries(KEYS.map(k => [k, fn(path.map(p => p[k]))])); return path.map((_, i) => Object.fromEntries(KEYS.map(k => [k, l[k][i]]))); }, secs = path.length / fps;
-  const tries = [["lock", () => take(flat)], ["glide", () => take(line)], ...[1.6, 1.1, 0.8, 0.55, 0.4, 0.28, 0.18, 0.11].filter(s => s < Math.max(0.3, secs)).map(s => ["soft", () => take(v => gauss(v, s * fps))])];
+  /* keep: chỉ gỡ phần run nhanh, chừa nhịp thở chậm của người cầm máy; không khóa cứng khung. */
+  const tries = keep ? [0.45, 0.34, 0.25, 0.18, 0.12].map(s => ["soft", () => take(v => gauss(v, s * fps))]) : [["lock", () => take(flat)], ["glide", () => take(line)], ...[1.6, 1.1, 0.8, 0.55, 0.4, 0.28, 0.18, 0.11].filter(s => s < Math.max(0.3, secs)).map(s => ["soft", () => take(v => gauss(v, s * fps))])];
   /* Càng mượt càng tốt, nhưng cắt khung cũng là mất hình: chọn chỗ tổng hai cái giá đó thấp nhất. */
   const price = limit > 1.2 ? 0.2 : 0.55, before = shakeOf(path, fps);
   let best = null;
@@ -129,6 +130,6 @@ export async function measure(blob, from, to, { signal, tick = () => {} } = {}) 
 export async function stabilizeClip(c, file, span, level = "mid", more = {}) {
   const pad = 0.4, from = Math.max(0, c.sourceIn - pad), to = Math.min(file.duration, c.sourceIn + span + pad), m = await measure(file.blob, from, to, more);
   if (!m || m.lost > 0.4) return null;
-  const s = steady(m.path, { fps: m.fps, w: m.w, h: m.h, limit: LEVELS[level][1] });
+  const s = steady(m.path, { fps: m.fps, w: m.w, h: m.h, limit: LEVELS[level][1], keep: level === "hand" });
   return s && pack(s, { from: m.from, fps: r5(m.fps), level, fileId: c.fileId });
 }

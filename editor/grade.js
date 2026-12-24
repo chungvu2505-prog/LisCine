@@ -1,5 +1,5 @@
 /* Bước 3 · Chỉnh màu thông minh: cân trắng → cân sáng → áp màu mẫu, chỉnh tay, vòng màu, biểu đồ và LUT. */
-import { $, el, esc, slider, tile, toast, pickFiles, dropZone, trackPointer } from "./ui.js";
+import { $, el, esc, optionList, slider, tile, toast, pickFiles, dropZone, trackPointer } from "./ui.js";
 import { CONTROLS, newGrade, isManual, suggest, suggested, recipeGrade, buildLut, labStats, similarity, transferGrade, zeroWheels, zeroValues, wheelRgb, toLab, gradeFunction } from "./color.js";
 import { samplePixels } from "./media.js";
 import { TONES, layerGrade, toneActs } from "./layers.js";
@@ -29,7 +29,8 @@ export function initGrade(api) {
   $("colorLeft").innerHTML = `<details open><summary>Các cảnh</summary><button type="button" class="ai-btn wide" id="gradeAll" title="Tự chỉnh màu toàn bộ">✦ Tự chỉnh màu</button><div id="gradeClips" class="grade-clips"></div></details>
     <details open><summary>Màu mẫu</summary><button type="button" class="drop" id="lookPick"></button><p class="hint" id="lookNote"></p></details>
     <details open><summary>Bộ màu riêng</summary><div id="presetList"></div></details>`;
-  $("colorRight").innerHTML = `<details open id="matchBox"><summary>Chép màu từ video mẫu</summary><button type="button" class="drop" id="matchPick"></button><div id="matchList" class="looks"></div>
+  $("colorRight").innerHTML = `<details open id="layerBox"><summary>Lớp màu</summary><div id="layerHave"><label class="field"><span>Tông màu</span><select id="layerTone"></select></label><div id="layerMix"></div></div><div class="tiles">${tile("toneAdd", "plus", "Thêm lớp", "Thêm một lớp màu phủ lên cả phim")}${tile("toneAgain", "dice", "Tự làm lại", "AI cân màu các cảnh rồi phủ lại lớp màu")}${tile("toneDrop", "trash", "Xóa lớp", "Xóa lớp màu đang chọn")}</div></details>
+    <details open id="matchBox"><summary>Chép màu từ video mẫu</summary><button type="button" class="drop" id="matchPick"></button><div id="matchList" class="looks"></div>
       <div id="matchFrame"><label class="field"><span>Lấy màu ở</span><select id="matchSpan"><option value="all">Cả video mẫu</option><option value="one">Một khung tôi chọn</option></select></label><div id="matchTime" hidden></div></div>
       <p class="label" id="matchTo">Áp màu mẫu vào</p><div class="tiles">${tile("matchClip", "film", "Cảnh này", "Áp màu mẫu vào cảnh đang chọn")}${tile("matchAll", "ripple", "Mọi cảnh", "Áp màu mẫu vào từng cảnh")}${tile("matchLayer", "layer", "Lớp màu", "Phủ một lớp màu lên cả phim")}${tile("gradeLut", "save", "Lưu LUT", "Lưu màu này thành LUT .cube cho CapCut")}</div></details><div class="hand" id="gradeHand" hidden><span class="badge">Đã chỉnh tay</span></div><p class="hint" id="gradeHint"></p>
     <details open><summary>Phong cách mẫu</summary><div id="matchHost"></div></details>
@@ -80,6 +81,22 @@ export function initGrade(api) {
     $("wheelBack").addEventListener("click", () => stepWheel(-1));
   $("wheelNext").addEventListener("click", () => stepWheel(1));
   $("wheelZero").addEventListener("click", () => { const c = current(); if (!c || same(wheelsOf(c), zeroWheels())) return; startWheel(); change(c, { wheels: zeroWheels() }); finishWheel(); });
+
+  /* ---------- Lớp màu ---------- */
+  const mix = slider({ id: "layer-mix", label: "Độ đậm", min: 0, max: 100, unit: "%", base: 100, value: 100, onStart: start, onInput: v => { const c = current(); if (isLayer(c)) { change(c, { mix: v / 100 }); api.paint(); } }, onEnd: finish });
+  $("layerMix").append(mix.el);
+  $("toneAdd").addEventListener("click", () => api.addAdjust("color"));
+  $("toneAgain").addEventListener("click", () => api.auto().redo(["color"]));
+  $("toneDrop").addEventListener("click", () => { const c = current(); if (!isLayer(c)) return; api.checkpoint(); state.clips = state.clips.filter(x => x !== c); state.selected = layers()[0]?.id || null; api.refresh(); toast("Đã xóa lớp màu. Bấm ↶ để lấy lại."); });
+  $("layerTone").addEventListener("change", e => {
+    const c = current(), v = e.target.value, look = v.startsWith("look:") && api.getFile(v.slice(5));
+    if (!isLayer(c) || v === "own") return;
+    api.checkpoint();
+    c.tone = v;
+    c.name = look ? "Màu mẫu " + look.name : TONES[v][0];
+    c.grade = { ...layerGrade({ tone: v, look: look?.look || null, px: c.grade?.px || null }), mix: c.grade?.mix };
+    api.refresh();
+  });
 
   /* ---------- Phân tích ---------- */
   async function measure(c, signal) {
@@ -260,6 +277,8 @@ export function initGrade(api) {
     $("lookNote").textContent = look ? "" : sample ? `Chưa chọn riêng, sẽ dùng video dựng mẫu “${sample.name}”.` : "";
     $("gradeHint").textContent = !c ? "Chọn một cảnh để chỉnh màu." : isLayer(c) ? `Đang chỉnh lớp màu “${c.name}”, phủ lên mọi cảnh bên dưới.` : !g ? "Cảnh này chưa chỉnh. Bấm “Tự chỉnh màu”, hoặc kéo thanh trượt để chỉnh tay." : "";
     $("gradeHand").hidden = !isManual(g);
+    $("layerHave").hidden = $("toneDrop").disabled = !isLayer(c);
+    if (isLayer(c)) { $("layerTone").innerHTML = optionList(api.toneNames(c), c.tone || "own"); mix.set(Math.round((g?.mix ?? 1) * 100), 100); }
     for (const [k, , keys] of STEPS) {
       const on = !!g && g.steps[k] && (k !== "style" || !!g.look), hand = !!g && (k === "style" ? g.match !== g.aiMatch : keys.some(x => Math.abs(g.v[x] - suggested(g)[x]) > 1e-6));
       $("grade-" + k).setAttribute("aria-checked", String(on));

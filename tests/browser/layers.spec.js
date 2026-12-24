@@ -35,13 +35,13 @@ test("chồng lớp màu và hiệu ứng: hình đổi theo, bảng của lớp
   await importFiles(page, ["clip-a.webm"]);
   await expect.poll(async () => { const [r, g, b] = await picture(page); return Math.max(r, g, b) - Math.min(r, g, b); }).toBeGreaterThan(3);
   await page.locator('[data-layer="color"]').click();
-  await page.locator("#layerAdd").click();
+  await page.locator("#toneAdd").click();
   await page.locator("#layerTone").selectOption("noir");
   await expect.poll(async () => { const [r, g, b] = await picture(page); return Math.max(r, g, b) - Math.min(r, g, b); }).toBeLessThan(1.5);
-  await setRange(page, "#toneMix input, input#toneMix", 0).catch(() => {});
+  await setRange(page, "#layer-mix", 0);
   const before = await picture(page);
-  await page.locator('[data-layer="color"]').first().click();
-  await page.locator("#layerAdd").click();
+  expect(Math.max(...before) - Math.min(...before)).toBeGreaterThan(3);
+  await page.locator("#toneAdd").click();
   expect(await layers(page)).toEqual(["t1", "c2", "c1", "e1", "v1", "a1", "s1"]);
   await page.locator('[data-layer="fx"]').click();
   await page.locator("#layerAdd").click();
@@ -148,7 +148,7 @@ test("xuất video có hình phủ, lớp màu và hiệu ứng", async ({ page 
   await track(page, "v1").first().click();
   await page.locator("#clipRaise").click();
   await page.locator('[data-layer="color"]').click();
-  await page.locator("#layerAdd").click();
+  await page.locator("#toneAdd").click();
   await page.locator("#layerTone").selectOption("noir");
   await page.locator("#exportOpen").click();
   await page.locator('[data-key="box"]').selectOption("webm");
@@ -160,4 +160,66 @@ test("xuất video có hình phủ, lớp màu và hiệu ứng", async ({ page 
   expect(sum.light).toBeGreaterThan(20);
   expect(sum.tint).toBeLessThan(8);
   expect(Math.abs(sum.length - 6)).toBeLessThan(0.3);
+});
+
+test("chạm thanh nào sang đúng mục đó", async ({ page }) => {
+  await open(page);
+  await importFiles(page, ["clip-a.webm", "audio.wav"]);
+  await page.locator('[data-layer="color"]').click();
+  await page.locator("#toneAdd").click();
+  const step = n => expect(page.locator("body")).toHaveAttribute("data-step", String(n));
+  await step(3);
+  await track(page, "v1").click();
+  await step(2);
+  await expect(page.locator("#clipReplace")).toBeVisible();
+  await track(page, "c1").click();
+  await step(3);
+  await expect(page.locator("#layerTone")).toHaveValue("warm");
+  await track(page, "a1").click();
+  await step(2);
+  await expect(page.locator("#srcMine")).toBeVisible();
+  await track(page, "v1").click();
+  await page.locator("#clipColor").click();
+  await step(3);
+  await expect(page.locator("#gradeHint")).not.toContainText("lớp màu");
+  /* Lớp còn trống: chạm vào chỗ trống cũng mở đúng mục. */
+  await page.locator('[data-track="e1"] .lane').click();
+  await step(2);
+  await expect(page.locator("#layerAdd")).toBeVisible();
+});
+
+test("nhạc: của tôi, AI tạo, bỏ nhạc; thấy điểm cắt, khớp hình vào nhạc", async ({ page }) => {
+  await open(page);
+  await importFiles(page, ["clip-c.webm", "clip-a.webm", "clip-d.webm"]);
+  await page.locator('[data-layer="music"]').click();
+  for (const id of ["#srcMine", "#srcMake", "#srcSample", "#srcNone", "#songAdd"]) await expect(page.locator(id)).toBeVisible();
+  /* Bài của tôi: 24 giây, 120 BPM, to lên từ giây 8. */
+  const song = await page.evaluate(() => { const rate = 22050, n = rate * 24, b = new DataView(new ArrayBuffer(44 + n * 2)), s = (o, t) => [...t].forEach((c, i) => b.setUint8(o + i, c.charCodeAt(0))); s(0, "RIFF"); b.setUint32(4, 36 + n * 2, true); s(8, "WAVEfmt "); b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true); b.setUint32(24, rate, true); b.setUint32(28, rate * 2, true); b.setUint16(32, 2, true); b.setUint16(34, 16, true); s(36, "data"); b.setUint32(40, n * 2, true); for (let i = 0; i < n; i++) { const t = i / rate, k = t % 0.5, a = t < 8 ? 0.2 : 0.8; b.setInt16(44 + i * 2, 32767 * a * (Math.exp(-k * 30) * Math.sin(2 * Math.PI * (t % 2 < 0.5 ? 70 : 180) * k) + 0.15 * Math.sin(2 * Math.PI * 220 * t)), true); } let out = ""; const u = new Uint8Array(b.buffer); for (let i = 0; i < u.length; i += 8192) out += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(out); });
+  await pick(page, "#songAdd", { name: "bai cua toi.wav", mimeType: "audio/wav", buffer: Buffer.from(song, "base64") });
+  await idle(page);
+  await expect(track(page, "a1")).toContainText("bai cua toi");
+  await expect(page.locator("#srcMine")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".music-map")).toBeVisible();
+  await expect(page.locator("#songInfo")).toContainText("điểm nên cắt");
+  await expect(page.locator(".turns").first()).toContainText("Cao trào");
+  expect(await page.locator(".song-marks i").count()).toBeGreaterThan(3);
+  await page.locator("#songFit").click();
+  await idle(page);
+  await expect(toast(page)).toContainText("lên 100%");
+  await expect(track(page, "v1")).toHaveCount(3);
+  await page.locator("#tlUndo").click();
+  await track(page, "a1").click();
+  await page.locator("#srcMake").click();
+  await idle(page);
+  await expect(track(page, "a1")).toHaveCount(1);
+  await expect(track(page, "a1")).toContainText("Nhạc");
+  await expect(page.locator("#songAgain")).toBeVisible();
+  await expect(page.locator('[data-song]')).toHaveCount(1);
+  await page.locator('[data-song]').click();
+  await idle(page);
+  await expect(track(page, "a1")).toContainText("bai cua toi");
+  await page.locator("#srcNone").click();
+  await idle(page);
+  await expect(track(page, "a1")).toHaveCount(0);
+  await expect(page.locator("#srcMine")).toBeVisible();
 });
