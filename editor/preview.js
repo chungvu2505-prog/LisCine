@@ -2,24 +2,25 @@
 import { transitionLength } from "./plan.js";
 import { sourceOffset, rateAt } from "./ramp.js";
 import { fontOf } from "./text.js";
+import { poseAt, smooth } from "./motion.js";
 import { createColorEngine } from "./glcolor.js";
 export const ASPECTS = { "16:9": [1280, 720], "9:16": [720, 1280], "1:1": [960, 960], "4:5": [864, 1080] };
 export const nearestAspect = (w, h) => Object.keys(ASPECTS).reduce((a, b) => { const d = k => Math.abs(Math.log(ASPECTS[k][0] / ASPECTS[k][1] / (w / h))); return d(b) < d(a) ? b : a; });
 const ease = q => 1 - (1 - q) ** 3;
 
 export function createPreview({ canvas, holder, state, getFile, getUrl, getTrack, onReady, lutOf, beatAt }) {
-  const layer = document.createElement("canvas"), snap = document.createElement("canvas"), images = new Map();
-  const out = canvas.getContext("2d"), ctx = layer.getContext("2d"), sx = snap.getContext("2d");
-  let active = null, clock = 0, shown = null, snapFor = null, scale = 1, aspect = "16:9";
+  const layer = document.createElement("canvas"), snap = document.createElement("canvas"), below = document.createElement("canvas"), above = document.createElement("canvas"), tiny = document.createElement("canvas"), images = new Map();
+  const out = canvas.getContext("2d"), ctx = layer.getContext("2d"), sx = snap.getContext("2d"), bx = below.getContext("2d"), ax = above.getContext("2d"), tx = tiny.getContext("2d");
+  let active = null, under = null, clock = 0, shown = null, snapFor = null, scale = 1, aspect = "16:9";
   /* before: vị trí vạch Trước/Sau (0–1); null là tắt. raw: xem bản chưa chỉnh màu. */
   const engine = createColorEngine(), view = { before: null, raw: false };
-  const pool = Array.from({ length: 3 }, () => {
+  const pool = Array.from({ length: 4 }, () => {
     const el = document.createElement("video"), e = { el, fileId: null, clipId: null, pending: null, used: 0, primed: false };
     Object.assign(el, { playsInline: true, preload: "auto", muted: true });
     el.setAttribute("webkit-playsinline", "");
     el.className = "editor-source";
     holder.append(el);
-    const settle = () => { if (e.pending !== null) seek(e, e.pending); else if (e === active) onReady(); };
+    const settle = () => { if (e.pending !== null) seek(e, e.pending); else if (e === active || e === under) onReady(); };
     for (const type of ["loadedmetadata", "loadeddata", "seeked"]) el.addEventListener(type, settle);
     return e;
   });
@@ -28,7 +29,7 @@ export function createPreview({ canvas, holder, state, getFile, getUrl, getTrack
     if (e.el.readyState < 1 || e.el.seeking) { e.pending = t; return; }
     e.pending = null;
     e.el.currentTime = Math.max(0.001, t);
-    if (e.el.requestVideoFrameCallback && e.el.paused) e.el.requestVideoFrameCallback(() => { if (e === active && e.el.paused) onReady(); });
+    if (e.el.requestVideoFrameCallback && e.el.paused) e.el.requestVideoFrameCallback(() => { if ((e === active || e === under) && e.el.paused) onReady(); });
   }
   const ready = e => e.pending === null && !e.el.seeking && e.el.readyState >= 2;
   function assign(e, c, target) {
@@ -45,33 +46,75 @@ export function createPreview({ canvas, holder, state, getFile, getUrl, getTrack
     const list = pool.filter(e => !keep.includes(e)).sort((a, b) => a.used - b.used);
     return list.find(e => e.fileId === c.fileId) || list[0];
   }
+  /* Cảnh đang ra: vẫn chạy tiếp phía dưới trong lúc chuyển cảnh, thay vì đứng hình. */
+  function leaving(c, t) {
+    if (!c?.transition || c.transition === "none" || c.transition === "black") return null;
+    if (t >= c.start + transitionLength(c.transition, c.duration)) return null;
+    return state.clips.find(p => p.trackId === c.trackId && p !== c && (p.kind === "video" || p.kind === "image") && Math.abs(p.start + p.duration - c.start) < 0.03) || null;
+  }
+  function sourceAt(c, t) {
+    const u = t - c.start, over = Math.max(0, u - c.duration), at = c.sourceIn + sourceOffset(c, Math.min(u, c.duration)) + over * rateAt(c, c.duration), long = getFile(c.fileId)?.duration;
+    return long ? Math.min(at, long - 0.05) : at;
+  }
+  /* Giữ cảnh cũ chạy tiếp; trả về true khi đã có hình để vẽ. */
+  function hold(p, t, playing) {
+    under = null;
+    if (!p) return true;
+    if (p.kind === "image") return imageReady(p);
+    const target = sourceAt(p, t);
+    let e = pool.find(x => x !== active && x.clipId === p.id && x.fileId === p.fileId);
+    if (!e) { if (playing) return true; e = free(p, [active]); assign(e, p, target); }
+    under = e;
+    e.used = ++clock;
+    e.el.muted = true;
+    if (playing) { if (e.el.paused && !e.el.ended && target < (getFile(p.fileId)?.duration || 1e9) - 0.06) e.el.play().catch(() => {}); return true; }
+    if (!e.el.paused) e.el.pause();
+    if (!ready(e)) { e.pending = target; return false; }
+    if (Math.abs(e.el.currentTime - target) > 0.02) { seek(e, target); return false; }
+    return true;
+  }
   /* Đưa đúng nguồn vào vị trí t; trả về true khi có thể vẽ ngay. */
   function show(c, t, playing) {
-    if (c?.kind !== "video") { active?.el.pause(); active = null; return c?.kind === "image" ? imageReady(c) : true; }
+    const old = leaving(c, t);
+    if (c?.kind !== "video") { if (active && active.clipId !== old?.id) active.el.pause(); active = null; const ok = hold(old, t, playing); return (c?.kind === "image" ? imageReady(c) : true) && ok; }
     const rate = Math.max(0.1, Math.round(rateAt(c, t - c.start) * 20) / 20), target = c.sourceIn + sourceOffset(c, t - c.start);
     let e = pool.find(x => x.clipId === c.id && x.fileId === c.fileId);
     if (!e) {
-      e = near(active, c, target) || !playing && active?.fileId === c.fileId ? active : free(c, playing && active ? [active] : []);
+      e = !old && (near(active, c, target) || !playing && active?.fileId === c.fileId) ? active : free(c, playing || old ? [active].filter(Boolean) : []);
       assign(e, c, target);
     }
     e.used = ++clock;
-    if (active !== e) { if (active) { active.el.pause(); delete active.el.dataset.active; } active = e; e.el.dataset.active = ""; }
-    if (e.el.playbackRate !== rate) { e.el.preservesPitch = false; e.el.playbackRate = rate; }
-    e.el.muted = !!(getTrack(c.trackId)?.muted || c.muted);
+    if (active !== e) { if (active) { if (active.clipId !== old?.id) active.el.pause(); delete active.el.dataset.active; } active = e; e.el.dataset.active = ""; }
+    for (const x of pool) if (x !== e && !x.el.paused && x.clipId !== old?.id && !x.rolling) x.el.pause();
+    e.rolling = false;
+    const quiet = !!(getTrack(c.trackId)?.muted || c.muted), gap = playing && ready(e) ? target - e.el.currentTime : 0, room = quiet ? 0.08 : 0.03;
+    /* Lệch chút ít thì chỉnh nhẹ tốc độ để bắt kịp, không nhảy khung. */
+    const pace = Math.max(0.1, rate * (1 + (Math.abs(gap) > 0.07 ? Math.round(clampTo(gap * 0.6, room) * 50) / 50 : 0)));
+    if (Math.abs(e.el.playbackRate - pace) > 0.004) { e.el.preservesPitch = false; e.el.playbackRate = pace; }
+    e.el.muted = quiet;
+    const settled = hold(old, t, playing);
     if (!ready(e)) { if (!playing) e.pending = target; return false; }
-    if (Math.abs(e.el.currentTime - target) > (playing ? 0.35 * Math.max(1, rate) : 0.02) && !(playing && e.el.ended)) { seek(e, target); return false; }
-    return true;
+    if (Math.abs(e.el.currentTime - target) > (playing ? 0.45 * Math.max(1, rate) : 0.02) && !(playing && e.el.ended)) { seek(e, target); return false; }
+    return settled;
   }
-  /* Nạp và tua sẵn các cảnh kế tiếp để cắt nhanh không bị khựng. */
-  function preload(next) {
-    const keep = [active, ...pool.filter(e => next.some(c => c.id === e.clipId))].filter(Boolean);
+  const clampTo = (v, r) => Math.max(-r, Math.min(r, v));
+  /* Nạp và tua sẵn các cảnh kế tiếp, cho chạy lấy đà trước nhát cắt để hình không khựng một nhịp khi đổi cảnh. */
+  const LEAD = 0.2;
+  function preload(next, t = null) {
+    const keep = [active, under, ...pool.filter(e => next.some(c => c.id === e.clipId))].filter(Boolean);
     for (const c of next) {
-      if (c.kind !== "video" || pool.some(e => e.clipId === c.id)) continue;
+      if (c.kind !== "video") continue;
+      const rate = rateAt(c, 0), lead = Math.min(LEAD * rate, c.sourceIn), from = c.sourceIn - lead, had = pool.find(e => e.clipId === c.id);
+      if (had) {
+        if (t !== null && lead > 0.02 && !had.rolling && had !== active && ready(had) && c.start - t <= lead / rate && c.start - t > 0.02 && Math.abs(had.el.currentTime - from) < 0.08) { had.rolling = true; had.el.muted = true; had.el.playbackRate = Math.max(0.1, rate); had.el.play().catch(() => { had.rolling = false; }); }
+        continue;
+      }
       const e = free(c, keep);
       if (!e) return;
       e.el.pause();
-      assign(e, c, c.sourceIn);
-      if (e.pending === null && Math.abs(e.el.currentTime - c.sourceIn) > 0.02) seek(e, c.sourceIn);
+      e.rolling = false;
+      assign(e, c, from);
+      if (e.pending === null && Math.abs(e.el.currentTime - from) > 0.02) seek(e, from);
       keep.push(e);
     }
   }
@@ -83,24 +126,79 @@ export function createPreview({ canvas, holder, state, getFile, getUrl, getTrack
   const imageReady = c => { const i = image(c); return i.complete && i.naturalWidth > 0; };
 
   function motion(c, t) {
-    const type = c.fx?.type || "none", a = (c.fx?.amount ?? 50) / 100, q = (t - c.start) / c.duration, beat = Math.exp(-7 * beatAt(t));
+    const type = c.fx?.type || "none", a = (c.fx?.amount ?? 50) / 100, q = Math.min(1, (t - c.start) / c.duration), p = beatAt(t), beat = p < 0.12 ? smooth(p / 0.12) : Math.exp(-4.5 * (p - 0.12));
     if (type === "zoom") return { zoom: 1 + 0.24 * a * q };
     if (type === "out") return { zoom: 1 + 0.24 * a * (1 - q) };
     if (type === "pulse") return { zoom: 1 + 0.16 * a * beat };
-    if (type === "shake") return { zoom: 1 + 0.06 * a, x: 0.022 * a * Math.sin(t * 31) * Math.cos(t * 13), y: 0.022 * a * Math.sin(t * 27 + 1) };
+    if (type === "shake") return { zoom: 1 + 0.06 * a, x: 0.016 * a * (0.6 * Math.sin(t * 9.7) + 0.4 * Math.sin(t * 16.1 + 1)), y: 0.016 * a * (0.6 * Math.sin(t * 8.3 + 2) + 0.4 * Math.sin(t * 14.7)) };
     if (type === "rgb") return { zoom: 1, shift: 0.03 * a * (0.35 + 0.65 * beat) };
     if (type === "grain") return { zoom: 1, grain: 0.32 * a, seed: Math.floor(t * 24) % 97 };
     return { zoom: 1 };
   }
-  function fit(target, source, w, h, c, t, zoom = 1, dx = 0) {
-    const W = canvas.width, H = canvas.height, m = motion(c, t), k = (c.fit === "cover" ? Math.max : Math.min)(W / w, H / h) * zoom * m.zoom;
-    const at = [(W - w * k) / 2 + dx + (m.x || 0) * W, (H - h * k) / 2 + (m.y || 0) * H, w * k, h * k], lut = view.raw ? null : lutOf(c);
-    const split = view.before !== null && lut;
-    if (split) target.drawImage(engine.render(source, w, h, null, m), ...at);
+  function fit(target, c, t) {
+    const video = c.kind !== "image", source = video ? (active?.clipId === c.id ? active.el : under?.clipId === c.id ? under.el : null) : image(c);
+    if (!source) return false;
+    const w = video ? source.videoWidth : source.naturalWidth, h = video ? source.videoHeight : source.naturalHeight;
+    if (!w) return false;
+    const W = canvas.width, H = canvas.height, m = motion(c, t), pose = poseAt(c, t - c.start), k = (c.fit === "cover" ? Math.max : Math.min)(W / w, H / h) * m.zoom * pose.zoom;
+    const at = [-w * k / 2, -h * k / 2, w * k, h * k], lut = view.raw ? null : lutOf(c), split = view.before !== null && lut;
+    const place = () => { target.translate(W / 2 + ((m.x || 0) + pose.x) * W, H / 2 + ((m.y || 0) + pose.y) * H); if (pose.rot) target.rotate(pose.rot * Math.PI / 180); target.globalAlpha = pose.alpha; };
+    if (split) { target.save(); place(); target.drawImage(engine.render(source, w, h, null, m), ...at); target.restore(); }
     target.save();
     if (split) { target.beginPath(); target.rect(W * view.before, 0, W, H); target.clip(); }
+    place();
     target.drawImage(engine.render(source, w, h, lut, m), ...at);
     target.restore();
+    return true;
+  }
+  function plate(x, c, t) { x.globalAlpha = 1; x.fillStyle = "#000"; x.fillRect(0, 0, canvas.width, canvas.height); return fit(x, c, t); }
+  /* Vẽ một ảnh nhiều lần lệch nhau chút ít để có vệt nhòe chuyển động như máy quay thật. */
+  function smear(img, alpha, n, pose) {
+    const W = canvas.width, H = canvas.height;
+    for (let i = 0; i < n; i++) { const { zoom = 1, dx = 0 } = pose(n > 1 ? i / (n - 1) - 0.5 : 0); ctx.globalAlpha = alpha / (i + 1); ctx.drawImage(img, (W - W * zoom) / 2 + dx, (H - H * zoom) / 2, W * zoom, H * zoom); }
+    ctx.globalAlpha = 1;
+  }
+  /* Làm nhòe bằng cách thu nhỏ rồi phóng lại, chạy được trên Safari (không có bộ lọc blur cho canvas). */
+  function soften(x, amount) {
+    if (amount < 0.02) return;
+    const W = canvas.width, H = canvas.height, k = 1 + 22 * amount, w = Math.max(8, W / k), h = Math.max(8, H / k), cv = x.canvas;
+    tiny.width = Math.ceil(W / 2); tiny.height = Math.ceil(H / 2);
+    tx.imageSmoothingQuality = x.imageSmoothingQuality = "high";
+    let from = cv, fw = W, fh = H;
+    for (let s = 2; s < k; s *= 2) { const nw = W / s, nh = H / s; tx.globalCompositeOperation = "copy"; tx.drawImage(from, 0, 0, fw, fh, 0, 0, nw, nh); from = tiny; fw = nw; fh = nh; }
+    tx.globalCompositeOperation = "copy";
+    tx.drawImage(from, 0, 0, fw, fh, 0, 0, w, h);
+    x.globalAlpha = 1;
+    x.drawImage(tiny, 0.5, 0.5, Math.max(1, w - 1), Math.max(1, h - 1), 0, 0, W, H);
+  }
+  function blend(type, q, c, t, old) {
+    const W = canvas.width, H = canvas.height, e = smooth(q), speed = 30 * q * q * (1 - q) * (1 - q) / 1.875;
+    plate(ax, c, t);
+    if (!old || !plate(bx, old, t)) { bx.globalAlpha = 1; if (snapFor === c.id) bx.drawImage(snap, 0, 0); else { bx.fillStyle = "#000"; bx.fillRect(0, 0, W, H); if (type !== "flash") return ctx.drawImage(above, 0, 0); } }
+    if (type === "zoom") {
+      const mix = smooth((q - 0.25) / 0.5);
+      smear(below, 1, 5, s => ({ zoom: 1 + 0.55 * e + s * 0.12 * speed }));
+      if (mix > 0) smear(above, mix, 5, s => ({ zoom: 1.32 - 0.32 * e + s * 0.1 * speed }));
+    } else if (type === "slide" || type === "whip") {
+      const go = type === "whip" ? smooth(e) : e, trail = (type === "whip" ? 0.16 : 0.045) * W * speed, n = type === "whip" ? 9 : 5;
+      smear(below, 1, n, s => ({ dx: -W * go + s * trail }));
+      smear(above, 1, n, s => ({ dx: W * (1 - go) + s * trail }));
+    } else if (type === "blur") {
+      const b = Math.sin(Math.PI * q) ** 1.3;
+      soften(bx, b); soften(ax, b);
+      ctx.drawImage(below, 0, 0); ctx.globalAlpha = e; ctx.drawImage(above, 0, 0); ctx.globalAlpha = 1;
+    } else if (type === "flash") {
+      ctx.drawImage(q < 0.4 ? below : above, 0, 0);
+      const a = q < 0.4 ? smooth(q / 0.4) : 1 - smooth((q - 0.4) / 0.6);
+      ctx.fillStyle = `rgba(255,252,246,${0.92 * a})`; ctx.fillRect(0, 0, W, H);
+    } else {
+      ctx.drawImage(below, 0, 0); ctx.globalAlpha = e; ctx.drawImage(above, 0, 0); ctx.globalAlpha = 1;
+      if (type === "light") {
+        const a = Math.sin(Math.PI * q) ** 2, g = ctx.createRadialGradient(W * (1.15 - 1.2 * e), H * 0.3, 0, W * (1.15 - 1.2 * e), H * 0.3, Math.max(W, H) * 0.85);
+        g.addColorStop(0, `rgba(255,226,170,${0.95 * a})`); g.addColorStop(0.35, `rgba(255,158,84,${0.5 * a})`); g.addColorStop(1, "rgba(120,40,20,0)");
+        ctx.globalCompositeOperation = "screen"; ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); ctx.globalCompositeOperation = "source-over";
+      }
+    }
   }
   function draw(c, t, playing) {
     const W = canvas.width, H = canvas.height;
@@ -108,29 +206,15 @@ export function createPreview({ canvas, holder, state, getFile, getUrl, getTrack
       if (playing && shown && c.transition && c.transition !== "none") { sx.drawImage(layer, 0, 0); snapFor = c.id; } else snapFor = null;
     }
     shown = c?.id || null;
+    ctx.globalAlpha = 1;
     ctx.fillStyle = "#000";
     ctx.fillRect(0, 0, W, H);
     if (c) {
-      const source = c.kind === "image" ? image(c) : active.el, w = c.kind === "image" ? source.naturalWidth : source.videoWidth, h = c.kind === "image" ? source.naturalHeight : source.videoHeight;
-      const type = c.transition || "none", len = transitionLength(type, c.duration), q = len ? Math.min(1, (t - c.start) / len) : 1, old = snapFor === c.id;
-      if (q >= 1) fit(ctx, source, w, h, c, t);
-      else if (type === "zoom") {
-        fit(ctx, source, w, h, c, t, 1 + 0.35 * (1 - ease(q)));
-        if (old && q < 0.4) { ctx.globalAlpha = 1 - q / 0.4; const s = 1 + q * 0.8; ctx.drawImage(snap, (W - W * s) / 2, (H - H * s) / 2, W * s, H * s); ctx.globalAlpha = 1; }
-      } else if (type === "slide") {
-        const shift = W * (1 - ease(q));
-        fit(ctx, source, w, h, c, t, 1, shift);
-        ctx.fillRect(shift - W, 0, W, H);
-        if (old) ctx.drawImage(snap, shift - W, 0);
-      } else {
-        fit(ctx, source, w, h, c, t);
-        const alpha = 1 - q;
-        if (type === "dissolve" && old) { ctx.globalAlpha = alpha; ctx.drawImage(snap, 0, 0); ctx.globalAlpha = 1; }
-        if (type === "flash") { ctx.fillStyle = `rgba(255,255,255,${alpha})`; ctx.fillRect(0, 0, W, H); }
-        if (type === "black") { ctx.fillStyle = `rgba(0,0,0,${alpha})`; ctx.fillRect(0, 0, W, H); }
-      }
-      const end = c.start + c.duration, next = state.clips.find(n => n.trackId === c.trackId && n.transition === "black" && Math.abs(n.start - end) < 0.02);
-      if (next) { const span = Math.min(0.25, c.duration * 0.25), a = 1 - (end - t) / span; if (a > 0) { ctx.fillStyle = `rgba(0,0,0,${Math.min(1, a)})`; ctx.fillRect(0, 0, W, H); } }
+      const type = c.transition || "none", len = transitionLength(type, c.duration), q = len ? Math.min(1, (t - c.start) / len) : 1, half = Math.min(0.4, c.duration * 0.3);
+      if (q >= 1 || type === "black") fit(ctx, c, t); else blend(type, q, c, t, leaving(c, t));
+      /* Qua màu đen: nửa đầu cảnh cũ tối dần, nửa sau cảnh mới sáng dần. */
+      const end = c.start + c.duration, next = state.clips.find(n => n.trackId === c.trackId && n.transition === "black" && Math.abs(n.start - end) < 0.02), dark = Math.max(type === "black" ? 1 - smooth((t - c.start) / Math.max(0.1, len * 0.6)) : 0, next ? 1 - smooth((end - t) / half) : 0);
+      if (dark > 0) { ctx.fillStyle = `rgba(0,0,0,${dark})`; ctx.fillRect(0, 0, W, H); }
     }
     out.drawImage(layer, 0, 0);
     for (const text of state.clips) if (text.kind === "text" && t >= text.start && t < text.start + text.duration && !getTrack(text.trackId)?.hidden) drawText(text, t);
@@ -173,7 +257,7 @@ export function createPreview({ canvas, holder, state, getFile, getUrl, getTrack
     aspect = name; scale = by;
     const [w, h] = (ASPECTS[name] || ASPECTS["16:9"]).map(v => Math.round(v * by / 2) * 2);
     if (layer.width === w && layer.height === h) return;
-    for (const c of [canvas, layer, snap]) { c.width = w; c.height = h; }
+    for (const c of [canvas, layer, snap, below, above]) { c.width = w; c.height = h; }
     canvas.parentElement.style.setProperty("--ratio", w / h);
     shown = snapFor = null;
   }
@@ -185,16 +269,16 @@ export function createPreview({ canvas, holder, state, getFile, getUrl, getTrack
       while (!show(c, t, false)) { if (performance.now() > until) throw new Error("Không đọc được khung hình của " + (c?.name || "cảnh")); await new Promise(r => setTimeout(r, 4)); }
     },
     jump() { shown = snapFor = null; },
-    pause() { for (const e of pool) e.el.pause(); },
+    pause() { for (const e of pool) { e.rolling = false; e.el.pause(); } },
     /* Safari chỉ cho phát có tiếng với thẻ video đã được mở trong lúc người dùng chạm. */
     prime() {
       for (const e of pool) {
-        if (e.primed || e === active) { e.primed = true; continue; }
+        if (e.primed || e === active || e.rolling) { e.primed = true; continue; }
         e.primed = true;
         if (!e.el.src) e.el.load();
-        else e.el.play().then(() => { if (e !== active) e.el.pause(); }).catch(() => {});
+        else e.el.play().then(() => { if (e !== active && e !== under && !e.rolling) e.el.pause(); }).catch(() => {});
       }
     },
-    reset() { for (const e of pool) { e.el.removeAttribute("src"); e.el.load(); Object.assign(e, { fileId: null, clipId: null, pending: null }); } active = null; shown = snapFor = null; images.clear(); }
+    reset() { for (const e of pool) { e.el.removeAttribute("src"); e.el.load(); Object.assign(e, { fileId: null, clipId: null, pending: null }); } active = under = null; shown = snapFor = null; images.clear(); }
   };
 }

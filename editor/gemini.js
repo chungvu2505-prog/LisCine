@@ -1,6 +1,6 @@
 /* Gọi Gemini bằng mã API riêng của người dùng. Mã chỉ lưu trên thiết bị này và chỉ gửi tới Google. */
 import { TRANSITIONS, EFFECTS } from "./plan.js";
-import { MOODS } from "./music.js";
+import { MOODS } from "./genres.js";
 import { RAMPS } from "./ramp.js";
 import { SFX } from "./sfx.js";
 import { STYLES } from "./story.js";

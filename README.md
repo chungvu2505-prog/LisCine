@@ -4,6 +4,12 @@
 
 Mở ứng dụng: https://chungvu2505-prog.github.io/LisCine/
 
+
+## Nhạc nền, chuyển cảnh, keyframe (v79)
+- **Nhạc nền tự soạn:** nút nốt nhạc trên thanh dòng thời gian. 16 thể loại video, 54 phong cách, 3 thanh chỉnh. Mỗi bản có 4 chặng (mở đầu, thân bài, cao trào, kết), phách bám nhát cắt, kết về chủ âm và ngân thêm 3 đến 5 giây. Mọi thứ chạy trong trình duyệt. Nguồn tiếng nhạc cụ: `assets/music/CREDITS.txt`.
+- **Chuyển cảnh:** cảnh cũ vẫn chạy trong lúc chuyển, cảnh mới chạy lấy đà trước nhát cắt.
+- **Keyframe:** phóng, dời, xoay, độ rõ; phím K hoặc nút hình thoi.
+
 ## Ba bước
 
 1. **Tiền kỳ & Kịch bản:** thả kịch bản (PDF, Word, văn bản), ảnh hiện trường và ghi chú. Có bóc tách kịch bản, ý tưởng tổng thể, storyboard phác thảo trên ảnh thật, lịch quay có ảnh để in hoặc lưu PDF, rồi chuyển thẳng sang bước 2.
