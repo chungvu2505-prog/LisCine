@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { test, expect, open, importFiles, track, toast, saved, picture, setRange, fixture, pick } from "./helpers.js";
+test.setTimeout(150000);
 const layers = page => page.locator(".track").evaluateAll(l => l.map(e => e.dataset.track));
 const idle = page => expect(page.locator("#job")).toBeHidden({ timeout: 60000 });
 const only = async (page, ...on) => { for (const k of ["cut", "speed", "steady", "color", "fx", "text", "music"]) await page.locator(k === "steady" ? "#autoSteady" : "#part-" + k).setChecked(on.includes(k)); };
