@@ -207,6 +207,11 @@ export function direct(picks, slots, lengths, { style, weights = {}, amounts, en
   const plan = picks.map((p, i) => { const s = slots[p.slot], d = lengths[i], x = { slot: p.slot, start: at, duration: d, fileId: p.pin?.fileId ?? p.f.id, sourceIn: p.from, transition: p.pin?.transition || "none", fx: p.pin?.fx, ramp: p.pin?.ramp || null, sfx: s.sfx, role: s.role, pinned: !!p.pin }; at += d; return x; });
   /* Tốc độ: ưu tiên chỗ có lý do rõ nhất, số cảnh theo mức của thể loại. */
   picks.forEach((p, i) => { const s = slots[p.slot], r = p.f && chooseRamp(p, lengths[i], s, { amount: amounts.ramp, energetic, fps: fpsOf(p.f.id) }); if (r) byRamp.push({ i, r, v: (s.ramp || s.curve ? 3 : 0) + (p.v.moving && p.v.lands ? 0.7 : 0) + (p.v.peak ? 0.8 : 0) + s.energy }); });
+  /* Video sôi động mà không cảnh nào có đỉnh rõ: vẫn uốn một cảnh nhiều chuyển động nhất, gần cao trào nhất. */
+  if (!byRamp.length && energetic && amounts.ramp >= 30 && !slots.some(s => s.transition !== undefined)) {
+    const c = picks.flatMap((p, i) => { const r = p.pin || !p.v || lengths[i] < 0.6 ? null : makeRamp("in", 35 + amounts.ramp * 0.4); if (!r) return []; const floor = slowLimit(fpsOf(p.f.id)), points = r.points.map(x => Math.round(Math.max(floor, x) * 100) / 100); return p.f.duration >= lengths[i] * curveMean({ points }) + 0.05 ? [{ i, r: { type: r.type, points }, v: p.v.motion + slots[p.slot].energy }] : []; }).sort((a, b) => b.v - a.v)[0];
+    if (c) byRamp.push(c);
+  }
   byRamp.sort((a, b) => b.v - a.v);
   for (const { i, r } of byRamp.slice(0, Math.max(1, Math.round(n * amounts.ramp / 100)))) if (picks[i].f.duration >= lengths[i] * curveMean(r) + 0.05) plan[i].ramp = r;
   /* Điểm vào: dò quanh đoạn đã chọn, tính cả hai mép cắt và điểm rơi của đỉnh hành động. */

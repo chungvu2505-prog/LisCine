@@ -66,3 +66,8 @@ test("gợi ý của AI, cảnh khóa, hướng máy và giới hạn làm chậ
   assert.ok(!low || Math.min(...low.points) >= 0.95);
   assert.ok(isMove("in") && !isMove("hand"));
 });
+test("video sôi động luôn có ít nhất một cảnh uốn tốc độ, kể cả khi tư liệu tĩnh", () => {
+  const dull = describe(["a", "b", "c", "d"].map((id, i) => make(id, 6, { tone: 0.2 + i * 0.15, m: { motion: 0.2 } }))), script = writeScript(dull, { genre: "advert" }), st = DIRECTION.advert, slots = layOut(script, 9), picks = cast(dull, slots, { energetic: true }), lengths = timeShots(picks, slots, { target: 9 });
+  const go = ramp => direct(picks, slots, lengths, { style: st, amounts: { ...st, ramp }, energetic: true, fpsOf: () => 25 }).filter(s => s.ramp).length;
+  assert.ok(go(st.ramp) >= 1); assert.equal(go(0), 0);
+});
