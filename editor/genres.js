@@ -7,19 +7,19 @@ const list = s => s.split(", ");
 export const GENRES = Object.fromEntries([
   ["short", "Mạng xã hội", "Video ngắn (TikTok, Reels, Shorts)", "Cắt nhanh 1 đến 3 giây, mở đầu hút mắt", [110, 130], "modern funk, nu-disco, electro-pop, lo-fi beat, light future bass", "upbeat, crisp, catchy, clean", "tight groove, crisp downbeats, clean outro", [1, 3]],
   ["dance", "Mạng xã hội", "Bắt trend, nhảy múa, thử thách", "Khớp trống, có điểm rơi rõ", [118, 135], "UK garage, jersey club, trap pop, house, hyper-pop", "energetic, bouncy, punchy, playful", "riser, drop, resolved stop", [1, 2]],
-  ["vlog", "Mạng xã hội", "Nhật ký đời thường (Vlog)", "Tự nhiên, nhịp vừa, ít kỹ xảo", [95, 118], "acoustic pop, indie folk, chillhop, soft lo-fi", "warm, cozy, friendly, uplifting", "fingerpicked guitar, soft claps, fade tail", [2, 4]],
-  ["reveal", "Mạng xã hội", "Trước và sau, lột xác, biến hình", "Tích tụ rồi bùng nhẹ lúc lộ diện", [100, 126], "cinematic electronic, hybrid pop, future R&B", "anticipatory, dramatic, satisfying, bold", "build-up riser, impact hit, ring-out", [1.5, 4]],
+  ["vlog", "Mạng xã hội", "Nhật ký đời thường (Vlog)", "Tự nhiên, nhịp vừa, ít kỹ xảo", [95, 118], "acoustic pop, indie folk, chillhop, soft lo-fi, intimate piano", "warm, cozy, friendly, uplifting", "fingerpicked guitar, soft claps, fade tail", [2, 4]],
+  ["reveal", "Mạng xã hội", "Trước và sau, lột xác, biến hình", "Tích tụ rồi bùng nhẹ lúc lộ diện", [100, 126], "emotional theme, cinematic electronic, hybrid pop, future R&B", "anticipatory, dramatic, satisfying, bold", "build-up riser, impact hit, ring-out", [1.5, 4]],
   ["review", "Thương mại", "Đánh giá sản phẩm, trải nghiệm thật", "Có thoại, cần nền sạch và nhỏ", [90, 115], "soft corporate, light lo-fi, acoustic underscore", "authentic, trustworthy, low-clutter, calm", "low midrange, muted pluck, gentle fade", [2, 5]],
   ["demo", "Thương mại", "Hướng dẫn, giới thiệu sản phẩm", "Rõ từng bước, nhấn ở lời kêu gọi", [100, 124], "corporate pop, tech minimal, clean synthwave", "modern, clear, confident, structured", "marimba pulse, soft swell, clean cadence", [2, 4]],
-  ["advert", "Thương mại", "Quảng cáo bán hàng", "Dồn nhẹ 15 đến 30 giây, đẩy về cuối", [112, 130], "commercial electro-pop, upbeat trap, future house", "energetic, persuasive, bright, driving", "layered synth, final hit, short tail", [1, 3]],
-  ["luxury", "Thương mại", "Phim thương hiệu, hàng cao cấp", "Khung chậm, sang trọng, tiết chế", [70, 100], "minimalist neo-classical, deep downtempo, noir jazz", "luxurious, refined, intimate, mysterious", "cello + felt piano, wide reverb, long decay", [2.5, 6]],
-  ["travel", "Nghệ thuật", "Du lịch, khám phá", "Lia máy rộng, chuyển mượt", [95, 125], "tropical house, indie folk, cinematic acoustic", "adventurous, airy, free, inspiring", "open pads, 2-bar phrasing, warm resolve", [2, 4]],
-  ["film", "Nghệ thuật", "Điện ảnh, kể chuyện có chiều sâu", "Mở, thắt, cao trào rõ", [65, 108], "orchestral hybrid, ambient score, post-rock", "emotional, epic, deep, melancholic", "strings + brass swell, dynamic arc, natural tail", [2.5, 6]],
-  ["zen", "Nghệ thuật", "Tĩnh tại, thiền, trà, trầm hương, thủ công", "Cắt chậm từ 2 đến 5 giây, ưu tiên tiếng động thật", [60, 80], "asian ambient, zen lo-fi, organic downtempo, spa ambient", "serene, mindful, grounded, spacious", "guzheng/woodblock, 8-bar swell, natural fade", [2, 6]],
-  ["food", "Nghệ thuật", "Ẩm thực, quán cà phê, âm thanh thực tế", "Cận cảnh, chừa chỗ cho tiếng chạm", [78, 105], "bossa nova, lo-fi jazz, acoustic jazz trio", "cozy, appetizing, smooth, nostalgic", "nylon guitar, brush drums, soft cadence", [2, 4]],
+  ["advert", "Thương mại", "Quảng cáo bán hàng", "Dồn nhẹ 15 đến 30 giây, đẩy về cuối", [112, 130], "commercial electro-pop, upbeat trap, future house, epic orchestral", "energetic, persuasive, bright, driving", "layered synth, final hit, short tail", [1, 3]],
+  ["luxury", "Thương mại", "Phim thương hiệu, hàng cao cấp", "Khung chậm, sang trọng, tiết chế", [70, 100], "emotional theme, intimate piano, eastern memory, minimalist neo-classical, deep downtempo, noir jazz", "luxurious, refined, intimate, mysterious", "cello + felt piano, wide reverb, long decay", [2.5, 6]],
+  ["travel", "Nghệ thuật", "Du lịch, khám phá", "Lia máy rộng, chuyển mượt", [95, 125], "epic orchestral, ancient empire, tropical house, indie folk, cinematic acoustic", "adventurous, airy, free, inspiring", "open pads, 2-bar phrasing, warm resolve", [2, 4]],
+  ["film", "Nghệ thuật", "Điện ảnh, kể chuyện có chiều sâu", "Mở, thắt, cao trào rõ", [65, 108], "emotional theme, epic orchestral, ancient empire, intimate piano, orchestral hybrid, ambient score, post-rock", "emotional, epic, deep, melancholic", "strings + brass swell, dynamic arc, natural tail", [2.5, 6]],
+  ["zen", "Nghệ thuật", "Tĩnh tại, thiền, trà, trầm hương, thủ công", "Cắt chậm từ 2 đến 5 giây, ưu tiên tiếng động thật", [60, 80], "eastern memory, ancient empire, asian ambient, zen lo-fi, organic downtempo, spa ambient", "serene, mindful, grounded, spacious", "guzheng/woodblock, 8-bar swell, natural fade", [2, 6]],
+  ["food", "Nghệ thuật", "Ẩm thực, quán cà phê, âm thanh thực tế", "Cận cảnh, chừa chỗ cho tiếng chạm", [78, 105], "bossa nova, lo-fi jazz, acoustic jazz trio, intimate piano", "cozy, appetizing, smooth, nostalgic", "nylon guitar, brush drums, soft cadence", [2, 4]],
   ["learn", "Kiến thức", "Tài liệu, chia sẻ kiến thức", "Mạch lạc, ít biến động", [82, 110], "minimalist electronic, light ambient pulse, pizzicato strings", "focused, neutral, intelligent, steady", "pizzicato, clean bed, gradual decrescendo", [3, 6]],
-  ["business", "Kiến thức", "Doanh nghiệp, hội thảo, đào tạo", "Trang nhã, không lấn người nói", [92, 118], "modern corporate, ambient piano", "professional, reliable, clean, balanced", "soft piano, low volume floor, clean stop", [3, 6]],
-  ["event", "Sự kiện", "Tổng kết sự kiện, lễ hội", "Ghép nhiều cảnh, tăng dần về cuối", [110, 128], "uplifting house, indie dance, cinematic pop", "celebratory, euphoric, warm, festive", "progressive build, anthem swell, resolve", [1, 3]],
+  ["business", "Kiến thức", "Doanh nghiệp, hội thảo, đào tạo", "Trang nhã, không lấn người nói", [92, 118], "modern corporate, ambient piano, emotional theme", "professional, reliable, clean, balanced", "soft piano, low volume floor, clean stop", [3, 6]],
+  ["event", "Sự kiện", "Tổng kết sự kiện, lễ hội", "Ghép nhiều cảnh, tăng dần về cuối", [110, 128], "uplifting house, indie dance, cinematic pop, epic orchestral", "celebratory, euphoric, warm, festive", "progressive build, anthem swell, resolve", [1, 3]],
   ["action", "Hành động", "Thể thao, tập luyện, hành động", "Cắt siêu nhanh, nhiều cú nhấn", [125, 150], "hybrid trailer, drum and bass, rock alternative, hard trap", "intense, gritty, powerful, relentless", "heavy percussion, fast risers, impact tail", [0.5, 2]]
 ].map(([id, group, name, cut, bpm, styles, mood, arrangement, shot]) => [id, { id, group, name, cut, bpm, styles: list(styles), mood: list(mood), arrangement: list(arrangement), ending_rules: ENDING_RULES, shot }]));
 
@@ -36,6 +36,12 @@ export const PROGS = {
   epic: { minor: 1, A: "0:m 8 5:m 10", B: "8 3 10 0:m", C: "0:m 8 3 10", K: "8 10 0:m" },
   neo: { minor: 1, A: "0:m9 8:M7 3 10:s4", B: "5:m7 0:m9 8:M7 7", C: "8:M7 10 0:m9 3:M7", K: "5:m7 7 0:m9" },
   noir: { minor: 1, A: "0:m9 5:m7 2:h 7:7", B: "8:M7 5:m7 2:h 7:7", C: "5:m7 10:13 3:M7 8:M7", K: "2:h 7:7 0:m9" },
+  /* Hòa âm nhạc phim. "7:m/10" là hợp âm thứ trên bậc 7 với bè trầm ở bậc 10: bè trầm đi xuống từng bậc như một tiếng thở dài. */
+  lament: { minor: 1, A: "0:m 7:m/10 8:M7 3/7", B: "5:m7 0:m/3 8:M7 7:s4", C: "8 10 3 0:m/3 8 10 0:m 7", K: "8:M7 10:s4 0:s2" },
+  saga: { minor: 1, A: "0:m 8 3 10", B: "5:m 0:m/3 8 7:s4", C: "8 10 0:m 3/7 8 10 5:m 7", K: "8 10 0:m" },
+  empire: { minor: 1, A: "0:5 0:m7 10/0 0:5", B: "0:m 10/0 5/0 0:m7", C: "0:m 10 5 0:m 3 10 5 0:m", K: "10/0 5:s2/0 0:5" },
+  letter: { minor: 0, A: "0 4:m/11 5:M7/9 5:m6/8", B: "9:m7 4:m/7 5:M7 7:s4", C: "5 7/5 4:m7 9:m 5 7 9:m 7", K: "5:M7 5:m6 0:s2" },
+  memory: { minor: 1, A: "0:m7 8:M7 3:s2 10:s2", B: "5:m7 0:m7 8:M7 10:s4", C: "8:M7 10 0:m7 3 8 10 0:m 10", K: "8:M7 10:s4 0:s2" },
   bossa: { minor: 0, A: "0:M9 2:7 2:m7 7:13", B: "5:M9 5:m6 4:m7 9:7", C: "2:m9 7:13 0:M9 9:7", K: "2:m9 7:13 0:69" },
   swing: { minor: 0, A: "0:69 9:7 2:m7 7:13", B: "5:M7 5:m6 0:69 9:7", C: "2:m9 7:13 4:m7 9:7", K: "2:m9 7:13 0:69" },
   zen: { minor: 0, A: "0:s2 9:m7 5:s2 0:s2", B: "9:m7 5:s2 2:m7 7:s4", C: "5:s2 0:s2 9:m7 7:s4", K: "5:s2 7:s4 0:s2" },
@@ -73,6 +79,11 @@ export const GROOVES = {
 /* Từng phong cách nói rõ nhạc cụ. keys: [nhạc cụ, kiểu đệm]; lead: giai điệu; pad: lớp nền; bass: lớp trầm; key: chủ âm (MIDI 48 = Đô). */
 const S = (groove, prog, key, keys, lead, pad, bass, more = {}) => ({ groove, prog, key, keys, lead, pad, bass, verb: 0.22, ...more });
 export const STYLES = {
+  "emotional theme": S("still", "lament", 50, ["soft", "roll"], "cello", ["legato"], "cellobass", { extra: "violin", verb: 0.44 }),
+  "epic orchestral": S("taiko", "saga", 50, ["cello", "ostinato"], "horn", ["legato", "choir"], "cellobass", { extra: "brass", verb: 0.42 }),
+  "ancient empire": S("still", "empire", 50, ["kalimba", "arp8"], "panflute", ["legato"], "cellobass", { extra: "ooh", verb: 0.46 }),
+  "intimate piano": S("still", "letter", 48, ["soft", "roll"], "piano", ["legato"], "cellobass", { extra: "violin", verb: 0.38 }),
+  "eastern memory": S("zen", "memory", 50, ["guzheng", "zen"], "violin", ["legato"], "cellobass", { extra: "ooh", verb: 0.46 }),
   "modern funk": S("funk", "funk", 52, ["clean", "chank"], "muted", ["rhodes"], "ebass", { extra: "brass", verb: 0.12 }),
   "nu-disco": S("disco", "disco", 48, ["rhodes", "stab"], "clean", ["warm", "strings"], "ebass", { extra: "strings", verb: 0.16 }),
   "electro-pop": S("four", "pop", 55, ["pluck", "arp8"], "bell", ["saws"], "synthbass", { extra: "pluck" }),

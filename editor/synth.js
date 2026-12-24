@@ -5,7 +5,8 @@ const RATE = 44100, hz = n => 440 * 2 ** ((n - 69) / 12), clamp = (v, lo, hi) =>
 /* Âm lượng, thời gian vào, thời gian tắt của từng nhạc cụ thu sẵn. */
 const PLAYER = {
   piano: [0.5, 0.002, 0.28], soft: [0.52, 0.004, 0.4], rhodes: [0.42, 0.003, 0.25], marimba: [0.46, 0.001, 0.5], vibes: [0.34, 0.002, 0.7], nylon: [0.5, 0.002, 0.3], steel: [0.42, 0.002, 0.3], muted: [0.44, 0.001, 0.2], clean: [0.4, 0.001, 0.14], drive: [0.24, 0.004, 0.2],
-  upright: [0.66, 0.002, 0.14], ebass: [0.6, 0.002, 0.1], strings: [0.26, 0.16, 0.6], violin: [0.3, 0.09, 0.45], cello: [0.4, 0.08, 0.5], pizz: [0.5, 0.001, 0.4], harp: [0.46, 0.001, 0.9], brass: [0.27, 0.03, 0.3], horn: [0.34, 0.07, 0.45], choir: [0.26, 0.2, 0.8], flute: [0.3, 0.05, 0.3], guzheng: [0.46, 0.001, 0.9], bamboo: [0.3, 0.05, 0.4], trumpet: [0.3, 0.03, 0.3], taiko: [0.75, 0.001, 0.8]
+  upright: [0.66, 0.002, 0.14], ebass: [0.6, 0.002, 0.1], strings: [0.26, 0.16, 0.6], violin: [0.3, 0.09, 0.45], cello: [0.4, 0.08, 0.5], pizz: [0.5, 0.001, 0.4], harp: [0.46, 0.001, 0.9], brass: [0.27, 0.03, 0.3], horn: [0.34, 0.07, 0.45], choir: [0.26, 0.2, 0.8], flute: [0.3, 0.05, 0.3], guzheng: [0.46, 0.001, 0.9], bamboo: [0.3, 0.05, 0.4], trumpet: [0.3, 0.03, 0.3], taiko: [0.75, 0.001, 0.8],
+  legato: [0.3, 0.28, 0.7], ooh: [0.26, 0.24, 0.8], tremolo: [0.26, 0.12, 0.5], panflute: [0.36, 0.05, 0.28], oboe: [0.3, 0.05, 0.26], kalimba: [0.5, 0.001, 0.7], dulcimer: [0.4, 0.001, 0.8], timpani: [0.7, 0.001, 0.9]
 };
 const DRUM = { kick: 0.95, snare: 0.62, clap: 0.5, rim: 0.5, hat: 0.34, open: 0.3, shaker: 0.4, tamb: 0.34, crash: 0.34, ride: 0.3, tomhi: 0.6, tomlo: 0.66, conga: 0.5, congalo: 0.5, block: 0.42, blocklo: 0.4, tri: 0.2, splash: 0.26, tap: 0.55, swirl: 0.4, cym: 0.4, bass: 0.9 };
 const SENDS = { pad: 0.55, tune: 0.42, low: 0.02, beat: 0.12, fx: 0.4 };
@@ -35,10 +36,19 @@ async function load(name, ctx) {
   job.catch(() => store.delete(name));
   return job;
 }
+/* Tiếng kéo và thổi được ngân dài hơn mẫu thu: nối vòng phần giữa bằng đoạn chồng mờ, để hợp âm không tắt giữa chừng. */
+const SUSTAIN = new Set(["legato", "strings", "violin", "cello", "horn", "brass", "choir", "ooh", "tremolo", "panflute", "oboe", "bamboo", "flute"]), long = new WeakMap();
+export function sustain(x, need, rate) {
+  if (x.length >= need) return x;
+  const from = Math.floor(x.length * 0.3), to = Math.floor(x.length * 0.8), fade = Math.floor(Math.min(0.5 * rate, (to - from) * 0.4)), body = to - from - fade, out = new Float32Array(need);
+  out.set(x.subarray(0, to));
+  for (let at = to - fade; at < need; at += body) for (let i = 0; i < body + fade && at + i < need; i++) { const q = Math.min(1, i / fade), v = x[from + i]; out[at + i] = i < fade ? out[at + i] * Math.cos(q * Math.PI / 2) + v * Math.sin(q * Math.PI / 2) : v; }
+  return out;
+}
 const nearest = (map, n) => { let best = null; for (const k of map.keys()) if (best === null || Math.abs(k - n) < Math.abs(best - n)) best = k; return best; };
 const bankOf = (l, i) => l === "beat" ? i.startsWith("taiko.") ? "taiko" : "drums" : BANK[i] ? i : null;
 
-export async function renderSong(song, { signal } = {}) {
+export async function renderSong(song, { signal, raw = false } = {}) {
   const ctx = new OfflineAudioContext(2, Math.ceil(song.total * RATE), RATE), need = [...new Set(song.events.map(e => bankOf(e.l, e.i)).filter(Boolean))], banks = new Map();
   await Promise.all(need.map(async n => { try { banks.set(n, await load(n, ctx)); } catch { banks.set(n, null); } }));
   if (signal?.aborted) return null;
@@ -61,7 +71,7 @@ export async function renderSong(song, { signal } = {}) {
   const echo = ctx.createDelay(2), back = gain(0.28), wet = gain(0.16 + sound.verb * 0.25, bus.tune), dull = filter("lowpass", 2400);
   echo.delayTime.value = Math.min(1.9, 45 / song.bpm); echo.connect(dull); dull.connect(back); back.connect(echo); dull.connect(wet);
   /* Âm lượng theo bốn chặng, giảm dần ở kết. */
-  const lift = { intro: 0.74, bodyA: 0.84, bodyB: 0.92, climax: 1.06, outro: 0.9 }, flat = song.controls.arc === "flat";
+  const lift = song.film ? { intro: 0.62, bodyA: 0.78, bodyB: 0.9, climax: 1.1, outro: 0.82 } : { intro: 0.74, bodyA: 0.84, bodyB: 0.92, climax: 1.06, outro: 0.9 }, flat = song.controls.arc === "flat";
   arc.gain.setValueAtTime(flat ? 0.88 : lift.intro, 0);
   for (const s of song.sections) { const v = flat ? 0.92 : lift[s.id]; arc.gain.setValueAtTime(arc.last ?? (flat ? 0.88 : lift.intro), Math.max(0, s.start - 0.12)); arc.gain.linearRampToValueAtTime(v, s.start + 0.02); arc.last = v; }
   arc.gain.setValueAtTime(arc.last, song.resolve);
@@ -92,11 +102,13 @@ export async function renderSong(song, { signal } = {}) {
     if (has) {
       const key = drum ? bank === "taiko" ? Number(e.i.slice(6)) : e.i : nearest(has, e.n), buffer = has.get(key);
       if (!buffer) continue;
-      const wide = ["strings", "choir"].includes(e.i) ? [-0.6, 0.6] : [e.p], [vol, attack, release] = drum ? [bank === "taiko" ? 0.8 : DRUM[e.i.split(".")[1]] ?? 0.4, 0, 0.2] : PLAYER[e.i];
+      const wide = ["strings", "choir", "legato", "ooh", "tremolo"].includes(e.i) ? [-0.6, 0.6] : [e.p], [vol, attack, release] = drum ? [bank === "taiko" ? 0.8 : DRUM[e.i.split(".")[1]] ?? 0.4, 0, 0.2] : PLAYER[e.i];
       wide.forEach((p, i) => {
         const pair = wide.length > 1, rate = (drum ? 1 : 2 ** ((e.n - key) / 12) * (pair ? 1 + (i ? 0.0032 : -0.0032) : 1)) * buffer.sampleRate / RATE, room = buffer.length / buffer.sampleRate / rate;
         /* Đánh nhẹ thì tiếng tối hơn, đánh mạnh thì sáng hơn, như nhạc cụ thật. */
-        lay(to, send, buffer.getChannelData(0), { t: e.t, rate, vol: vol * e.v ** 1.25 * (pair ? 0.72 : 1), attack, release, hold: drum ? room : Math.min(e.d, Math.max(0.05, room - release * 1.2)), pan: p, skip: pair && i ? 0.031 : 0, dark: drum ? 7000 + 11000 * e.v : clamp((e.i === "soft" ? 1400 : 3200) + 12000 * e.v ** 1.4 + hz(e.n) * 2, 900, 18000) });
+        let x = buffer.getChannelData(0), space = room;
+        if (!drum && SUSTAIN.has(e.i) && song.film && e.d > room - release * 1.2) { const need = Math.ceil((e.d + release * 2.6 + 0.2) * rate * RATE); if ((long.get(buffer)?.length || 0) < need) long.set(buffer, sustain(x, need, buffer.sampleRate)); x = long.get(buffer); space = x.length / RATE / rate; }
+        lay(to, send, x, { shape: e.s, vib: e.vib, bend: e.bend, phase: e.t * 7 + i, t: e.t, rate, vol: vol * e.v ** 1.25 * (pair ? 0.72 : 1), attack: e.a ?? attack, release, hold: drum ? space : Math.min(e.d, Math.max(0.05, space - release * 1.2)), pan: p, skip: pair && i ? 0.031 : 0, dark: drum ? 7000 + 11000 * e.v : clamp((e.i === "soft" ? 1400 : 3200) + 12000 * e.v ** 1.4 + hz(e.n) * 2, 900, 18000) });
       });
     } else if (!drum) {
       const kind = VOICE_NAMES.has(e.i) ? e.i : e.l === "pad" ? "warm" : e.l === "low" ? "synthbass" : "pluck", d = Math.ceil(e.d * 20) / 20, v = Math.max(0.1, Math.round(e.v * 8) / 8), id = [kind, e.n, d, v].join();
@@ -111,23 +123,28 @@ export async function renderSong(song, { signal } = {}) {
   if (sound.dusty) { const b = ctx.createBuffer(1, RATE * 4, RATE), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (rand() - 0.5) * 0.012 + (rand() < 0.00012 ? (rand() - 0.5) * 0.6 : 0); const s = ctx.createBufferSource(), f = filter("bandpass", 2400, 0.4); s.buffer = b; s.loop = true; s.connect(f); f.connect(gain(0.35, arc)); s.start(0); s.stop(song.total); }
   const out = await ctx.startRendering();
   if (signal?.aborted) return null;
+  if (raw) return out;
   balance(out, song);
   const even = await tone(out, song);
   master(even, -25 + 10 * space);
   return Object.assign(even, { missing });
 }
 /* Đặt một nốt vào rãnh: đổi cao độ, lọc sáng tối, vào ra mềm, đặt trái phải. */
-function lay(to, send, x, { t, rate, vol, attack, release, hold, pan, skip, dark }) {
+function lay(to, send, x, { t, rate, vol, attack, release, hold, pan, skip, dark, shape = null, vib = 0, bend = 0, phase = 0 }) {
   const from = Math.round(t * RATE), end = to[0].length, len = Math.min(end - from, Math.floor((x.length - 3 - skip * RATE) / rate), Math.floor((hold + release * 2.4) * RATE)), side = (clamp(pan, -1, 1) + 1) * Math.PI / 4, left = to.length > 1 ? Math.cos(side) * 1.2 * vol : vol, right = Math.sin(side) * 1.2 * vol, L = to[0], R = to[1];
   const up = attack > 0.01 ? Math.min(attack, hold * 0.5) * RATE : 0, off = Math.max(hold, attack) * RATE, fall = Math.exp(-3 / (release * RATE)), k = dark ? 1 - Math.exp(-2 * Math.PI * Math.min(dark, 20000) / RATE) : 1;
-  let pos = skip * RATE, env = 1, low = 0;
-  for (let i = 0; i < len; i++, pos += rate) {
+  let pos = skip * RATE, env = 1, low = 0, turn = 1, swell = 1;
+  const live = vib || bend, body = Math.max(1, hold * RATE);
+  for (let i = 0; i < len; i++, pos += rate * turn) {
+    /* Sắc thái: tiếng dâng hoặc lắng ngay trong một nốt, rung vào muộn, luyến từ dưới lên. */
+    if (i % 32 === 0) { const s = i / RATE; if (shape) swell = shape[0] + (shape[1] - shape[0]) * Math.min(1, i / body); if (live) turn = 2 ** ((vib * Math.min(1, Math.max(0, (s - 0.28) / 0.5)) * Math.sin(2 * Math.PI * 5.1 * s + phase) + bend * Math.exp(-s / 0.055)) / 1200); }
+    if (pos >= x.length - 3) break;
     const n = pos | 0, f = pos - n, a = x[n], b = x[n + 1], c0 = x[n ? n - 1 : 0], d = x[n + 2];
     /* Nội suy bậc ba để tiếng không bị đục khi đổi cao độ. */
     const s = a + 0.5 * f * (b - c0 + f * (2 * c0 - 5 * a + 4 * b - d + f * (3 * (a - b) + d - c0)));
     if (i > off) env *= fall;
     low += k * (s - low);
-    const v = low * env * (i < up ? i / up : 1) * (len - i < 200 ? (len - i) / 200 : 1);
+    const v = low * env * swell * (i < up ? i / up : 1) * (len - i < 200 ? (len - i) / 200 : 1);
     L[from + i] += v * left;
     if (R) R[from + i] += v * right;
     if (send) send[from + i] += v * vol;
@@ -162,9 +179,9 @@ function hall(ctx, seconds, rand) {
   return b;
 }
 /* Độ to từng chặng theo kiểu diễn biến năng lượng, tính bằng dB so với cao trào. */
-const ARC = { flat: { intro: -4, bodyA: -1.5, bodyB: -1, climax: 0, outro: -2.5 }, build: { intro: -10, bodyA: -4.5, bodyB: -2.2, climax: 0, outro: -4 }, climax: { intro: -11, bodyA: -6, bodyB: -4, climax: 0, outro: -5 } };
+const ARC = { flat: { intro: -4, bodyA: -1.5, bodyB: -1, climax: 0, outro: -2.5 }, build: { intro: -10, bodyA: -4.5, bodyB: -2.2, climax: 0, outro: -4 }, climax: { intro: -11, bodyA: -6, bodyB: -4, climax: 0, outro: -5 }, film: { intro: -12, bodyA: -7, bodyB: -3.6, climax: 0, outro: -6 } };
 function balance(buffer, song) {
-  const x = [0, 1].map(c => buffer.getChannelData(c)), r = buffer.sampleRate, want = ARC[song.controls.arc] || ARC.build, power = s => { let sum = 0, n = 0; const to = Math.min(x[0].length, Math.floor(Math.min(s.end, song.resolve + 0.4) * r)); for (let i = Math.floor(s.start * r); i < to; i += 3) { sum += x[0][i] ** 2 + x[1][i] ** 2; n++; } return 10 * Math.log10(sum / Math.max(1, n) + 1e-9); };
+  const x = [0, 1].map(c => buffer.getChannelData(c)), r = buffer.sampleRate, want = song.film && song.controls.arc !== "flat" ? ARC.film : ARC[song.controls.arc] || ARC.build, power = s => { let sum = 0, n = 0; const to = Math.min(x[0].length, Math.floor(Math.min(s.end, song.resolve + 0.4) * r)); for (let i = Math.floor(s.start * r); i < to; i += 3) { sum += x[0][i] ** 2 + x[1][i] ** 2; n++; } return 10 * Math.log10(sum / Math.max(1, n) + 1e-9); };
   const got = song.sections.map(power), peak = got[song.sections.findIndex(s => s.id === "climax")] ?? Math.max(...got), fix = song.sections.map((s, i) => clamp((want[s.id] - (got[i] - peak)) * 0.85, -8, 14));
   /* Đổi độ to trong một phần tư giây quanh ranh giới để không nghe bậc thang. */
   for (const [i, s] of song.sections.entries()) {
@@ -173,7 +190,7 @@ function balance(buffer, song) {
   }
 }
 /* Cân dải tần: đo phổ rồi chỉnh nhẹ về dáng của một bản phối cân đối, chừa dải thoại khi làm nền. */
-const EDGES = [25, 60, 150, 400, 1000, 2500, 6000, 15000], SHAPE = { bright: [-11, -5, -7, -8, -10.5, -14, -18], calm: [-14, -7.5, -4.5, -6.5, -11, -17, -24] };
+const EDGES = [25, 60, 150, 400, 1000, 2500, 6000, 15000], SHAPE = { bright: [-11, -5, -7, -8, -10.5, -14, -18], calm: [-14, -7.5, -4.5, -6.5, -11, -17, -24], film: [-13.5, -7.5, -5, -6.3, -9.3, -14, -20] };
 export function spectrum(buffer, frames = 90) {
   const N = 4096, x = [0, 1].map(c => buffer.getChannelData(c)), out = new Float64Array(EDGES.length - 1), step = Math.max(1, Math.floor((buffer.length - N) / frames)), re = new Float64Array(N), im = new Float64Array(N);
   for (let at = 0; at + N <= buffer.length; at += step) {
@@ -190,7 +207,7 @@ function fft(re, im) {
   for (let len = 2; len <= n; len <<= 1) { const a = -2 * Math.PI / len, wr = Math.cos(a), wi = Math.sin(a); for (let i = 0; i < n; i += len) { let cr = 1, ci = 0; for (let k = 0; k < len / 2; k++) { const p = i + k, q = p + len / 2, tr = re[q] * cr - im[q] * ci, ti = re[q] * ci + im[q] * cr; re[q] = re[p] - tr; im[q] = im[p] - ti; re[p] += tr; im[p] += ti; const t = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = t; } } }
 }
 async function tone(buffer, song) {
-  const calm = song.bpm < 84 || song.sound.dusty || song.sound.verb > 0.38, now = spectrum(buffer), space = song.controls.space / 100, want = SHAPE[calm ? "calm" : "bright"].map((v, i) => v - (i === 4 ? 5 : i === 3 ? 2 : 0) * Math.max(0, 1 - space * 1.8)), diff = want.map((v, i) => v - now[i]), centre = diff.slice(1, 5).reduce((a, b) => a + b, 0) / 4;
+  const calm = song.film || song.bpm < 84 || song.sound.dusty || song.sound.verb > 0.38, now = spectrum(buffer), space = song.controls.space / 100, want = SHAPE[song.film ? "film" : calm ? "calm" : "bright"].map((v, i) => v - (i === 4 ? 5 : i === 3 ? 2 : 0) * Math.max(0, 1 - space * 1.8)), diff = want.map((v, i) => v - now[i]), centre = diff.slice(1, 5).reduce((a, b) => a + b, 0) / 4;
   const ctx = new OfflineAudioContext(2, buffer.length, buffer.sampleRate), src = ctx.createBufferSource();
   src.buffer = buffer;
   let node = src;

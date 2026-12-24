@@ -19,6 +19,12 @@ Mở ứng dụng: https://chungvu2505-prog.github.io/LisCine/
 - iPad: nút lưu mở bảng Chia sẻ (Lưu vào Tệp, Lưu video). Máy tính: lưu về thư mục Tải về hoặc chọn nơi lưu. Bản vừa xuất được giữ lại trên máy cho tới lần xuất sau.
 - Bộ mã hóa AAC, MP3 và GIF chạy trong trình duyệt, giấy phép ở `vendor/`.
 
+## Ổn định hình và nhạc phim (v85)
+
+- **Ổn định hình:** đo đường máy từng khung, làm mượt rồi crop vừa đủ để che mép. Ba mức ở thẻ Cảnh; dựng tự động có nút Chống rung.
+- **Nhạc phim:** năm phong cách có chủ đề riêng, dàn nhạc vào dần, nín lặng trước cao trào, cường độ theo cảm xúc từng cảnh.
+- Cách làm: [docs/on-dinh-hinh-va-nhac-phim.md](docs/on-dinh-hinh-va-nhac-phim.md).
+
 ## Giao diện gọn và bộ luật dựng (v84)
 
 - Cột phải chia bốn thẻ biểu tượng: Tự dựng, Kịch bản, Đánh giá, Cảnh. Chạm một cảnh thì mở thẻ Cảnh.

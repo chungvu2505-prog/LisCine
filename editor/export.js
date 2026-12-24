@@ -203,22 +203,22 @@ export function initExport(api) {
       const src = await inputs.get(file.id);
       if (!src) return null;
       const { track, first } = src, wide = track.displayWidth, k = Math.min(1, most / Math.max(wide, track.displayHeight));
-      return new mb.CanvasSink(track, { width: Math.max(2, Math.round(wide * k)), poolSize: 3 }).canvasesAtTimestamps(wants.get(c.id).map(s => s + first));
+      return { first, it: new mb.CanvasSink(track, { width: Math.max(2, Math.round(wide * k)), poolSize: 3 }).canvasesAtTimestamps(wants.get(c.id).map(s => s + first)) };
     }
     return {
       async next(c, old) {
         const now = [c, old].filter(x => x?.kind === "video");
-        for (const [id, it] of lanes) if (!now.some(x => x.id === id)) { lanes.delete(id); preview.feed.delete(id); it?.return?.().catch?.(() => {}); }
+        for (const [id, it] of lanes) if (!now.some(x => x.id === id)) { lanes.delete(id); preview.feed.delete(id); it?.it.return?.().catch?.(() => {}); }
         for (const x of now) {
           if (!lanes.has(x.id)) lanes.set(x.id, await lane(x).catch(() => null));
           const it = lanes.get(x.id);
           if (!it) continue;
-          try { const { value, done } = await it.next(); if (value) preview.feed.set(x.id, value.canvas); else if (done || !preview.feed.has(x.id)) throw new Error("hết khung"); }
+          try { const { value, done } = await it.it.next(); if (value) { value.canvas.at = value.timestamp - it.first; preview.feed.set(x.id, value.canvas); } else if (done || !preview.feed.has(x.id)) throw new Error("hết khung"); }
           catch { lanes.set(x.id, null); preview.feed.delete(x.id); }
         }
         return now.every(x => preview.feed.has(x.id));
       },
-      close() { for (const it of lanes.values()) it?.return?.().catch?.(() => {}); preview.feed.clear(); for (const p of inputs.values()) p.then(s => s?.input.dispose?.()); }
+      close() { for (const it of lanes.values()) it?.it.return?.().catch?.(() => {}); preview.feed.clear(); for (const p of inputs.values()) p.then(s => s?.input.dispose?.()); }
     };
   }
   /* Vẽ lần lượt mọi khung ở cỡ và tốc độ cho trước, giao từng khung cho take(t, i). */
