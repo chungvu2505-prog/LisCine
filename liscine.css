@@ -284,3 +284,8 @@ dialog{padding:13px;font-size:12.5px}dialog h2{font-size:15px;margin-bottom:7px}
 .looks{display:flex;gap:5px;overflow-x:auto;margin:6px 0}.looks:empty{display:none}.looks .chip{flex:none;max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10.5px;min-height:30px;padding:0 9px}
 .follow{margin:6px 0;padding:0;list-style:none;font-size:11px;line-height:1.4}.follow li{padding:6px 0;border-top:1px solid var(--line)}.follow-file{display:flex;align-items:center;gap:6px;margin-top:4px}.follow-file i{flex:0 0 44px;height:28px;border-radius:3px;background:var(--card) center/cover}.follow-file span{flex:1;min-width:0;display:grid}.follow-file small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dim);font-size:10px}.follow-file select{width:84px;min-height:30px;font-size:11px}
 @media(max-width:940px){.studio{--bottom:296px}}
+
+/* v87: bảng nhạc */
+.music-map{display:block;width:100%;height:auto;margin:4px 0;border-radius:4px;background:#0f1a17}.music-map rect{fill:#1f7a61}.music-map .c{stroke:#ffd166;stroke-width:1.2}.music-map .t{stroke:#ff8fa3;stroke-width:1.6}
+.turns,.songs{display:flex;flex-wrap:wrap;gap:4px;margin:5px 0}.turns .chip,.songs .chip{min-height:30px;padding:0 8px;font-size:10.5px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.song-marks{position:absolute;inset:0;pointer-events:none}.song-marks i{position:absolute;bottom:0;width:1px;height:9px;background:#ffd166}.song-marks b{position:absolute;top:14px;bottom:0;width:2px;background:#ff8fa3}

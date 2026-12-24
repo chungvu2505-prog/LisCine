@@ -88,7 +88,7 @@ export function cameraPath(steps, dt) {
     const vx = x / m / dt, vy = y / m / dt, vz = z / m / dt, speed = Math.hypot(vx, vy), one = Math.hypot(x, y) / Math.max(1e-6, ax), oz = Math.abs(z) / Math.max(1e-6, az), tremble = Math.sqrt(run / m) / Math.sqrt(dt / 0.1);
     const going = speed > 3 && one > 0.62, zooming = Math.abs(vz) > 2.2 && oz > 0.55 && Math.abs(vz) * 1.6 > speed, limit = 0.75 + 0.045 * speed;
     const cam = tremble > limit * 1.7 ? "shake" : speed > 95 && one > 0.7 ? "whip" : zooming ? (vz > 0 ? "in" : "out") : going ? (Math.abs(vx) > Math.abs(vy) ? (vx > 0 ? "left" : "right") : vy > 0 ? "up" : "down") : speed < 2.5 && tremble < 0.4 ? "still" : "hand";
-    out.push({ cam, vx, vy, vz, speed: Math.hypot(gx[i], gy[i]) / dt, tremble, steady: 1 / (1 + (tremble / limit) ** 1.8) });
+    out.push({ cam, vx, vy, vz, speed: Math.hypot(gx[i], gy[i]) / dt, ux: gx[i] / dt, uy: gy[i] / dt, tremble, steady: 1 / (1 + (tremble / limit) ** 1.8) });
   }
   /* Trôi vài phần trăm khung trong nửa giây chỉ là tay chưa vững. Cú máy thật phải kéo dài và đi được một quãng. */
   for (let i = 0; i < n;) {
