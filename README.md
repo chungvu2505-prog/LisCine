@@ -10,7 +10,8 @@ Mở ứng dụng: https://chungvu2505-prog.github.io/LisCine/
 ## Dựng tự động theo kịch bản (v81)
 - LisCine xem từng khung của mọi file, nhận ra cú lia, đẩy, kéo máy có chủ ý (khác với rung tay), cỡ cảnh, nét mặt, ánh mắt, đỉnh hành động.
 - Chưa có kịch bản thì tự viết: 16 thể loại, mỗi thể loại 5 phần. Có thể xem và sửa kịch bản trước khi dựng.
-- Từng cảnh được chọn theo vai trò trong kịch bản và cách nối với cảnh bên cạnh. Chuyển cảnh, hiệu ứng, tốc độ đều có lý do; quay ít khung mỗi giây thì không làm chậm quá mức.
+- Từ v82, tự động dựng tạm thời chỉ cắt thẳng: không tự thêm chuyển cảnh và tiếng động. Hai thứ này vẫn thêm bằng tay được. Bật lại ở hằng số `AUTO` trong `editor/auto.js`.
+- Từng cảnh được chọn theo vai trò trong kịch bản và cách nối với cảnh bên cạnh. Hiệu ứng, tốc độ đều có lý do; quay ít khung mỗi giây thì không làm chậm quá mức.
 - Mã nguồn: `editor/director.js`, `editor/styles.js`. Căn cứ: Murch; arXiv 2511.02505; arXiv 1907.07345; Leake và cộng sự, Stanford 2017.
 
 ## Xuất file (v80)

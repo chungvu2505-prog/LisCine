@@ -42,12 +42,12 @@ test("học mẫu, xếp cảnh đúng phách, có nhạc, mốc nhịp, ghi ch�
 test("thanh trượt tự động thay đổi bản dựng", async ({ page }) => {
   await prepare(page);
   await setRange(page, "#auto-match", 0);
-  await setRange(page, "#auto-rate", 100);
   await setRange(page, "#auto-vfx", 0);
   await run(page);
   const s = await starts(page);
   for (let i = 1; i < s.length; i++) expect(Math.abs(s[i] - s[i - 1] - 1)).toBeLessThan(0.08);
-  await expect(page.locator('.badges b[title]:not(.fx):not(.rp)')).toHaveCount(4);
+  await expect(page.locator('.badges b[title]:not(.fx):not(.rp)')).toHaveCount(0);
+  for (const id of ["#auto-rate", "#auto-sfx", "#autoTransition"]) await expect(page.locator(id)).toBeHidden();
   await expect(page.locator(".badges .fx")).toHaveCount(0);
 });
 test("AI chọn cảnh, nhận hiệu ứng, gắn nhãn, viết chữ; mã không nằm trong dự án", async ({ page }) => {
@@ -148,7 +148,7 @@ test("bỏ, đổi file quay và video mẫu; hoàn tác và tải lại trang �
 
 const mode = async (page, m) => page.locator(`[data-mode="${m}"]`).click();
 const audioTrack = page => page.locator('[data-track="s1"] .clip');
-test("cắt điện ảnh không cần video mẫu: bỏ đoạn thừa, uốn tốc độ, tiếng động, chữ tôi nhập, phát trọn vẹn", async ({ page }) => {
+test("cắt điện ảnh không cần video mẫu: bỏ đoạn thừa, uốn tốc độ, cắt thẳng, không tự thêm tiếng động, chữ tôi nhập, phát trọn vẹn", async ({ page }) => {
   await open(page);
   await page.locator("#editorFiles").setInputFiles(["clip-c.webm", "clip-d.webm"].map(fixture));
   await expect(clips(page)).toHaveCount(2);
@@ -162,11 +162,11 @@ test("cắt điện ảnh không cần video mẫu: bỏ đoạn thừa, uốn t
   await key.click();
   await expect(key).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("#autoReport")).toContainText(/quá tối: [1-3]\.\d giây/);
-  await expect(page.locator("#autoReport")).toContainText(/[1-9]\d* cảnh uốn tốc độ, [1-9]\d* tiếng động/);
+  await expect(page.locator("#autoReport")).toContainText(/[1-9]\d* cảnh uốn tốc độ\./);
   expect(await track(page, "v1").count()).toBeGreaterThan(3);
   await expect(track(page, "t1")).toHaveCount(3);
   await expect(track(page, "t1").first()).toContainText("CÀ PHÊ RANG MỘC");
-  expect(await audioTrack(page).count()).toBeGreaterThan(0);
+  await expect(audioTrack(page)).toHaveCount(0);
   /* Kịch bản AI tự viết hiện ra, đủ phần và có lý do cho từng cảnh. */
   expect(await page.locator("#scriptBox .part").count()).toBeGreaterThan(3);
   await expect(page.locator("#scriptBox li").first()).toContainText(/cảnh|Cận/);
@@ -174,6 +174,7 @@ test("cắt điện ảnh không cần video mẫu: bỏ đoạn thừa, uốn t
   /* Không cảnh nào rơi vào 2 giây đầu bị đen của clip-d. */
   const project = await saved(page), dark = project.files.find(f => f.name === "clip-d.webm").id;
   for (const c of project.clips.filter(c => c.fileId === dark)) expect(c.sourceIn).toBeGreaterThan(1.97);
+  expect(project.clips.filter(c => c.kind === "video" && c.transition !== "none")).toHaveLength(0);
   for (const c of project.clips.filter(c => c.kind === "video")) expect(c.sourceOut).toBeLessThanOrEqual(6.1);
   const length = Math.max(...project.clips.map(c => c.start + c.duration));
   const began = Date.now();
@@ -219,7 +220,7 @@ test("thêm và đổi tiếng động bằng tay", async ({ page }) => {
   await page.locator("#clipSfx").selectOption("boom");
   await expect(audioTrack(page)).toContainText("Trầm điện ảnh");
 });
-test("AI cắt cảm xúc: gửi quy tắc theo loại video, dùng điểm cảm xúc, uốn, tiếng động và chữ AI viết", async ({ page }) => {
+test("AI cắt cảm xúc: gửi quy tắc theo loại video, dùng điểm cảm xúc, uốn và chữ AI viết, không chèn tiếng động", async ({ page }) => {
   await open(page);
   await page.locator("#editorFiles").setInputFiles(["clip-a.webm", "clip-c.webm"].map(fixture));
   await expect(clips(page)).toHaveCount(2);
@@ -231,7 +232,7 @@ test("AI cắt cảm xúc: gửi quy tắc theo loại video, dùng điểm cả
   for (const x of ["Walter Murch", "Không có video mẫu", "Điện ảnh, kể chuyện có chiều sâu", "không bịa"]) expect(ask).toContain(x);
   await expect(page.locator("#autoReport")).toContainText("AI thấy thừa");
   await expect(track(page, "t1")).toContainText("ĐÊM CUỐI Ở PHỐ CŨ");
-  await expect(audioTrack(page).first()).toContainText("Nhịp tim");
+  await expect(audioTrack(page)).toHaveCount(0);
   await expect(track(page, "v1").filter({ hasText: "∿" })).toHaveCount(1);
   for (const c of await track(page, "v1").all()) await expect(c).toContainText("clip-c");
 });
@@ -317,7 +318,7 @@ test("kịch bản: viết trước, sửa rồi dựng theo; 16 thể loại; c
   const why = async () => ((await saved(page)).clips.filter(c => c.kind === "video").sort((a, b) => a.start - b.start).map(c => c.why?.match(/Cảnh \d+, ([^:]+):/)?.[1]));
   await expect.poll(async () => [...new Set(await why())][0], { timeout: 8000 }).toBe("Từng chi tiết");
   await expect(track(page, "a1")).toContainText("spa ambient");
-  await setRange(page, "#auto-rate", 0);
+  await setRange(page, "#auto-vfx", 0);
   await expect(page.locator("#autoSmart")).not.toBeChecked();
   await run(page);
   await expect.poll(async () => (await saved(page)).clips.filter(c => c.kind === "video" && c.transition !== "none").length, { timeout: 8000 }).toBe(0);
