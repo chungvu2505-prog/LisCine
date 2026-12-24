@@ -5,13 +5,13 @@ export const SegmentAnalysis = { ...HEAD("segment-analysis", "SegmentAnalysis"),
   version: { const: 1 }, files: list(box({ file_id: S, name: S, duration: N, segments: list(box({ id: { type: "string", pattern: "^C\\d+\\.\\d+$" }, from: N, to: N, label: { enum: ["KEEP", "CUT", "HIGHLIGHT"] }, confidence: P, reasons: { ...list(S), minItems: 1, maxItems: 3 }, score: P, shot: S, by: { enum: ["ai", "user"] } }, ["id", "from", "to", "label", "confidence", "reasons", "score", "by"])) }))
 }) };
 export const EditDecisionList = { ...HEAD("edit-decision-list", "EditDecisionList"), ...box({
-  version: { const: 1 }, genre: S, duration: N, bpm: N, judge: box({ total: P, criteria: { type: "object", additionalProperties: P }, retention_estimate: list(P), versions_tried: N }), events: list(box({
+  version: { const: 1 }, genre: S, duration: N, bpm: N, judge: box({ total: P, criteria: { type: "object", additionalProperties: P }, ruleset_id: S, rule_notes: list(box({ rule: S, at: N, text: S })), retention_estimate: list(P), versions_tried: N }), events: list(box({
     id: { type: "string", pattern: "^S\\d+$" }, file_id: S, file_name: S, source_in: N, source_out: N, record_in: N, record_out: N, speed: { type: "number", exclusiveMinimum: 0 }, role: S, reason: S, locked: { type: "boolean" }, by: { enum: ["ai", "user"] }
   }))
 }, ["version", "genre", "duration", "events"]) };
 export const CinemaScript = { ...HEAD("cinema-script", "CinemaScript"), ...box({
   version: { const: 1 }, title: S, genre: S, logline: S, cues: list(box({
-    id: { type: "string", pattern: "^L\\d+$" }, role: S, shots: { ...list({ type: "string", pattern: "^S\\d+$" }), minItems: 1 }, start: N, end: N, text: S, emphasis: list(S), pause_before: N, pause_after: N, spoken_seconds: N, syllables: N, max_syllables: N, tone: S, size: S, angle: S, camera: S, by: { enum: ["ai", "user", ""] }
+    id: { type: "string", pattern: "^L\\d+$" }, role: S, shots: { ...list({ type: "string", pattern: "^S\\d+$" }), minItems: 1 }, start: N, end: N, text: S, teleprompter: S, emphasis: list(S), pause_before: N, pause_after: N, spoken_seconds: N, syllables: N, max_syllables: N, tone: S, size: S, angle: S, camera: S, by: { enum: ["ai", "user", ""] }
   }))
 }) };
 /* Bộ kiểm nhỏ, đủ cho các từ khóa dùng ở trên. Trả về danh sách lỗi, rỗng là đạt. */

@@ -19,9 +19,15 @@ Mở ứng dụng: https://chungvu2505-prog.github.io/LisCine/
 - iPad: nút lưu mở bảng Chia sẻ (Lưu vào Tệp, Lưu video). Máy tính: lưu về thư mục Tải về hoặc chọn nơi lưu. Bản vừa xuất được giữ lại trên máy cho tới lần xuất sau.
 - Bộ mã hóa AAC, MP3 và GIF chạy trong trình duyệt, giấy phép ở `vendor/`.
 
+## Giao diện gọn và bộ luật dựng (v84)
+
+- Cột phải chia bốn thẻ biểu tượng: Tự dựng, Kịch bản, Đánh giá, Cảnh. Chạm một cảnh thì mở thẻ Cảnh.
+- Bộ luật mặc định: `rules/cinema_v1_anti_slop.json`. Dán JSON khác ở thẻ Đánh giá để dạy máy cách chấm khác.
+- Mỗi file quay có nhãn Hay, Được, Dở kèm lý do.
+
 ## AI giải thích và học từ bạn (v83)
 
-- **Giám khảo:** máy dựng thử nhiều bản, chấm 8 tiêu chí có công thức, giữ bản cao điểm nhất và chỉ ra chỗ dễ chán.
+- **Giám khảo:** máy dựng thử nhiều bản, chấm 6 tiêu chí theo bộ luật, giữ bản cao điểm nhất và chỉ ra chỗ dễ chán.
 - **Nhãn từng đoạn:** Đắt, Giữ, Bỏ kèm độ chắc và lý do. Đổi nhãn thì lần dựng sau theo bạn.
 - **Lời dẫn:** mỗi phần có số giây, chỗ nghỉ, chữ cần nhấn, cỡ cảnh; AI không được tự viết mốc giờ.
 - **Học:** bỏ cảnh, đổi cảnh, rút ngắn, 👍, 👎 đều thành bài học, lưu trên thiết bị, kiểm chéo rồi mới áp dụng.

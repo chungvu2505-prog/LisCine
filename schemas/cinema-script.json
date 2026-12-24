@@ -47,6 +47,9 @@
           "text": {
             "type": "string"
           },
+          "teleprompter": {
+            "type": "string"
+          },
           "emphasis": {
             "type": "array",
             "items": {
@@ -100,6 +103,7 @@
           "start",
           "end",
           "text",
+          "teleprompter",
           "emphasis",
           "pause_before",
           "pause_after",

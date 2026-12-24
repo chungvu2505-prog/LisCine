@@ -204,7 +204,7 @@ async function analyzeDense(url, blob, duration, progress, signal) {
   }
   const path = cameraPath(shifts, step);
   list.forEach((s, i) => { s.steady = path[i].steady; s.cam = path[i].cam; s.go = path[i].speed; });
-  return { thumbs, moments: findMoments(list.filter((_, i) => i % 2 === 0), duration), ...(rate && { fps: Math.round(rate) }), seen: 7 };
+  return { thumbs, moments: findMoments(list.filter((_, i) => i % 2 === 0), duration), ...(rate && { fps: Math.round(rate) }), seen: 8 };
 }
 /* Soi từng khung quanh vài mốc của một clip. Trả về cho mỗi mốc danh sách {d, change, sharp}. */
 export async function closeLook(url, marks, signal, tick = () => {}) {

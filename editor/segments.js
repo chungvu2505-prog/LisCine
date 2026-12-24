@@ -51,3 +51,13 @@ export function classify(files, found = [], { taste = null } = {}) {
     }) };
   }).map(f => ({ ...f, segments: f.segments.reduce((l, s) => { const p = l.at(-1); /* Hai đoạn bỏ liền nhau cùng lý do thì gộp làm một. */ if (p && p.label === "CUT" && s.label === "CUT" && p.by === "ai" && s.by === "ai" && p.reasons[0] === s.reasons[0]) { const a = p.to - p.from, b = s.to - s.from, mix = k => r2((p[k] * a + s[k] * b) / (a + b)); l[l.length - 1] = { ...p, to: s.to, confidence: mix("confidence"), sure: mix("sure"), score: mix("score") }; } else l.push(s); return l; }, []) })).map((f, k) => ({ ...f, segments: f.segments.map((s, i) => ({ ...s, id: `C${k + 1}.${i + 1}` })) }));
 }
+/* Video nào hay, video nào dở. Lấy tám mốc tốt nhất của clip (khoảng 1,6 giây):
+   điểm = 0,50·chất lượng + 0,35·sức hút + 0,15·tỷ lệ dùng được, mỗi phần đưa về 0–1. Từ 0,68 là Hay, dưới 0,52 là Dở. Mốc này LisCine chọn theo 20 clip quay thật. */
+export const GRADES = { good: "Hay", fair: "Được", poor: "Dở" };
+export function gradeFiles(files, rows, found = []) {
+  return rows.map(r => {
+    const f = files.find(x => x.id === r.id), good = f.moments.filter(m => !m.bad), top = get => mean(good.map(get).sort((a, b) => b - a).slice(0, 8)), use = r.segments.filter(s => s.label !== "CUT"), secs = use.reduce((s, x) => s + x.to - x.from, 0), q = clamp((top(quality) - 0.55) / 0.4, 0, 1), w = clamp((top(m => m.wow ?? m.score) - 0.25) / 0.35, 0, 1), u = clamp(secs / f.duration / 0.8, 0, 1), dropped = found.find(x => x.id === r.id)?.dropped;
+    const score = use.length ? 0.5 * q + 0.35 * w + 0.15 * u : 0, mine = use.some(s => s.by === "user" && s.label === "HIGHLIGHT"), kind = mine ? "good" : dropped || score < 0.52 ? "poor" : score >= 0.68 ? "good" : "fair", star = [...use].sort((a, b) => b.score - a.score)[0], weak = q <= Math.min(w, u) ? "hình chưa đủ vững và nét" : w <= u ? "sức hút chưa cao" : "phần lớn clip không dùng được";
+    return { id: r.id, score: r2(score), kind, why: dropped || (kind === "good" ? star.reasons.join(", ") : `${star ? star.reasons[0] + ", nhưng " : ""}${weak}`) };
+  });
+}

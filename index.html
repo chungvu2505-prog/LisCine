@@ -1,43 +1,43 @@
 <!doctype html>
-<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0E0F12"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="description" content="LisCine: tiền kỳ, dựng phim theo mẫu và chỉnh màu thông minh, chạy ngay trên trình duyệt."><title>LisCine · Làm phim và hậu kỳ</title><link rel="icon" href="assets/logo/favicon.png"><link rel="apple-touch-icon" href="assets/logo/icon-180.png"><link rel="manifest" href="manifest.webmanifest"><link rel="stylesheet" href="liscine.css"></head>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0E0F12"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="description" content="LisCine: tiền kỳ, dựng phim theo mẫu và chỉnh màu thông minh, chạy ngay trên trình duyệt."><title>LisCine · Làm phim và hậu kỳ</title><link rel="icon" href="assets/logo/favicon.png"><link rel="apple-touch-icon" href="assets/logo/icon-180.png"><link rel="manifest" href="manifest.webmanifest"><link rel="stylesheet" href="liscine.css"></head>
 <body data-step="1">
 <header class="top" id="topBar">
-  <img class="logo" src="assets/logo/mark.png" width="38" height="38" alt=""><strong class="brand">LisCine</strong>
+  <img class="logo" src="assets/logo/mark.png" width="28" height="28" alt=""><strong class="brand">LisCine</strong>
   <input id="projectName" type="text" aria-label="Tên dự án" value="Dự án chưa đặt tên" maxlength="80">
   <span id="saveState" role="status">Dự án mới</span>
   <nav class="steps" aria-label="Các bước làm phim">
-    <button type="button" data-go="1"><b>1</b><span>Tiền kỳ &amp; Kịch bản</span></button><i aria-hidden="true">→</i>
-    <button type="button" data-go="2"><b>2</b><span>Dựng phim theo mẫu</span></button><i aria-hidden="true">→</i>
-    <button type="button" data-go="3"><b>3</b><span>Chỉnh màu thông minh</span></button>
+    <button type="button" data-go="1" title="Tiền kỳ và kịch bản" aria-label="Bước 1: Tiền kỳ và kịch bản"><i data-icon="script"></i><span>Kịch bản</span></button>
+    <button type="button" data-go="2" title="Dựng phim" aria-label="Bước 2: Dựng phim"><i data-icon="film"></i><span>Dựng</span></button>
+    <button type="button" data-go="3" title="Chỉnh màu thông minh" aria-label="Bước 3: Chỉnh màu thông minh"><i data-icon="palette"></i><span>Màu</span></button>
   </nav>
-  <button type="button" class="icon" id="editorUndo" title="Hoàn tác (⌘Z)" aria-label="Hoàn tác" disabled>↶</button>
-  <button type="button" class="icon" id="editorRedo" title="Làm lại (⇧⌘Z)" aria-label="Làm lại" disabled>↷</button>
-  <button type="button" class="icon" id="editorFullscreen" title="Xem trước toàn màn hình" aria-label="Xem trước toàn màn hình">⛶</button>
-  <button type="button" class="icon ai" id="aiOpen" title="Cài đặt AI" aria-label="Cài đặt AI">✦</button>
-  <button type="button" class="go" id="exportOpen">Xuất dự án</button>
+  <button type="button" class="icon" id="editorUndo" title="Hoàn tác (⌘Z)" aria-label="Hoàn tác" data-icon="undo" disabled></button>
+  <button type="button" class="icon" id="editorRedo" title="Làm lại (⇧⌘Z)" aria-label="Làm lại" data-icon="redo" disabled></button>
+  <button type="button" class="icon" id="editorFullscreen" title="Xem trước toàn màn hình" aria-label="Xem trước toàn màn hình" data-icon="full"></button>
+  <button type="button" class="icon ai" id="aiOpen" title="Cài đặt AI" aria-label="Cài đặt AI" data-icon="spark"></button>
+  <button type="button" class="go" id="exportOpen" title="Xuất dự án" aria-label="Xuất dự án"><i data-icon="share"></i><span>Xuất</span></button>
 </header>
 <main>
 <section id="stepPrep" class="prep"></section>
 <section id="studio" class="studio" hidden>
   <aside class="panel left" id="panelLeft">
     <div class="for2 scroll">
-      <details open><summary>File quay gốc <span class="count" id="mediaCount"></span></summary>
-        <button type="button" class="drop" id="editorImport"><b>＋ Thêm file quay</b><small>Chạm để chọn hoặc thả video, ảnh, nhạc vào đây</small></button>
-        <input type="search" id="mediaSearch" placeholder="Tìm theo tên hoặc nhãn: cận mặt, cà phê…" aria-label="Tìm file quay">
+      <details open><summary>File quay <span class="count" id="mediaCount"></span></summary>
+        <button type="button" class="drop" id="editorImport" title="Chạm để chọn, hoặc thả video, ảnh, nhạc vào đây"><b>＋ Thêm file</b></button>
+        <input type="search" id="mediaSearch" placeholder="Tìm tên, nhãn" aria-label="Tìm file quay">
         <div class="media-list" id="editorMediaList"></div></details>
-      <details open><summary>Video dựng mẫu</summary>
-        <button type="button" class="drop" id="samplePick"><b>＋ Chọn video mẫu</b><small>Dưới 3 phút. LisCine học nhịp cắt, hiệu ứng, tốc độ và nhạc.</small></button>
-        <div class="row slot" id="sampleActions" hidden><button type="button" class="btn" id="sampleSwap">⇄ Đổi video</button><button type="button" class="btn" id="sampleDrop">× Bỏ video mẫu</button></div>
+      <details open><summary>Video mẫu</summary>
+        <button type="button" class="drop" id="samplePick"><b>＋ Video mẫu</b></button>
+        <div class="row slot" id="sampleActions" hidden><button type="button" class="btn" id="sampleSwap">⇄ Đổi</button><button type="button" class="btn" id="sampleDrop">× Bỏ</button></div>
         <dl id="sampleFacts" hidden></dl></details>
     </div>
     <div class="for3 scroll" id="colorLeft"></div>
   </aside>
   <div class="split v" id="mediaSplitter" role="separator" aria-orientation="vertical" aria-label="Đổi chiều rộng cột trái"></div>
   <section class="panel center">
-    <div class="bar for2"><div class="seg" id="editView" role="group" aria-label="Cách xem"><button type="button" data-view="mine" aria-pressed="true">Chỉ xem bản của tôi</button><button type="button" data-view="side" aria-pressed="false">Xem song song</button><button type="button" data-view="wipe" aria-pressed="false">Gạt so sánh trực tiếp</button></div>
-      <button type="button" class="ai-btn" id="autoRun">✦ Áp dụng phong cách mẫu vào toàn bộ</button></div>
+    <div class="bar for2"><div class="seg" id="editView" role="group" aria-label="Cách xem"><button type="button" data-view="mine" aria-pressed="true" data-icon="one" title="Chỉ xem bản của tôi" aria-label="Chỉ xem bản của tôi"></button><button type="button" data-view="side" aria-pressed="false" data-icon="side" title="Xem song song với mẫu" aria-label="Xem song song với mẫu"></button><button type="button" data-view="wipe" aria-pressed="false" data-icon="wipe" title="Gạt so sánh trực tiếp" aria-label="Gạt so sánh trực tiếp"></button></div>
+      <span class="grow"></span><button type="button" class="score" id="scorePill" title="Điểm bản dựng, chạm để xem vì sao" hidden></button><button type="button" class="ai-btn" id="autoRun"></button></div>
     <div class="bar for3 pipe" id="colorPipe"></div>
-    <div class="bar for3"><div class="seg" id="colorView" role="group" aria-label="Cách xem màu"><button type="button" data-view="mine" aria-pressed="true">Sau chỉnh</button><button type="button" data-view="before" aria-pressed="false">Trước / Sau</button><button type="button" data-view="side" aria-pressed="false">So sánh cạnh video mẫu</button></div><button type="button" class="btn" id="scopesToggle" aria-pressed="false">Xem biểu đồ ánh sáng &amp; màu sắc</button></div>
+    <div class="bar for3"><div class="seg" id="colorView" role="group" aria-label="Cách xem màu"><button type="button" data-view="mine" aria-pressed="true" data-icon="one" title="Sau chỉnh màu" aria-label="Sau chỉnh màu"></button><button type="button" data-view="before" aria-pressed="false" data-icon="wipe" title="Trước và sau" aria-label="Trước và sau"></button><button type="button" data-view="side" aria-pressed="false" data-icon="side" title="Cạnh video mẫu" aria-label="Cạnh video mẫu"></button></div><button type="button" class="icon" id="scopesToggle" aria-pressed="false" title="Biểu đồ sáng và màu" aria-label="Biểu đồ sáng và màu" data-icon="scope"></button></div>
     <div class="job" id="job" hidden><span id="jobText" role="status"></span><progress id="jobBar" max="1" value="0"></progress><button type="button" class="btn" id="jobStop">Dừng</button></div>
     <div class="notice" id="notice" hidden><span id="noticeText"></span><button type="button" class="icon" id="noticeClose" aria-label="Đóng thông báo">×</button></div>
     <div class="viewer" id="viewer" data-view="mine">
@@ -47,14 +47,15 @@
       <div class="frame-box ref"><div class="frame"><video id="refSide" muted playsinline webkit-playsinline preload="auto"></video><img id="refStill" alt="Ảnh màu mẫu" hidden><span class="tag l">Video mẫu</span><div class="empty" id="refEmpty"><b>Chưa có video mẫu</b><span>Chọn ở cột bên trái.</span></div></div></div>
       <div class="scopes" id="scopes" hidden><figure><canvas id="scopeWave" width="256" height="150"></canvas><figcaption>Biểu đồ sáng (Waveform)</figcaption></figure><figure><canvas id="scopeParade" width="256" height="150"></canvas><figcaption>Ba kênh màu (Parade)</figcaption></figure><figure><canvas id="scopeVector" width="150" height="150"></canvas><figcaption>Sắc độ (Vectorscope)</figcaption></figure></div>
     </div>
-    <div class="transport"><button type="button" class="btn drawer-btn" id="drawerLeft">Tư liệu</button><button type="button" class="icon play" id="editorPlayButton" aria-label="Phát hoặc tạm dừng">▶</button><span class="mono" id="editorCurrentTime">00:00:00</span><input type="range" id="editorSeek" min="0" max="1000" value="0" aria-label="Tua"><span class="mono" id="editorDuration">00:00:00</span><select id="editorAspect" aria-label="Tỷ lệ khung hình"><option value="16:9">16:9 ngang</option><option value="9:16">9:16 dọc</option><option value="4:5">4:5</option><option value="1:1">1:1</option></select><button type="button" class="btn drawer-btn" id="drawerRight">Điều chỉnh</button></div>
+    <div class="transport"><button type="button" class="btn drawer-btn" id="drawerLeft">Tư liệu</button><button type="button" class="icon play" id="editorPlayButton" aria-label="Phát hoặc tạm dừng">▶</button><span class="mono" id="editorCurrentTime">00:00:00</span><input type="range" id="editorSeek" min="0" max="1000" value="0" aria-label="Tua"><span class="mono" id="editorDuration">00:00:00</span><select id="editorAspect" aria-label="Tỷ lệ khung hình"><option value="16:9">16:9</option><option value="9:16">9:16</option><option value="4:5">4:5</option><option value="1:1">1:1</option></select><button type="button" class="btn drawer-btn" id="drawerRight">Điều chỉnh</button></div>
   </section>
   <div class="split v" id="inspectSplitter" role="separator" aria-orientation="vertical" aria-label="Đổi chiều rộng cột phải"></div>
   <aside class="panel right" id="panelRight">
-    <div class="for2 scroll">
-      <details open><summary>Dựng tự động</summary><div id="autoControls"></div></details>
-      <details open><summary>Chỉnh tay cảnh đang chọn</summary><div id="editorInspectorContent"></div></details>
-    </div>
+    <div class="for2 panes"><div class="pane-tabs" role="tablist" aria-label="Bảng điều khiển"><button type="button" role="tab" data-pane="auto" title="Dựng tự động" aria-label="Dựng tự động"><i data-icon="spark"></i><span>Tự dựng</span></button><button type="button" role="tab" data-pane="story" title="Kịch bản và lời dẫn" aria-label="Kịch bản và lời dẫn"><i data-icon="script"></i><span>Kịch bản</span></button><button type="button" role="tab" data-pane="why" title="Điểm, luật và từng đoạn" aria-label="Điểm, luật và từng đoạn"><i data-icon="gauge"></i><span>Đánh giá</span></button><button type="button" role="tab" data-pane="clip" title="Chỉnh tay cảnh đang chọn" aria-label="Chỉnh tay cảnh đang chọn"><i data-icon="tune"></i><span>Cảnh</span></button></div>
+      <div class="scroll" data-body="auto" id="autoControls"></div>
+      <div class="scroll" data-body="story"><div id="scriptBox" hidden></div><div id="voiceBox"></div><p class="hint" id="storyEmpty">Chưa có kịch bản. Bấm “Viết kịch bản” ở thẻ Tự dựng.</p></div>
+      <div class="scroll" data-body="why"><div id="brainBox"></div><div class="report" id="autoReport" hidden></div><div id="autoKeys" hidden></div></div>
+      <div class="scroll" data-body="clip" id="editorInspectorContent"></div></div>
     <div class="for3 scroll" id="colorRight"></div>
   </aside>
   <div class="split h" id="timelineSplitter" role="separator" aria-orientation="horizontal" aria-label="Đổi chiều cao dòng thời gian"></div>

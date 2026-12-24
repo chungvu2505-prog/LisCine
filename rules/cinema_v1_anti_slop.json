@@ -1,0 +1,26 @@
+{
+  "ruleset_id": "cinema_v1_anti_slop",
+  "name": "Cinema Standard (Anti-Slop)",
+  "weights": {
+    "emotion": 0.51,
+    "story_progression": 0.23,
+    "rhythm": 0.10,
+    "eye_trace": 0.07,
+    "plane_2d": 0.05,
+    "space_3d": 0.04
+  },
+  "constraints": {
+    "require_new_info_per_cut": true,
+    "preserve_dramatic_pauses_sec": [0.35, 1.2],
+    "prefer_j_l_cuts": true,
+    "forbid_periodic_autocut": true,
+    "min_angle_or_scale_delta_deg": 30,
+    "axis_180_policy": "warn_unless_motivated",
+    "hook_requires_payoff": true,
+    "teleprompter_tags": ["BEAT", "EMPHASIS", "LOWER", "HOLD_EYE"]
+  },
+  "hard_gates": {
+    "reject_ungrounded_timestamps": true,
+    "max_consecutive_talking_head_sec": 25
+  }
+}

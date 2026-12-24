@@ -75,7 +75,7 @@ export function learned(events, genre = "") {
   const pairs = pairsOf(events, genre), check = evaluate(events, genre), raw = fit(pairs, { keys: KEYS, bound: MOST }), trust = pairs.length / (pairs.length + 4), safe = check.after === null || check.after >= check.before - 1e-9;
   const logs = events.filter(e => e.kind === "tempo").map(e => ({ v: Math.log(e.ratio), w: genre && e.genre && e.genre !== genre ? 0.5 : 1 })), heavy = logs.reduce((s, x) => s + x.w, 0);
   /* Khen và chê cả bản: học xem người dùng coi trọng tiêu chí nào của giám khảo. */
-  const rates = events.filter(e => e.kind === "rate" && e.score), up = rates.filter(e => e.up), down = rates.filter(e => !e.up), names = Object.keys(rates[0]?.score || {}), votes = up.flatMap(a => down.map(b => ({ d: Object.fromEntries(names.map(k => [k, (a.score[k] || 0) - (b.score[k] || 0)])), weight: 1 })));
+  const rates = events.filter(e => e.kind === "rate" && e.score), up = rates.filter(e => e.up), down = rates.filter(e => !e.up), names = Object.keys(rates.at(-1)?.score || {}), votes = up.flatMap(a => down.map(b => ({ d: Object.fromEntries(names.map(k => [k, (a.score[k] || 0) - (b.score[k] || 0)])), weight: 1 })));
   const crit = votes.length ? Object.fromEntries(Object.entries(fit(votes, { keys: names, bound: 0.6 })).map(([k, v]) => [k, r3(Math.exp(v * votes.length / (votes.length + 3)))])) : {};
   return { count: events.length, pairs: pairs.length, check, safe, taste: safe && pairs.length ? Object.fromEntries(KEYS.map(k => [k, r3(raw[k] * trust)]).filter(([, v]) => Math.abs(v) >= 0.01)) : {}, tempo: heavy ? r3(clamp(Math.exp(logs.reduce((s, x) => s + x.v * x.w, 0) / heavy * heavy / (heavy + 4)), 0.6, 1.6)) : 1, crit };
 }

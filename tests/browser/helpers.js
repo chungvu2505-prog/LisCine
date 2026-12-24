@@ -17,6 +17,7 @@ export async function importFiles(page, names) {
   await page.locator("#editorFiles").setInputFiles(names.map(fixture));
   await expect(clips(page)).toHaveCount(names.length);
 }
+export const pane = (page, name) => page.locator(`[data-pane="${name}"]`).click();
 export const setRange = (page, id, value) => page.locator(id).evaluate((e, v) => { e.value = v; e.dispatchEvent(new Event("input", { bubbles: true })); e.dispatchEvent(new Event("change", { bubbles: true })); }, value);
 export const picture = page => page.locator("#editorCanvas").evaluate(c => { const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data, s = [0, 0, 0]; let n = 0; for (let i = 0; i < d.length; i += 400) { for (let k = 0; k < 3; k++) s[k] += d[i + k]; n++; } return s.map(v => v / n); });
 export const light = async page => (await picture(page)).reduce((a, b) => a + b) / 3;

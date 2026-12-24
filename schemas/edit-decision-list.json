@@ -34,6 +34,33 @@
             "maximum": 1
           }
         },
+        "ruleset_id": {
+          "type": "string"
+        },
+        "rule_notes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "rule": {
+                "type": "string"
+              },
+              "at": {
+                "type": "number",
+                "minimum": 0
+              },
+              "text": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "rule",
+              "at",
+              "text"
+            ],
+            "additionalProperties": false
+          }
+        },
         "retention_estimate": {
           "type": "array",
           "items": {
@@ -50,6 +77,8 @@
       "required": [
         "total",
         "criteria",
+        "ruleset_id",
+        "rule_notes",
         "retention_estimate",
         "versions_tried"
       ],

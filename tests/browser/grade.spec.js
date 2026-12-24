@@ -49,7 +49,7 @@ test("vòng màu, biểu đồ, bộ màu riêng, chép sang cảnh tương tự
   const wheel = page.locator('.wheel[aria-label*="Vùng trung gian"]');
   await wheel.scrollIntoViewIfNeeded();
   const before = await picture(page);
-  await wheel.click({ position: { x: 135, y: 74 } });
+  await wheel.click({ position: { x: 113, y: 62 } });
   await expect.poll(async () => { const p = await picture(page); return p[0] - p[2] - (before[0] - before[2]); }).toBeGreaterThan(2);
   await page.locator("#scopesToggle").click();
   await expect.poll(() => page.locator("#scopeWave").evaluate(c => { const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 1] > 90) n++; return n; })).toBeGreaterThan(40);

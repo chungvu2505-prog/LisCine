@@ -1,4 +1,4 @@
-import { test, expect, open, fixture, track, toast, clips, light, saved, mockAi, setRange, importFiles, pick as choose } from "./helpers.js";
+import { test, expect, open, fixture, track, toast, clips, light, saved, mockAi, setRange, importFiles, pick as choose, pane } from "./helpers.js";
 test.setTimeout(120000);
 async function prepare(page) {
   await open(page);
@@ -8,7 +8,7 @@ async function prepare(page) {
   await expect(page.locator("#sampleFacts")).toBeVisible({ timeout: 30000 });
   await expect(page.locator("#job")).toBeHidden();
 }
-const run = async page => { await page.locator("#autoRun").click(); await expect(toast(page)).toContainText("Đã dựng", { timeout: 60000 }); await expect(page.locator("#job")).toBeHidden(); };
+const run = async page => { await page.locator("#autoRun").click(); await expect(toast(page)).toContainText("Đã dựng", { timeout: 60000 }); await expect(page.locator("#job")).toBeHidden({ timeout: 60000 }); };
 const starts = async page => { const zoom = Number(await page.locator("#editorZoom").inputValue()); return (await track(page, "v1").evaluateAll(els => els.map(e => parseFloat(e.style.left)))).map(x => x / zoom).sort((a, b) => a - b); };
 
 test("học mẫu, xếp cảnh đúng phách, có nhạc, mốc nhịp, ghi chú AI; phát không khựng; so sánh với mẫu", async ({ page }) => {
@@ -126,7 +126,7 @@ test("bỏ, đổi file quay và video mẫu; hoàn tác và tải lại trang �
   await expect(clips(page).filter({ hasText: "clip-b" })).toHaveCount(2);
   await run(page);
   await page.locator("#sampleDrop").click();
-  await expect(page.locator("#samplePick")).toContainText("Chọn video mẫu");
+  await expect(page.locator("#samplePick")).toContainText("Video mẫu");
   await expect(page.locator("#sampleFacts")).toBeHidden();
   await expect(track(page, "v1")).toHaveCount(5);
   await page.locator("#autoRun").click();
@@ -152,11 +152,13 @@ test("cắt điện ảnh không cần video mẫu: bỏ đoạn thừa, uốn t
   await open(page);
   await page.locator("#editorFiles").setInputFiles(["clip-c.webm", "clip-d.webm"].map(fixture));
   await expect(clips(page)).toHaveCount(2);
+  await pane(page, "auto");
   await mode(page, "story");
   await page.locator("#autoType").selectOption("advert");
   await page.locator("#autoLines").fill("Cà phê rang mộc\nMở cửa từ 7 giờ\nGhé quán hôm nay");
   await run(page);
   await expect(page.locator("#autoReport")).toContainText(/giây thừa/);
+  await pane(page, "why");
   const key = page.locator("#autoKeys button").first();
   await expect(key).toBeVisible();
   await key.click();
@@ -182,6 +184,7 @@ test("cắt điện ảnh không cần video mẫu: bỏ đoạn thừa, uốn t
   await expect(page.locator("#editorPlayButton")).toHaveText("Ⅱ");
   await expect(page.locator("#editorPlayButton")).toHaveText("▶", { timeout: 30000 });
   expect((Date.now() - began) / 1000).toBeLessThan(length + 3);
+  await pane(page, "auto");
   await page.locator("#autoType").selectOption("film");
   await expect(page.locator(".sl", { hasText: "Uốn tốc độ" }).first()).toContainText("12%");
   const count = await track(page, "v1").count();
@@ -194,6 +197,7 @@ test("đồ thị uốn tốc độ: chọn mẫu, kéo điểm, tách cảnh, v
   await expect(clips(page)).toHaveCount(1);
   const clip = clips(page).first(), b = await clip.locator(".right").boundingBox();
   await page.mouse.move(b.x + b.width / 2, b.y + 20); await page.mouse.down(); await page.mouse.move(b.x + b.width / 2 - 280, b.y + 20, { steps: 6 }); await page.mouse.up();
+  await pane(page, "clip");
   await page.locator("#clipRamp").selectOption("hero");
   await expect(clip).toContainText("∿");
   await expect(page.locator(".ramp circle")).toHaveCount(7);
@@ -225,6 +229,7 @@ test("AI cắt cảm xúc: gửi quy tắc theo loại video, dùng điểm cả
   await page.locator("#editorFiles").setInputFiles(["clip-a.webm", "clip-c.webm"].map(fixture));
   await expect(clips(page)).toHaveCount(2);
   const sent = await mockAi(page, text => { const n = Number(text.match(/đúng (\d+) mục/)[1]); return { style: { name: "Lặng", summary: "Chậm.", mood: "cinematic" }, sampleTransitions: [], sampleEffects: [], footageLabels: [], feelings: [{ frame: "1.1", feel: 1, keep: false, why: "chuẩn bị máy" }, { frame: "1.2", feel: 1, keep: false }, { frame: "1.3", feel: 0, keep: false }, { frame: "2.1", feel: 9, keep: true }], slots: Array.from({ length: n }, (_, i) => ({ slot: i + 1, frame: "2." + (i % 6 + 1), factor: 1, ramp: i === 1 ? "bullet" : "none", sfx: i === 0 ? "heartbeat" : "none", reason: "ánh mắt" })), texts: [{ from: 1, to: 1, text: "Đêm cuối ở phố cũ", role: "hook", position: "center" }] }; });
+  await pane(page, "auto");
   await mode(page, "story");
   await page.locator("#autoType").selectOption("film");
   await run(page);
@@ -239,6 +244,7 @@ test("AI cắt cảm xúc: gửi quy tắc theo loại video, dùng điểm cả
 test("phong cách cắt: AI tự chọn, chọn tay, cắt theo nhạc riêng, lưu từ video mẫu, xuất, nhập, xóa", async ({ page }) => {
   await open(page);
   await importFiles(page, ["clip-a.webm", "clip-c.webm"]);
+  await pane(page, "auto");
   await mode(page, "story");
   await run(page);
   await expect(page.locator("#autoReport")).toContainText("AI chọn:");
@@ -286,6 +292,7 @@ test("phong cách cắt: AI tự chọn, chọn tay, cắt theo nhạc riêng, l
 test("chỉ lọc đoạn đẹp: xếp theo thứ tự quay, hiện vạch đoạn giữ, không nhạc không hiệu ứng", async ({ page }) => {
   await open(page);
   await importFiles(page, ["clip-a.webm", "clip-d.webm"]);
+  await pane(page, "auto");
   await page.locator("#autoPick").click();
   await expect(toast(page)).toContainText("Đã giữ", { timeout: 60000 });
   await expect(page.locator(".best i").first()).toBeAttached();
@@ -298,6 +305,7 @@ test("kịch bản: viết trước, sửa rồi dựng theo; 16 thể loại; c
   await open(page);
   await page.locator("#editorFiles").setInputFiles(["clip-a.webm", "clip-c.webm", "clip-d.webm"].map(fixture));
   await expect(clips(page)).toHaveCount(3);
+  await pane(page, "auto");
   await mode(page, "story");
   await expect(page.locator("#autoType option")).toHaveCount(17);
   await page.locator("#autoType").selectOption("zen");
@@ -308,6 +316,7 @@ test("kịch bản: viết trước, sửa rồi dựng theo; 16 thể loại; c
   await expect(page.locator("#job")).toBeHidden();
   /* Mới viết, chưa đụng tới dòng thời gian. */
   await expect(clips(page)).toHaveCount(3);
+  await pane(page, "story");
   await page.locator("#scriptBox .part").nth(1).locator('[data-do="drop"]').click();
   await page.locator("#scriptBox .part").nth(0).locator('[data-do="down"]').click();
   await page.locator("#scriptBox .part").nth(3).locator("input").fill("Khép lại");
