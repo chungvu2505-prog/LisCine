@@ -258,6 +258,7 @@ export function initExport(api) {
     /* Xem trước giới hạn 1920 cho nhẹ; xuất 2K, 4K thì chỉnh màu ở đúng cỡ. */
     preview.engine.view.limit = Math.max(1920, preview.canvas.width, preview.canvas.height);
     await Promise.all(captions().map(c => document.fonts.load(fontOf(c, 40), c.text).catch(() => {})));
+    await preview.ready3();
     await begin();
     const mb = await media(), total = Math.max(1, Math.round(api.contentEnd() * fps)), times = Array.from({ length: total }, (_, i) => { const t = i / fps, c = api.activeVisual(t); return { t, c, old: preview.leaving(c, t), over: api.stackAt(t).slice(1) }; }), read = reader(mb, times, Math.max(preview.canvas.width, preview.canvas.height) * 1.5), from = performance.now();
     preview.jump();
@@ -265,7 +266,7 @@ export function initExport(api) {
       for (const [i, { t, c, old, over }] of times.entries()) {
         if (signal.aborted) throw new Error("Đã dừng");
         if (!await read.next(c, old, over)) await preview.settle(c, t);
-        preview.draw(c, t, true);
+        await preview.drawFull(c, t);
         await take(t, i);
         if (i % 5 === 0) { const left = (performance.now() - from) / (i + 1) * (total - i) / 1000; bar(i / total); say(`${label} ${Math.round(i / total * 100)}%${i > 20 ? `, còn khoảng ${lengthText(left)}` : ""}`); await new Promise(r => setTimeout(r)); }
       }
@@ -309,8 +310,9 @@ export function initExport(api) {
     preview.scaleTo(scaleOf(pick.size));
     preview.jump();
     const c = api.activeVisual(at) || visuals().at(-1);
+    await preview.ready3();
     await preview.settle(c, Math.min(at, api.endOf(c) - 0.04));
-    preview.draw(c, Math.min(at, api.endOf(c) - 0.04), false);
+    await preview.drawFull(c, Math.min(at, api.endOf(c) - 0.04));
     return new Promise((ok, no) => preview.canvas.toBlob(b => b ? ok(b) : no(new Error("Không tạo được ảnh.")), pick.stillType === "png" ? "image/png" : "image/jpeg", 0.93));
   }
   async function run() {

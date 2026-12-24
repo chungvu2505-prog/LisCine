@@ -703,7 +703,7 @@ export function initAuto(api) {
     const ensure = (id, name, kind) => { let t = state.tracks.find(x => x.kind === kind); if (!t) state.tracks.push(t = api.newTrack(id, name, kind)); t.hidden = t.muted = false; return t.id; };
     const v = ensure("v1", "Hình ảnh chính", "video"), a = ensure("a1", "Âm thanh & Nhạc nền", "audio"), t = ensure("t1", "Lớp hiệu ứng & Chữ", "text"), before = new Set(state.clips.map(c => c.fileId));
     /* Lớp nào không được chọn làm lại thì giữ, chỉ cắt gọn theo độ dài phim mới. */
-    const held = state.clips.filter(c => c.kind === "color" ? !(parts.color && c.auto) : c.kind === "fx" ? !(parts.fx && c.auto) : c.kind === "text" && !parts.text).filter(c => c.start < length - 0.2).map(c => ({ ...c, duration: Math.min(c.duration, length - c.start) }));
+    const held = state.clips.filter(c => c.kind === "scene" || c.kind === "color" ? c.kind === "scene" || !(parts.color && c.auto) : c.kind === "fx" ? !(parts.fx && c.auto) : c.kind === "text" && !parts.text).filter(c => c.start < length - 0.2).map(c => ({ ...c, duration: Math.min(c.duration, length - c.start) }));
     const clips = plan.map((s, n) => {
       const old = pinned.get(s.slot);
       if (old) return { ...old, trackId: v, start: s.start };
