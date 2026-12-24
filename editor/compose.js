@@ -1,4 +1,5 @@
 /* Soạn nhạc nền theo bản dựng: chọn BPM hợp nhát cắt, chia 4 chặng, viết hòa âm, giai điệu, trống. Hàm thuần, không phát ra tiếng. */
+import { writeScore, SCORES } from "./score.js";
 import { GENRES, STYLES, PROGS, GROOVES, SONG_ARC, ENDING_RULES } from "./genres.js";
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v)), round3 = v => Math.round(v * 1000) / 1000;
 export function random(seed) { let s = (Math.abs(Math.round(seed)) * 7919 + 17) % 2147483647 || 7; return () => (s = s * 16807 % 2147483647) / 2147483647; }
@@ -60,7 +61,7 @@ export function planSections(at, duration, bpm, { cuts = [], climax = null } = {
 }
 /* ---------- Hòa âm ---------- */
 const CHORDS = { "": [0, 4, 7], m: [0, 3, 7], M7: [0, 4, 7, 11], m7: [0, 3, 7, 10], 7: [0, 4, 7, 10], 6: [0, 4, 7, 9], m6: [0, 3, 7, 9], M9: [0, 4, 7, 11, 14], m9: [0, 3, 7, 10, 14], 9: [0, 4, 7, 10, 14], 13: [0, 4, 10, 14, 21], 69: [0, 4, 7, 9, 14], s2: [0, 2, 7], s4: [0, 5, 7], h: [0, 3, 6, 10], 5: [0, 7, 12] };
-export const parse = text => text.split(" ").map(x => { const [r, k = ""] = x.split(":"); return { root: Number(r), tones: CHORDS[k], kind: k }; });
+export const parse = text => text.split(" ").map(x => { const [head, low] = x.split("/"), [r, k = ""] = head.split(":"); return { root: Number(r), tones: CHORDS[k], kind: k, ...(low !== undefined && { bass: Number(low) }) }; });
 /* Dàn hợp âm gần thế bấm trước nhất để các bè chuyển mượt. */
 export function voice(chord, key, last, centre = 60, count = 4) {
   const tones = [...new Set(chord.tones.map(x => (x + chord.root) % 12))].slice(0, count + 1), pcs = tones.length > count ? tones.filter((_, i) => i !== 2) : tones;
@@ -120,20 +121,23 @@ const TIMBRE = { keys: { ostinato: 55, power: 47 } };
 /* Mật độ từng chặng theo ba kiểu diễn biến năng lượng. */
 export const ENERGY = { flat: { intro: 0.3, bodyA: 0.6, bodyB: 0.64, climax: 0.76, outro: 0.42 }, build: { intro: 0.2, bodyA: 0.45, bodyB: 0.7, climax: 1, outro: 0.4 }, climax: { intro: 0.18, bodyA: 0.4, bodyB: 0.55, climax: 1.12, outro: 0.34 } };
 
-export function compose({ genre = "vlog", style = null, duration, cuts = [], climax = null, bpm = 0, controls = {}, seed = 1 }) {
+export function compose({ genre = "vlog", style = null, duration, cuts = [], climax = null, bpm = 0, controls = {}, seed = 1, feel = [] }) {
   const g = GENRES[genre] || GENRES.vlog, name = STYLES[style] ? style : g.styles[0], s = STYLES[name], ctl = { ...CONTROLS, ...controls }, rand = random(seed * 31 + name.length * 7), prog = PROGS[s.prog], groove = GROOVES[s.groove];
   const inner = cuts.filter(t => t > 0.4 && t < duration - 0.4), gaps = inner.map((t, i) => t - (inner[i - 1] || 0)).sort((a, b) => a - b), shot = gaps[gaps.length >> 1] || (g.shot[0] + g.shot[1]) / 2;
   /* Cắt càng dày thì nhịp càng nhanh trong khoảng của thể loại. */
-  const pace = clamp(1 - (shot - g.shot[0]) / Math.max(0.5, g.shot[1] - g.shot[0]), 0, 1), want = g.bpm[0] + (g.bpm[1] - g.bpm[0]) * (0.2 + 0.6 * pace), speed = bpm || fitBpm(g.bpm, inner, want);
+  const range = SCORES[name]?.tempo || g.bpm, pace = clamp(1 - (shot - g.shot[0]) / Math.max(0.5, g.shot[1] - g.shot[0]), 0, 1), want = range[0] + (range[1] - range[0]) * (0.2 + 0.6 * pace), speed = bpm || fitBpm(range, inner, want);
   const at = bpm ? Object.assign(b => b * 60 / speed, { anchors: [[0, 0]] }) : warpBeats(speed, inner, duration, ctl.tight), beat = 60 / speed, sections = planSections(at, duration, speed, { cuts: inner, climax });
   const tail = round3(clamp(3 + (120 - speed) / 30, 3, 5)), end = sections.at(-1).to, energy = ENERGY[ctl.arc] || ENERGY.build, key = s.key + (seed % 3 === 1 ? 0 : seed % 3 === 2 ? 2 : -2), events = [], minor = !!prog.minor;
-  const add = (l, i, t, d, n, v, p = 0) => { if (v > 0.02 && t >= -1e-6 && t < duration + 0.5) events.push({ l, i, t: Math.max(0, round3(t)), d: round3(Math.max(0.03, d)), n, v: round3(clamp(v, 0, 1)), p }); };
+  const add = (l, i, t, d, n, v, p = 0, more = null) => { if (v > 0.02 && t >= -1e-6 && t < duration + 0.5) events.push({ l, i, t: Math.max(0, round3(t)), d: round3(Math.max(0.03, d)), n, v: round3(clamp(v, 0, 1)), p, ...more }); };
   const human = amount => (rand() - 0.5) * amount, swing = (s.swing ?? groove.swing) || 0, time = (b, step) => at(b + step / 4 + (step % 2 ? swing / 12 * 2 : 0));
   const progress = { intro: parse(prog.A), bodyA: parse(prog.A), bodyB: parse(prog.B), climax: parse(prog.C), outro: parse(prog.K) }, tonic = progress.outro.at(-1);
   const lead = s.lead, calm = speed < 84 || ["still", "zen"].includes(s.groove), quiet = ctl.space < 34;
   let last = null, lastKeys = null;
   const chordsOf = [];
-  for (const x of sections) {
+  /* Phong cách nhạc phim do score.js viết: có chủ đề, sắc thái và khoảng lặng, thay cho cách xếp vòng lặp. */
+  const film = SCORES[name] ? writeScore({ style: name, sections, progress, key, at, bpm: speed, add, rand, voice, controls: ctl, energy, feel, duration }) : null;
+  if (film) { last = film.last; chordsOf.push(...film.chords); }
+  for (const x of film ? [] : sections) {
     const bars = Math.ceil((x.to - x.from) / 4), own = progress[x.id], e = energy[x.id], out = x.id === "outro";
     /* Chặng kết: rải các hợp âm trước chủ âm, hợp âm chủ để dành cho phách cuối cùng. */
     const chords = Array.from({ length: bars }, (_, b) => out ? own[Math.min(own.length - 2, Math.floor(b * (own.length - 1) / bars))] : own[(calm && bars > 4 ? b >> 1 : b) % own.length]);
@@ -194,7 +198,7 @@ export function compose({ genre = "vlog", style = null, duration, cuts = [], cli
     }
   }
   /* Nhấn đúng nhát cắt: cảnh đổi ở đâu thì có một tiếng chạm nhẹ ở đó. */
-  const spare = ctl.tight < 35 ? [] : inner.filter((t, i) => i === 0 || t - inner[i - 1] > 0.25), hits = [];
+  const spare = film || ctl.tight < 35 ? [] : inner.filter((t, i) => i === 0 || t - inner[i - 1] > 0.25), hits = [];
   for (const t of spare) {
     const x = sections.find(k => t >= k.start && t < k.end);
     if (!x || x.id === "intro" && ctl.tight < 70 || t > at(end) - 0.05) continue;
@@ -206,14 +210,15 @@ export function compose({ genre = "vlog", style = null, duration, cuts = [], cli
   /* Hợp âm chốt: chủ âm, đủ lớp, ngân tự nhiên qua hết phim. */
   const t = at(end), ring = duration - t + tail, home = voice(tonic, key, last, 60, 4), root = key + tonic.root, low = root - 12 * Math.ceil((root - 43) / 12);
   for (const inst of s.pad) if (inst !== "none") home.forEach((n, i) => add("pad", inst, t, ring * 0.72, n, 0.46, (i / 3 - 0.5) * 0.8));
-  home.forEach((n, i) => add("tune", s.keys[0], t + i * 0.03, ring * 0.8, n, 0.6, (i / 3 - 0.5) * 0.5));
+  if (film) for (const e of events) if (e.t >= t - 0.02) e.v *= 0.62;
+  home.forEach((n, i) => add("tune", film ? "soft" : s.keys[0], t + i * 0.03, ring * 0.8, n, 0.6, (i / 3 - 0.5) * 0.5));
   if (!["piano", "soft"].includes(s.keys[0])) [home[0], home.at(-1)].forEach(n => add("tune", calm ? "soft" : "piano", t + 0.01, ring * 0.8, n, 0.42));
   add("low", s.bass === "cellobass" ? "cello" : s.bass, t, Math.min(ring * 0.7, 3.4), low + (s.bass === "cellobass" && low < 36 ? 12 : 0), 0.66);
   add("beat", calm ? "live.tri" : groove.kit.k, t, 0.6, 0, calm ? 0.24 : 0.5);
   if (!calm) add("beat", "hall.cym", t, 2.4, 0, 0.26);
   chordsOf.push({ beat: end, root: tonic.root, kind: tonic.kind });
   events.sort((a, b) => a.t - b.t);
-  return { genre: g.id, style: name, bpm: Math.round(speed * 100) / 100, key, minor, duration, tail, total: round3(duration + tail), sections, resolve: round3(t), hits, chords: chordsOf, events, controls: ctl, seed, sound: { verb: s.verb, duck: groove.duck || 0, dusty: s.dusty || 0, kick: groove.kit.k }, beats: at.anchors };
+  return { genre: g.id, style: name, bpm: Math.round(speed * 100) / 100, key, minor, duration, tail, total: round3(duration + tail), ...(film && { film: true, hush: film.hush }), sections, resolve: round3(t), hits, chords: chordsOf, events, controls: ctl, seed, sound: { verb: s.verb, duck: groove.duck || 0, dusty: s.dusty || 0, kick: groove.kit.k }, beats: at.anchors };
 }
 /* Bản mô tả cấu trúc để lưu hoặc mang sang công cụ khác. */
 export function describeSong(song) {

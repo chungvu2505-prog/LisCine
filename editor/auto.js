@@ -17,6 +17,8 @@ import { understand, AiError } from "./gemini.js";
 import { nearestAspect } from "./preview.js";
 import { judge, polish, verdict, likeness } from "./critic.js";
 import { applyMarks, honour } from "./segments.js";
+import { stabilizeClip } from "./stabilize.js";
+import { SCORES, pickStyle, styleName } from "./score.js";
 import { initBrain } from "./brain.js";
 import { activeRules, audit, keepPauses, soundEdits, rulesText } from "./rules.js";
 
@@ -41,11 +43,11 @@ export function initAuto(api) {
     <div id="recipeBox"><label class="field"><span>Phong cách cắt</span><select id="autoRecipe"></select></label><div id="recipeCard"></div>
     <div class="tiles">${tile("recipeLearn", "plus", "Học mẫu", "Lưu phong cách từ video mẫu")}${tile("recipeIn", "inbox", "Nhập", "Nhập tệp phong cách")}<span id="recipeMine" class="tiles" hidden>${tile("recipeOut", "share", "Xuất", "Xuất tệp phong cách")}${tile("recipeDrop", "trash", "Xóa", "Xóa phong cách này")}</span></div>
     <label class="check" id="recipeColorField"><input type="checkbox" id="recipeColor" checked><span>Lên màu theo video mẫu đã học</span></label></div>
-    <div class="tiles">${flip("autoSmart", "spark", "Tự cân", `AI tự cân ${[AUTO.transition && "chuyển cảnh", "hiệu ứng", "tốc độ", AUTO.sfx && "tiếng động"].filter(Boolean).join(", ")}`, true)}${flip("autoTrim", "blade", "Lọc thừa", "Chỉ giữ đoạn đẹp nhất của mỗi clip, bỏ hết phần thừa", true)}${flip("autoFine", "scan", "Soi khung", "Soi từng khung quanh nhát cắt, kỹ hơn nhưng lâu hơn", true)}${flip("autoBeat", "beat", "Khớp nhạc", "Tự động khớp nhịp nhạc", true)}</div>
+    <div class="tiles">${flip("autoSmart", "spark", "Tự cân", `AI tự cân ${[AUTO.transition && "chuyển cảnh", "hiệu ứng", "tốc độ", AUTO.sfx && "tiếng động"].filter(Boolean).join(", ")}`, true)}${flip("autoTrim", "blade", "Lọc thừa", "Chỉ giữ đoạn đẹp nhất của mỗi clip, bỏ hết phần thừa", true)}${flip("autoSteady", "steady", "Chống rung", "Tự ổn định hình cho cảnh bị rung, cắt nhẹ mép khung", true)}${flip("autoFine", "scan", "Soi khung", "Soi từng khung quanh nhát cắt, kỹ hơn nhưng lâu hơn", true)}${flip("autoBeat", "beat", "Khớp nhạc", "Tự động khớp nhịp nhạc", true)}</div>
     <div id="autoSliders"></div>
     <label class="field"><span>Nhạc</span><select id="autoMusic"><option value="make">Tự tạo nhạc theo nhịp mẫu (không bản quyền)</option><option value="mine">Dùng nhạc của tôi</option><option value="sample">Dùng tiếng của video mẫu</option><option value="none">Không nhạc, giữ tiếng gốc</option></select></label>
     <button type="button" class="btn wide" id="autoSong" hidden></button><p class="hint" id="autoSongNote" hidden>Tiếng của video mẫu có thể có bản quyền khi bạn đăng lên mạng.</p>
-    <div id="autoMoodField" class="with-icon"><label class="field"><span>Phong cách nhạc</span><select id="autoSongPick"><option value="">Tự chọn hợp loại video</option>${GROUPS.map(g => Object.values(GENRES).filter(x => x.group === g).map(x => `<optgroup label="${esc(x.name)}">${x.styles.map(k => `<option value="${x.id}|${esc(k)}">${esc(k)}</option>`).join("")}</optgroup>`).join("")).join("")}</select></label><button type="button" class="icon" id="autoSongStyle" title="Nghe thử và chỉnh kỹ hơn" aria-label="Nghe thử và chỉnh nhạc">${ICONS.note}</button></div>
+    <div id="autoMoodField" class="with-icon"><label class="field"><span>Phong cách nhạc</span><select id="autoSongPick"><option value="">Tự chọn hợp loại video</option>${GROUPS.map(g => Object.values(GENRES).filter(x => x.group === g).map(x => `<optgroup label="${esc(x.name)}">${x.styles.map(k => `<option value="${x.id}|${esc(k)}">${SCORES[k] ? "♪ " : ""}${esc(styleName(k))}</option>`).join("")}</optgroup>`).join("")).join("")}</select></label><button type="button" class="icon" id="autoSongStyle" title="Nghe thử và chỉnh kỹ hơn" aria-label="Nghe thử và chỉnh nhạc">${ICONS.note}</button></div>
     <label class="field"${AUTO.transition ? "" : " hidden"}><span>Kiểu chuyển cảnh</span><select id="autoTransition"><option value="">Theo mẫu</option>${optionList(Object.fromEntries(Object.entries(TRANSITIONS).filter(([k]) => k !== "none")))}</select></label>
     <label class="field"><span>Chữ trên video</span><select id="autoText"><option value="auto">AI tự thêm khi hợp</option><option value="mine">Chỉ dùng chữ tôi nhập</option><option value="none">Không chữ</option></select></label>
     <label class="field" id="linesField"><span>Chữ của tôi, mỗi dòng một câu</span><textarea id="autoLines" rows="2" maxlength="600" placeholder="Cà phê rang mộc&#10;Mở cửa từ 7 giờ&#10;Ghé quán hôm nay"></textarea></label><p class="hint" id="textNote"></p><p class="notice-inline" id="riskNote" role="status" hidden></p>
@@ -169,7 +171,7 @@ export function initAuto(api) {
     $("autoRun").innerHTML = ICONS.spark + "<span>Tự dựng</span>"; $("autoRun").title = mode === "story" ? "Tự cắt dựng điện ảnh toàn bộ" : "Áp dụng phong cách mẫu vào toàn bộ"; $("autoRun").setAttribute("aria-label", $("autoRun").title);
     $("autoMusic").querySelector('[value="make"]').textContent = mode === "story" ? "Tự tạo nhạc theo cảm xúc (không bản quyền)" : "Tự tạo nhạc theo nhịp mẫu (không bản quyền)";
     $("autoReport").hidden = !report;
-    if (report) $("autoReport").innerHTML = `<b>Đã xem ${report.total.toFixed(0)} giây, ${report.kept ? `giữ ${report.kept.toFixed(0)} giây đẹp, bỏ` : "thấy"} ${report.waste.toFixed(1)} giây thừa</b><br>${report.why.map(([k, v]) => `${esc(k)}: ${v.toFixed(1)} giây`).join(" · ") || "Không có đoạn hỏng"}<br>Bản dựng: ${report.length.toFixed(1)} giây, ${report.ramps} cảnh uốn tốc độ${report.sfx ? `, ${report.sfx} tiếng động` : ""}.${report.dropped?.length ? `<br>Bỏ cả clip: ${report.dropped.map(esc).join(", ")}.` : ""}${report.cuts ? `<br><b>${esc(report.style)}</b>. Nhát cắt: ${Object.entries(report.cuts).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${CUTS[k][0].toLowerCase()} ×${n}`).join(", ")}.${report.lift ? ` Cao trào nhạc ở giây ${report.lift.toFixed(1)}.` : ""}` : ""}${report.missing?.length ? `<br>Phong cách này cần thêm: ${report.missing.map(esc).join(", ")}. Quay bù thì video sẽ đúng ý hơn.` : ""}`;
+    if (report) $("autoReport").innerHTML = `<b>Đã xem ${report.total.toFixed(0)} giây, ${report.kept ? `giữ ${report.kept.toFixed(0)} giây đẹp, bỏ` : "thấy"} ${report.waste.toFixed(1)} giây thừa</b><br>${report.why.map(([k, v]) => `${esc(k)}: ${v.toFixed(1)} giây`).join(" · ") || "Không có đoạn hỏng"}<br>Bản dựng: ${report.length.toFixed(1)} giây, ${report.ramps} cảnh uốn tốc độ${report.firm ? `, ${report.firm} cảnh được ổn định` : ""}${report.sfx ? `, ${report.sfx} tiếng động` : ""}.${report.dropped?.length ? `<br>Bỏ cả clip: ${report.dropped.map(esc).join(", ")}.` : ""}${report.cuts ? `<br><b>${esc(report.style)}</b>. Nhát cắt: ${Object.entries(report.cuts).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${CUTS[k][0].toLowerCase()} ×${n}`).join(", ")}.${report.lift ? ` Cao trào nhạc ở giây ${report.lift.toFixed(1)}.` : ""}` : ""}${report.missing?.length ? `<br>Phong cách này cần thêm: ${report.missing.map(esc).join(", ")}. Quay bù thì video sẽ đúng ý hơn.` : ""}`;
     $("linesField").hidden = $("autoText").value === "none";
     $("textNote").textContent = $("autoText").value === "auto" && !api.aiReady() ? "AI đang tắt nên chỉ dùng chữ bạn nhập. Bật ✦ ở đầu trang để AI tự viết." : "";
     $("autoSong").hidden = music !== "mine";
@@ -263,6 +265,8 @@ export function initAuto(api) {
   }
   const slim = learned => ({ ...learned, scenes: learned.scenes.map(({ thumb, edge, ...s }) => s) });
 
+  /* Đường cảm xúc của bản dựng: năng lượng kịch bản muốn, cộng sức hút thật của hình. Nhạc dâng và lắng theo đường này. */
+  const feelOf = (plan, scenes) => plan.map(s => ({ t: Math.round((s.start + s.duration / 2) * 100) / 100, e: Math.round(Math.min(1, 0.6 * (scenes[s.slot]?.energy ?? 0.5) + 0.4 * Math.min(1, (s.see?.top?.wow ?? 0.4) * 1.5)) * 100) / 100 }));
   async function build(say, bar, signal, draft = false) {
     brain.harvest();
     const files = footage(), music = $("autoMusic").value, song = songs().at(-1), onBeat = $("autoBeat").checked;
@@ -295,7 +299,8 @@ export function initAuto(api) {
     let bpm = recipe ? recipe.bpm : story ? (GENRES[genre].bpm[0] + GENRES[genre].bpm[1]) / 2 : heard || paceBpm(scenes), offset = 0;
     /* Nhạc tự tạo: thể loại quyết định khoảng nhịp, nhát cắt đặt theo đúng nhịp đó. */
     const wishSong = api.songs.conf(), tune = GENRES[wishSong.genre] ? wishSong.genre : genre || genreOfMood(guessMood(scenes, bpm), type);
-    if (music === "make" && (story || !heard)) { const [lo, hi] = GENRES[tune].bpm; bpm = Math.round(Math.max(lo, Math.min(hi, bpm))); }
+    const tuneSeed = 1 + Math.floor(Math.random() * 900), tuneStyle = GENRES[tune].styles.includes(wishSong.style) ? wishSong.style : pickStyle(tune, GENRES[tune].styles, tuneSeed);
+    if (music === "make" && (story || !heard)) { const [lo, hi] = SCORES[tuneStyle]?.tempo || GENRES[tune].bpm; bpm = Math.round(Math.max(lo, Math.min(hi, bpm))); }
     if (music === "mine") { say("Đang nghe nhạc của bạn…"); song.beat ||= await beatOf(song.blob); bpm = song.beat.bpm; offset = song.beat.phase; }
     if (music === "sample") { const b = learned?.beat || await beatOf(sampleFile().blob); bpm = b.confidence > 0.12 ? b.bpm : 0; offset = bpm ? b.phase : 0; }
     const grid = onBeat && music !== "none" ? bpm : 0;
@@ -385,11 +390,12 @@ export function initAuto(api) {
       return;
     }
     if ($("autoFine").checked) await fineCuts(plan, say, bar, signal);
+    const firm = $("autoSteady").checked ? await firmUp(plan, say, bar, signal) : 0;
     const length = plan.at(-1).start + plan.at(-1).duration;
     let track = null;
     if (music === "make") {
       say("Đang tạo nhạc nền…");
-      const tuneSeed = 1 + Math.floor(Math.random() * 900), styles = GENRES[tune].styles, high = plan.find(s => s.slot >= climaxOf(scenes)), take = await api.songs.produce({ genre: tune, style: styles.includes(wishSong.style) ? wishSong.style : styles[tuneSeed % styles.length], duration: length, cuts: plan.slice(1).map(s => s.start), climax: high?.start || null, bpm, seed: tuneSeed }, signal);
+      const high = plan.find(s => s.slot >= climaxOf(scenes)), take = await api.songs.produce({ genre: tune, style: tuneStyle, feel: feelOf(plan, scenes), duration: length, cuts: plan.slice(1).map(s => s.start), climax: high?.start || null, bpm, seed: tuneSeed }, signal);
       if (!take) throw new Cancelled();
       track = api.songs.entry(take);
     } else if (music === "mine") track = song;
@@ -402,7 +408,7 @@ export function initAuto(api) {
     if (AUTO.sfx) for (const e of planSfx(plan, texts, { type: calm ? "film" : type, amount: cfg.sfx, climax, lengths: SFX_LENGTH })) if (e.at + 0.05 < length) effects.push([e, await api.sfxFile(e.kind, music === "none" ? 0.45 : 0.6)]);
     const cuts = {}, dropped = (found || []).filter(f => f.dropped).map(f => `${files.find(x => x.id === f.id)?.name} (${f.dropped})`);
     for (const s of plan) if (s.cut) cuts[s.cut] = (cuts[s.cut] || 0) + 1;
-    commit({ recipe, genre, script: told, report: { cuts, ...(dropped.length && { dropped }), ...(found && { kept: found.reduce((n, f) => n + f.parts.reduce((s, p) => s + p.to - p.from, 0), 0) }), style: recipe ? recipe.name : story ? (genreOf() ? "" : "AI chọn: ") + genreName(genre) : "Theo video mẫu", ...(liftSlot >= 0 && { lift: plan.find(s => s.slot === liftSlot)?.start || 0 }), ...(recipe?.want && { missing: missingShots(recipe, usable) }), total: report.total, waste: usable.reduce((s, f) => s + (f.moments.length ? f.duration * f.moments.filter(m => m.bad).length / f.moments.length : 0), 0), why: wasteReport(usable).why, length, ramps: plan.filter(s => s.ramp).length, sfx: effects.length }, judge: marksheet, type, texts, effects, plan, pinned, seen, track, offset, length, learned: noted, scenes, split: live && rules.constraints.prefer_j_l_cuts ? soundEdits(plan, lasts) : [], muted: music !== "none", bpm: music === "none" ? 0 : bpm });
+    commit({ recipe, genre, script: told, report: { cuts, ...(dropped.length && { dropped }), ...(found && { kept: found.reduce((n, f) => n + f.parts.reduce((s, p) => s + p.to - p.from, 0), 0) }), style: recipe ? recipe.name : story ? (genreOf() ? "" : "AI chọn: ") + genreName(genre) : "Theo video mẫu", ...(liftSlot >= 0 && { lift: plan.find(s => s.slot === liftSlot)?.start || 0 }), ...(recipe?.want && { missing: missingShots(recipe, usable) }), total: report.total, waste: usable.reduce((s, f) => s + (f.moments.length ? f.duration * f.moments.filter(m => m.bad).length / f.moments.length : 0), 0), why: wasteReport(usable).why, length, ramps: plan.filter(s => s.ramp).length, firm, sfx: effects.length }, judge: marksheet, feel: { points: feelOf(plan, scenes), climax: plan.find(s => s.slot >= climaxOf(scenes))?.start || null }, type, texts, effects, plan, pinned, seen, track, offset, length, learned: noted, scenes, split: live && rules.constraints.prefer_j_l_cuts ? soundEdits(plan, lasts) : [], muted: music !== "none", bpm: music === "none" ? 0 : bpm });
     if (recipe?.look && $("recipeColor").checked) { await api.grade.applyRecipe(recipe, say, bar, signal); api.markDirty(); api.renderAll(); api.syncReference(); }
     if (warning) api.notify(warning);
     $("autoReport").closest(".scroll").scrollTop = 0;
@@ -443,7 +449,21 @@ export function initAuto(api) {
       });
     }
   }
-  function commit({ recipe, genre = "", script = null, judge = null, report, type, texts, effects, plan, pinned, seen, track, offset, length, learned, scenes, muted, bpm, split = [] }) {
+  /* Chỉ ổn định cảnh có rung thật. Cảnh vốn vững thì giữ nguyên khung, không cắt vô ích. */
+  async function firmUp(plan, say, bar, signal) {
+    const list = plan.filter(s => !s.pinned && s.see && api.kindOf(state.files.find(f => f.id === s.fileId)?.type || "") === "video" && s.see.cam !== "whip" && (s.see.steady < 0.86 || ["hand", "shake"].includes(s.see.cam)));
+    let n = 0;
+    for (const [i, s] of list.entries()) {
+      say(`Đang ổn định hình cảnh ${i + 1}/${list.length}…`);
+      const span = s.duration * curveMean(s.ramp || null);
+      try {
+        const made = await stabilizeClip({ fileId: s.fileId, sourceIn: s.sourceIn }, state.files.find(f => f.id === s.fileId), span, "mid", { signal, tick: p => bar((i + p) / list.length) });
+        if (made && made.before > 0.1 && made.after < made.before * 0.7) { s.stab = made; n++; }
+      } catch (e) { if (signal.aborted) throw new Cancelled(); if (/chưa ổn định được/.test(e.message)) return n; }
+    }
+    return n;
+  }
+  function commit({ recipe, genre = "", script = null, judge = null, feel = null, report, type, texts, effects, plan, pinned, seen, track, offset, length, learned, scenes, muted, bpm, split = [] }) {
     api.checkpoint();
     const ensure = (id, name, kind) => { let t = state.tracks.find(x => x.kind === kind); if (!t) state.tracks.push(t = api.newTrack(id, name, kind)); t.hidden = t.muted = false; return t.id; };
     const v = ensure("v1", "Hình ảnh chính", "video"), a = ensure("a1", "Âm thanh & Nhạc nền", "audio"), t = ensure("t1", "Lớp hiệu ứng & Chữ", "text"), before = new Set(state.clips.map(c => c.fileId));
@@ -451,8 +471,8 @@ export function initAuto(api) {
       const old = pinned.get(s.slot);
       if (old) return { ...old, trackId: v, start: s.start };
       const f = state.files.find(x => x.id === s.fileId), still = api.kindOf(f.type) === "image", source = scenes[s.slot];
-      const c = { id: api.uid(), fileId: f.id, name: f.name, trackId: v, start: s.start, duration: s.duration, sourceIn: still ? 0 : s.sourceIn, sourceOut: s.sourceIn + s.duration * (s.ramp && !still ? curveMean(s.ramp) : 1), kind: api.kindOf(f.type), slot: s.slot, role: s.role, transition: s.transition, fx: s.fx || { type: "none", amount: 50 }, speed: 1, ...(s.ramp && !still && { ramp: s.ramp }), fit: "cover", muted };
-      c.why = [learned ? `Cảnh ${n + 1}: dài ${s.duration.toFixed(1)} giây theo cảnh ${s.slot + 1} của mẫu` : `Cảnh ${n + 1}, ${s.role}: giữ ${s.duration.toFixed(1)} giây`, s.cut && `Nhát cắt ${CUTS[s.cut][0].toLowerCase()} (${CUTS[s.cut][1]})`, c.ramp && "uốn tốc độ " + RAMPS[c.ramp.type][0].toLowerCase(), s.transition !== "none" && TRANSITIONS[s.transition], c.fx.type !== "none" && EFFECTS[c.fx.type], !s.reason && source?.motion !== undefined && (source.motion > 0.65 ? "chọn đoạn nhiều chuyển động" : source.motion < 0.25 ? "chọn đoạn tĩnh" : ""), s.reason && (seen ? "AI: " : "Vì: ") + s.reason].filter(Boolean).join(" · ");
+      const c = { id: api.uid(), fileId: f.id, name: f.name, trackId: v, start: s.start, duration: s.duration, sourceIn: still ? 0 : s.sourceIn, sourceOut: s.sourceIn + s.duration * (s.ramp && !still ? curveMean(s.ramp) : 1), kind: api.kindOf(f.type), slot: s.slot, role: s.role, transition: s.transition, fx: s.fx || { type: "none", amount: 50 }, speed: 1, ...(s.ramp && !still && { ramp: s.ramp }), ...(s.stab && { stab: s.stab }), fit: "cover", muted };
+      c.why = [learned ? `Cảnh ${n + 1}: dài ${s.duration.toFixed(1)} giây theo cảnh ${s.slot + 1} của mẫu` : `Cảnh ${n + 1}, ${s.role}: giữ ${s.duration.toFixed(1)} giây`, s.cut && `Nhát cắt ${CUTS[s.cut][0].toLowerCase()} (${CUTS[s.cut][1]})`, c.stab && "đã ổn định hình", c.ramp && "uốn tốc độ " + RAMPS[c.ramp.type][0].toLowerCase(), s.transition !== "none" && TRANSITIONS[s.transition], c.fx.type !== "none" && EFFECTS[c.fx.type], !s.reason && source?.motion !== undefined && (source.motion > 0.65 ? "chọn đoạn nhiều chuyển động" : source.motion < 0.25 ? "chọn đoạn tĩnh" : ""), s.reason && (seen ? "AI: " : "Vì: ") + s.reason].filter(Boolean).join(" · ");
       c.aiBase = structuredClone({ fileId: c.fileId, name: c.name, kind: c.kind, sourceIn: c.sourceIn, sourceOut: c.sourceOut, transition: c.transition, fx: c.fx, speed: 1, ...(c.ramp && { ramp: c.ramp }) });
       return c;
     });
@@ -484,7 +504,7 @@ export function initAuto(api) {
     state.clips = clips;
     state.selected = clips[0].id;
     brain.labelAll();
-    state.auto = { sample: learned ? slim(learned) : learnedOf(), beat: { bpm, offset: 0 }, style: seen ? { ...seen.style, model: seen.model } : null, type, mode, report, genre: genreOf(), guess: genre || state.auto?.guess || "", script: script || state.auto?.script || null, judge, voice: state.auto?.voice || null, refused: state.auto?.refused || [], base: judge ? { id: api.uid(), genre, shots: clips.filter(c => c.slot !== undefined).map(c => ({ id: c.id, fileId: c.fileId, sourceIn: c.sourceIn, sourceOut: c.sourceOut, duration: c.duration, start: c.start, ...(c.pinned && { pinned: true }), ...(c.ramp && { ramped: true }) })) } : null, rounds: (state.auto?.rounds || 0) + 1, recipe: recipe?.id || (mode === "sample" ? state.auto?.recipe : null) || null };
+    state.auto = { sample: learned ? slim(learned) : learnedOf(), beat: { bpm, offset: 0 }, style: seen ? { ...seen.style, model: seen.model } : null, type, mode, report, genre: genreOf(), guess: genre || state.auto?.guess || "", script: script || state.auto?.script || null, judge, feel, voice: state.auto?.voice || null, refused: state.auto?.refused || [], base: judge ? { id: api.uid(), genre, shots: clips.filter(c => c.slot !== undefined).map(c => ({ id: c.id, fileId: c.fileId, sourceIn: c.sourceIn, sourceOut: c.sourceOut, duration: c.duration, start: c.start, ...(c.pinned && { pinned: true }), ...(c.ramp && { ramped: true }) })) } : null, rounds: (state.auto?.rounds || 0) + 1, recipe: recipe?.id || (mode === "sample" ? state.auto?.recipe : null) || null };
     const shape = learned || plan.map(s => state.files.find(f => f.id === s.fileId)).find(f => f.width);
     if (shape) api.setAspect(nearestAspect(shape.width, shape.height));
     api.recalcDuration();

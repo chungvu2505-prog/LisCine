@@ -3,6 +3,7 @@ import { transitionLength } from "./plan.js";
 import { sourceOffset, rateAt } from "./ramp.js";
 import { fontOf } from "./text.js";
 import { poseAt, smooth } from "./motion.js";
+import { stabAt } from "./stabilize.js";
 import { createColorEngine } from "./glcolor.js";
 export const ASPECTS = { "16:9": [1280, 720], "9:16": [720, 1280], "1:1": [960, 960], "4:5": [864, 1080] };
 export const nearestAspect = (w, h) => Object.keys(ASPECTS).reduce((a, b) => { const d = k => Math.abs(Math.log(ASPECTS[k][0] / ASPECTS[k][1] / (w / h))); return d(b) < d(a) ? b : a; });
@@ -22,6 +23,8 @@ export function createPreview({ canvas, holder, state, getFile, getUrl, getTrack
     holder.append(el);
     const settle = () => { if (e.pending !== null) seek(e, e.pending); else if (e === active || e === under) onReady(); };
     for (const type of ["loadedmetadata", "loadeddata", "seeked"]) el.addEventListener(type, settle);
+    /* Giờ đúng của khung đang hiện, để phép ổn định khớp từng khung. */
+    if (el.requestVideoFrameCallback) { const mark = (_, m) => { e.at = m.mediaTime; el.requestVideoFrameCallback(mark); }; el.requestVideoFrameCallback(mark); }
     return e;
   });
   function seek(e, t) {
@@ -141,8 +144,10 @@ export function createPreview({ canvas, holder, state, getFile, getUrl, getTrack
     const w = fed ? fed.width : video ? source.videoWidth : source.naturalWidth, h = fed ? fed.height : video ? source.videoHeight : source.naturalHeight;
     if (!w) return false;
     const W = canvas.width, H = canvas.height, m = motion(c, t), pose = poseAt(c, t - c.start), k = (c.fit === "cover" ? Math.max : Math.min)(W / w, H / h) * m.zoom * pose.zoom;
+    /* Ổn định: dời khung ngược với tay rung. Cảnh hiện đủ hình thì cắt gọn theo đúng khung của nó. */
+    const entry = active?.clipId === c.id ? active : under, now = fed ? fed.at ?? sourceAt(c, t) : entry?.el && Math.abs((entry.at ?? -9) - entry.el.currentTime) < 0.12 ? entry.at : entry?.el?.currentTime, hold = c.stab && video ? stabAt(c, now) : null, side = Math.max(w, h) * k;
     const at = [-w * k / 2, -h * k / 2, w * k, h * k], lut = view.raw ? null : lutOf(c), split = view.before !== null && lut;
-    const place = () => { target.translate(W / 2 + ((m.x || 0) + pose.x) * W, H / 2 + ((m.y || 0) + pose.y) * H); if (pose.rot) target.rotate(pose.rot * Math.PI / 180); target.globalAlpha = pose.alpha; };
+    const place = () => { target.translate(W / 2 + ((m.x || 0) + pose.x) * W, H / 2 + ((m.y || 0) + pose.y) * H); if (pose.rot) target.rotate(pose.rot * Math.PI / 180); target.globalAlpha = pose.alpha; if (hold) { target.beginPath(); target.rect(...at); target.clip(); target.scale(hold.zoom, hold.zoom); target.translate(hold.x * side, hold.y * side); target.rotate(hold.r); target.scale(hold.k, hold.k); } };
     if (split) { target.save(); place(); target.drawImage(engine.render(source, w, h, null, m), ...at); target.restore(); }
     target.save();
     if (split) { target.beginPath(); target.rect(W * view.before, 0, W, H); target.clip(); }

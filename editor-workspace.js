@@ -1,4 +1,5 @@
 /* LisCine · trạng thái dự án, dòng thời gian, phát và điều hướng 3 bước. */
+import { LEVELS, covers, stabilizeClip } from "./editor/stabilize.js";
 import { GRADES } from "./editor/segments.js";
 import { $, el, esc, uid, ICONS, tile, flip as flipTile, optionList, slider, toast, trackPointer, dropZone, pickFiles } from "./editor/ui.js";
 import { createPreview, nearestAspect } from "./editor/preview.js";
@@ -740,13 +741,33 @@ const handEdited = c => !!c.aiBase && AI_KEYS.some(k => JSON.stringify(c[k] ?? n
 let lastGroup = 0;
 function renderGroupInspector(list, body) {
   const pictures = list.filter(isVisual), same = get => { const v = new Set(pictures.map(get)); return v.size === 1 ? [...v][0] : ""; }, mixed = map => ({ "": "Đang khác nhau", ...map });
-  body.innerHTML = `<h4>Đã chọn ${list.length} cảnh</h4><p class="hint mono">${fmt(list.reduce((s, c) => s + c.duration, 0))}</p>` + (pictures.length ? selectField("groupTransition", "Chuyển cảnh cho cả nhóm", mixed(TRANSITIONS), same(c => c.transition || "none")) + selectField("groupFx", "Hiệu ứng cho cả nhóm", mixed(EFFECTS), same(c => c.fx?.type || "none")) + selectField("groupFit", "Khung hình", mixed({ contain: "Hiện đủ hình", cover: "Lấp đầy khung" }), same(c => c.fit || "contain")) + '<div class="row"><button type="button" class="btn" id="groupMute">Tắt tiếng nhóm</button><button type="button" class="btn" id="groupSound">Bật tiếng nhóm</button></div>' : "") + '<p class="hint">Kéo một cảnh trong nhóm để dời cả nhóm.</p>';
+  body.innerHTML = `<h4>Đã chọn ${list.length} cảnh</h4><p class="hint mono">${fmt(list.reduce((s, c) => s + c.duration, 0))}</p>` + (pictures.length ? selectField("groupTransition", "Chuyển cảnh cho cả nhóm", mixed(TRANSITIONS), same(c => c.transition || "none")) + selectField("groupFx", "Hiệu ứng cho cả nhóm", mixed(EFFECTS), same(c => c.fx?.type || "none")) + selectField("groupFit", "Khung hình", mixed({ contain: "Hiện đủ hình", cover: "Lấp đầy khung" }), same(c => c.fit || "contain")) + selectField("groupStab", "Ổn định hình cho cả nhóm", mixed(Object.fromEntries(Object.entries(LEVELS).map(([k, v]) => [k, v[0]]))), same(c => c.stab?.level || "off")) + '<div class="row"><button type="button" class="btn" id="groupMute">Tắt tiếng nhóm</button><button type="button" class="btn" id="groupSound">Bật tiếng nhóm</button></div>' : "") + '<p class="hint">Kéo một cảnh trong nhóm để dời cả nhóm.</p>';
   const change = (id, type, apply) => $(id)?.addEventListener(type, e => { if (pictures.some(isLocked)) { toast("Trong nhóm có lớp đang khóa."); return; } if (type === "change" && !e.target.value) return; checkpoint(); for (const c of pictures) apply(c, e.target.value); refresh(); });
   change("groupTransition", "change", (c, v) => { c.transition = v; });
   change("groupFx", "change", (c, v) => { c.fx = { type: v, amount: c.fx?.amount || 50 }; });
   change("groupFit", "change", (c, v) => { c.fit = v; });
+  $("groupStab")?.addEventListener("change", e => { if (pictures.some(isLocked)) { toast("Trong nhóm có lớp đang khóa."); return; } if (e.target.value) steadyClips(pictures.filter(c => c.kind === "video"), e.target.value); });
   change("groupMute", "click", c => { c.muted = true; });
   change("groupSound", "click", c => { c.muted = false; });
+}
+/* Ổn định một hoặc nhiều cảnh. Phép sửa nằm trong cảnh, tệp gốc không bị đụng tới. */
+async function steadyClips(list, level) {
+  if (state.busy) { toast("Đang xử lý việc khác, chờ một chút."); refresh(); return; }
+  const before = snap();
+  if (level === "off") { checkpoint(before); for (const c of list) delete c.stab; refresh(); return; }
+  const done = [];
+  let failed = 0;
+  await job(async (say, bar, signal) => {
+    for (const [i, c] of list.entries()) {
+      say(list.length > 1 ? `Đang ổn định cảnh ${i + 1}/${list.length}…` : "Đang ổn định hình…");
+      const made = await stabilizeClip(c, getFile(c.fileId), spanOf(c), level, { signal, tick: p => bar((i + p) / list.length) });
+      if (made) done.push([c, made]); else failed++;
+    }
+  });
+  if (done.length) { checkpoint(before); for (const [c, s] of done) { const now = getClip(c.id); if (now) now.stab = s; } }
+  refresh();
+  if (failed) toast(done.length ? `Đã ổn định ${done.length} cảnh, ${failed} cảnh rung quá mức cho phép.` : level === "high" ? "Cảnh này rung quá mạnh, không cứu được mà không mất nhiều hình." : "Cảnh này rung mạnh hơn mức đã chọn. Thử “Mượt nhất”.");
+  else if (done.length) toast(done.length > 1 ? `Đã ổn định ${done.length} cảnh.` : "Đã ổn định hình.");
 }
 function renderInspector() {
   const c = getClip(state.selected), body = $("editorInspectorContent"), many = group();
@@ -760,7 +781,7 @@ function renderInspector() {
   if (isVisual(c)) {
     html += '<div class="tiles">' + (c.slot !== undefined ? tile("clipPin", c.pinned ? "lockOn" : "lockOff", c.pinned ? "Đã khóa" : "Khóa", c.pinned ? "Đã khóa cảnh, chạm để mở" : "Khóa cảnh này khi dựng lại", ` aria-pressed="${!!c.pinned}"`) : "") + tile("clipReplace", "swap", "Thay", "Thay bằng clip khác") + (c.kind === "video" ? tile("clipOther", "dice", "Đoạn khác", "Đổi sang đoạn khác trong tư liệu") : "") + tile("clipSplit", "split", "Tách", "Tách cảnh tại đầu phát") + tile("clipFxOff", "fxOff", "Gỡ FX", "Gỡ bỏ hiệu ứng", c.fx && c.fx.type !== "none" ? "" : " disabled") + (c.kind === "video" ? flipTile("clipMuted", c.muted ? "muteOn" : "muteOff", "Tắt tiếng", "Tắt tiếng cảnh này", c.muted) : "") + '</div><div id="clipChoices" class="choices" hidden></div>';
     if (c.kind === "video" && reach > 0.05) html += field("Đoạn lấy trong file gốc", `<input id="clipMoment" type="range" min="0" max="${reach.toFixed(2)}" step="0.04" value="${c.sourceIn.toFixed(2)}">`);
-    html += '<div class="two">' + selectField("clipFx", "Hiệu ứng", EFFECTS, c.fx?.type || "none") + selectField("clipTransition", "Chuyển cảnh vào", TRANSITIONS, c.transition || "none") + (c.kind === "video" ? selectField("clipRamp", "Uốn tốc độ", rampNames(c), c.ramp?.type || "none") : "") + selectField("clipFit", "Khung hình", { contain: "Hiện đủ hình", cover: "Lấp đầy khung" }, c.fit || "contain") + '</div><div id="fxAmount"></div>';
+    html += '<div class="two">' + selectField("clipFx", "Hiệu ứng", EFFECTS, c.fx?.type || "none") + selectField("clipTransition", "Chuyển cảnh vào", TRANSITIONS, c.transition || "none") + (c.kind === "video" ? selectField("clipRamp", "Uốn tốc độ", rampNames(c), c.ramp?.type || "none") : "") + selectField("clipFit", "Khung hình", { contain: "Hiện đủ hình", cover: "Lấp đầy khung" }, c.fit || "contain") + (c.kind === "video" ? selectField("clipStab", c.stab && !covers(c, spanOf(c)) ? "Ổn định hình (cần làm lại)" : "Ổn định hình", Object.fromEntries(Object.entries(LEVELS).map(([k, v]) => [k, v[0]])), c.stab?.fileId === c.fileId ? c.stab.level : "off") : "") + '</div>' + (c.stab?.fileId === c.fileId ? `<p class="hint">Ước tính giảm rung ${Math.max(0, Math.round((1 - c.stab.after / Math.max(0.001, c.stab.before)) * 100))}%, cắt mép ${Math.round((1 - 1 / c.stab.zoom) * 100)}% khung hình.</p>` : "") + '<div id="fxAmount"></div>';
     if (c.kind === "video") html += '<div id="rampBox"></div><div id="clipSpeed"></div>';
     html += '<div id="poseBox"></div>';
   } else if (c.kind === "text") {
@@ -781,6 +802,7 @@ function renderInspector() {
   live("clipMoment", x => { stopPlayback(); c.sourceIn = Number(x.value); c.sourceOut = c.sourceIn + spanOf(c); if (state.playhead < c.start || state.playhead >= endOf(c)) { state.playhead = shownAt = c.start; updateTimeLabels(); } });
   choose("clipFx", x => { c.fx = { type: x.value, amount: c.fx?.amount || 50 }; });
   choose("clipTransition", x => { c.transition = x.value; });
+  listen("clipStab", "change", x => steadyClips([c], x.value));
   choose("clipFit", x => { c.fit = x.value; });
   choose("clipMuted", x => { c.muted = x.checked; });
   live("textBody", x => { c.text = x.value; });
