@@ -265,3 +265,4 @@ dialog{padding:13px;font-size:12.5px}dialog h2{font-size:15px;margin-bottom:7px}
 @media(max-width:700px){.prep{display:block}.steps button span{display:none}}
 .steps button>i{display:inline-grid;color:inherit}.steps svg{width:15px;height:15px}.grade-clip .badge{flex-shrink:1;padding:1px 4px;font-size:9.5px;line-height:1.2;white-space:normal;text-align:center}.grade-clip .badge.none{display:none}
 .split.h:before{inset:-6px 0}
+@media(max-width:940px){#panelLeft,#panelRight{top:calc(88px + env(safe-area-inset-top));bottom:calc(var(--bottom) + 58px)}}
