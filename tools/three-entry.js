@@ -1,0 +1,6 @@
+/* Gói three.js 0.188.0 rút gọn: npx esbuild tools/three-entry.js --bundle --format=esm --minify --target=safari16.4 --outfile=vendor/three.min.js */
+export { WebGLRenderer, Scene, PerspectiveCamera, Group, Mesh, InstancedMesh, MeshPhysicalMaterial, MeshStandardMaterial, MeshBasicMaterial, ShaderMaterial, RawShaderMaterial, TorusGeometry, SphereGeometry, BoxGeometry, CylinderGeometry, ConeGeometry, LatheGeometry, OctahedronGeometry, IcosahedronGeometry, PlaneGeometry, BufferGeometry, BufferAttribute, InstancedBufferGeometry, InstancedBufferAttribute, ExtrudeGeometry, Shape, Path, ShapePath, Vector2, Vector3, Color, Matrix4, Quaternion, Euler, Box3, Plane, DirectionalLight, AmbientLight, HemisphereLight, PMREMGenerator, CanvasTexture, SRGBColorSpace, ACESFilmicToneMapping, NoToneMapping, LinearSRGBColorSpace, AnimationMixer, AdditiveBlending, NormalBlending, CustomBlending, OneFactor, ZeroFactor, OneMinusSrcAlphaFactor, DoubleSide, TubeGeometry, CatmullRomCurve3, REVISION } from "three";
+export { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+export { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+export { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+export { SVGLoader } from "three/addons/loaders/SVGLoader.js";

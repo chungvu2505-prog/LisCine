@@ -2,9 +2,9 @@
 import { EFFECTS } from "./plan.js";
 import { newGrade, suggested, zeroWheels } from "./color.js";
 
-export const isAdjust = c => c.kind === "color" || c.kind === "fx";
-export const LAYERS = { text: ["Chữ", "text"], color: ["Màu", "palette"], fx: ["Hiệu ứng", "wand"], video: ["Hình", "film"], over: ["Hình phủ", "film"], music: ["Nhạc", "note"], sfx: ["Tiếng động", "sound"] };
-const RANK = { text: 0, color: 1, fx: 2, video: 3, audio: 4 };
+export const isAdjust = c => ["color", "fx", "scene"].includes(c.kind);
+export const LAYERS = { text: ["Chữ", "text"], color: ["Màu", "palette"], fx: ["Hiệu ứng", "wand"], scene: ["3D & VFX", "cube"], video: ["Hình", "film"], over: ["Hình phủ", "film"], music: ["Nhạc", "note"], sfx: ["Tiếng động", "sound"] };
+const RANK = { text: 0, color: 1, fx: 2, scene: 3, video: 4, audio: 5 };
 /* Loại lớp theo cách người dùng nhìn: hình chính khác hình phủ, nhạc khác tiếng động. */
 export const layerOf = (track, tracks) => track.kind === "audio" ? track.id === "s1" ? "sfx" : "music" : track.kind === "video" ? track === tracks.find(t => t.kind === "video") ? "video" : "over" : track.kind;
 /* Thứ tự từ trên xuống. Trong cùng một loại, lớp thêm sau nằm trên. */

@@ -5,6 +5,9 @@ import { fontOf } from "./text.js";
 import { poseAt, smooth } from "./motion.js";
 import { stabAt } from "./stabilize.js";
 import { createColorEngine } from "./glcolor.js";
+import { createStage, isBehind, needsPerson, wraps } from "./scene3d.js";
+import { isAdd } from "./vfx.js";
+import { personCutter } from "./person.js";
 export const ASPECTS = { "16:9": [1280, 720], "9:16": [720, 1280], "1:1": [960, 960], "4:5": [864, 1080] };
 export const nearestAspect = (w, h) => Object.keys(ASPECTS).reduce((a, b) => { const d = k => Math.abs(Math.log(ASPECTS[k][0] / ASPECTS[k][1] / (w / h))); return d(b) < d(a) ? b : a; });
 const ease = q => 1 - (1 - q) ** 3;
@@ -14,7 +17,7 @@ export function createPreview({ canvas, holder, state, getFile, getUrl, getTrack
   const out = canvas.getContext("2d"), ctx = layer.getContext("2d"), sx = snap.getContext("2d"), bx = below.getContext("2d"), ax = above.getContext("2d"), tx = tiny.getContext("2d");
   let active = null, under = null, clock = 0, shown = null, snapFor = null, scale = 1, aspect = "16:9";
   /* before: vị trí vạch Trước/Sau (0–1); null là tắt. raw: xem bản chưa chỉnh màu. */
-  const engine = createColorEngine(), view = { before: null, raw: false }, feed = new Map();
+  const engine = createColorEngine(), view = { before: null, raw: false, bare: false }, feed = new Map();
   const make = () => {
     const el = document.createElement("video"), e = { el, fileId: null, clipId: null, pending: null, used: 0, primed: false };
     Object.assign(el, { playsInline: true, preload: "auto", muted: true });
@@ -251,11 +254,55 @@ export function createPreview({ canvas, holder, state, getFile, getUrl, getTrack
     }
     if (c) {
       for (const o of overlaysAt(t)) { const len = transitionLength(o.transition || "none", o.duration); fit(ctx, o, t, len ? smooth(Math.min(1, (t - o.start) / len)) : 1); }
+      if (!view.bare) paint3(t);
       adjust(t);
     }
     out.drawImage(layer, 0, 0);
     for (const text of state.clips) if (text.kind === "text" && t >= text.start && t < text.start + text.duration && !getTrack(text.trackId)?.hidden) drawText(text, t);
   }
+  /* ---------- 3D và VFX ---------- */
+  const stage = createStage({ getFile, onReady }), clean = document.createElement("canvas"), cut = document.createElement("canvas"), mask = document.createElement("canvas"), kx = clean.getContext("2d"), ux = cut.getContext("2d");
+  let maskOf = "", asking = "", person = null, noPerson = false;
+  const scenesAt = t => state.tracks.filter(x => x.kind === "scene" && !x.hidden).flatMap(x => state.clips.filter(c => c.trackId === x.id && t >= c.start - 1e-6 && t < c.start + c.duration - 1e-6)).map(c => state.draft3?.id === c.id ? { ...c, scene: state.draft3.scene } : c), maskKey = t => shown + "@" + t.toFixed(3) + "x" + canvas.width;
+  async function cutPerson(t) {
+    const k = maskKey(t);
+    if (maskOf === k || noPerson) return;
+    person ||= await personCutter();
+    if (!person) { noPerson = true; return; }
+    await person(clean, mask);
+    maskOf = k;
+  }
+  /* Khung đang xem cần tách người: làm ngầm, xong thì vẽ lại. Lúc phát thì dùng mặt nạ của khung ngay trước. */
+  function askPerson(t) {
+    const k = maskKey(t);
+    if (maskOf === k || asking || noPerson) return;
+    asking = k;
+    cutPerson(t).catch(() => { noPerson = true; }).then(() => { asking = ""; if (!state.playing) onReady(); });
+  }
+  function shine(from, W, H, a) { tiny.width = Math.ceil(W / 2); tiny.height = Math.ceil(H / 2); tx.imageSmoothingQuality = "high"; tx.globalCompositeOperation = "copy"; tx.drawImage(from, 0, 0, W / 14, H / 14); ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = a; ctx.drawImage(tiny, 0, 0, W / 14, H / 14, 0, 0, W, H); ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over"; }
+  function paint3(t) {
+    const list = scenesAt(t), W = canvas.width, H = canvas.height;
+    if (!list.length) return;
+    const need = list.some(c => needsPerson(c.scene)), runs = l => { const out = []; for (const c of l) { const k = (isAdd(c.scene) ? "add" : "over") + (c.scene.material === "neon" && c.scene.type !== "vfx" ? "neon" : ""); if (out.at(-1)?.k === k) out.at(-1).l.push(c); else out.push({ k, l: [c] }); } return out; };
+    const put = (l, half = 0) => { for (const r of runs(l)) { const im = stage.draw(r.l, t, W, H, half); if (!im) continue; ctx.globalAlpha = 1; ctx.globalCompositeOperation = r.k === "add" ? "lighter" : "source-over"; ctx.drawImage(im, 0, 0, W, H); ctx.globalCompositeOperation = "source-over"; if (r.k === "overneon") shine(im, W, H, 0.9); } };
+    if (need) { if (clean.width !== W || clean.height !== H) { clean.width = cut.width = W; clean.height = cut.height = H; } kx.globalCompositeOperation = "copy"; kx.drawImage(layer, 0, 0); askPerson(t); }
+    const has = need && maskOf && !noPerson, back = has ? list.filter(c => c.scene.fx === "aura" || isBehind(c.scene, t - c.start, c.duration)) : [], hug = has ? list.filter(c => wraps(c.scene)) : [];
+    if (back.length || hug.length) {
+      for (const c of hug) put([c], -1);
+      put(back.filter(c => c.scene.fx !== "aura"));
+      for (const c of back) if (c.scene.fx === "aura") {
+        const s = c.scene, u = t - c.start, a = Math.min(1, u / 0.4, (c.duration - u) / 0.4) * (0.55 + 0.9 * s.amount) * (0.86 + 0.14 * Math.sin(u * 4 * s.speed));
+        for (const [grow, soft, k] of [[1 + 0.1 * s.size, 0.5, 0.75], [1 + 0.03 * s.size, 0.12, 0.85]]) { ax.globalAlpha = 1; ax.globalCompositeOperation = "copy"; ax.drawImage(mask, W * (1 - grow) / 2, H * (1 - grow) * 0.62, W * grow, H * grow); ax.globalCompositeOperation = "source-in"; ax.fillStyle = s.color || "#ffd27a"; ax.fillRect(0, 0, W, H); ax.globalCompositeOperation = "source-over"; blurClear(ax, soft); ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = Math.max(0, Math.min(1, a * k)); ctx.drawImage(above, 0, 0); }
+        ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over";
+      }
+      ux.globalCompositeOperation = "copy"; ux.imageSmoothingQuality = "high"; ux.drawImage(mask, 0, 0, W, H); ux.globalCompositeOperation = "source-in"; ux.drawImage(clean, 0, 0);
+      ctx.drawImage(cut, 0, 0);
+      for (const c of hug) put([c], 1);
+    }
+    put(list.filter(c => !back.includes(c) && !hug.includes(c) && c.scene.fx !== "aura"));
+  }
+  /* Nhòe giữ nền trong suốt. */
+  function blurClear(x, amount) { const W = canvas.width, H = canvas.height, k = 1 + 26 * amount, w = Math.max(6, W / k), h = Math.max(6, H / k); tiny.width = Math.ceil(W / 2); tiny.height = Math.ceil(H / 2); tx.imageSmoothingQuality = "high"; tx.globalCompositeOperation = "copy"; tx.drawImage(x.canvas, 0, 0, W, H, 0, 0, W / 2, H / 2); let fw = W / 2, fh = H / 2; for (let s = 4; s < k; s *= 2) { tx.drawImage(tiny, 0, 0, fw, fh, 0, 0, W / s, H / s); fw = W / s; fh = H / s; } tx.drawImage(tiny, 0, 0, fw, fh, 0, 0, w, h); x.globalCompositeOperation = "copy"; x.drawImage(tiny, 0, 0, w, h, 0, 0, W, H); x.globalCompositeOperation = "source-over"; }
   /* Lớp màu rồi lớp hiệu ứng, từ dưới lên, phủ lên hình đã ghép. */
   function adjust(t) {
     const W = canvas.width, H = canvas.height;
@@ -347,6 +394,11 @@ export function createPreview({ canvas, holder, state, getFile, getUrl, getTrack
   }
   return {
     /* feed: khung hình giải mã sẵn khi xuất video, thay cho thẻ video. */
+    stage,
+    /* Xuất video: dựng xong mọi khối 3D trước, rồi mỗi khung cần tách người thì vẽ, tách, vẽ lại. */
+    async ready3() { state.draft3 = null; for (const c of state.clips) if (c.kind === "scene" && !state.tracks.find(x => x.id === c.trackId)?.hidden) await stage.build(c.scene, c.id); },
+    async drawFull(c, t) { draw(c, t, true); if (scenesAt(t).some(x => needsPerson(x.scene))) { await cutPerson(t).catch(() => { noPerson = true; }); draw(c, t, true); } },
+    get personLost() { return noPerson; },
     feed, leaving, sourceAt, show, draw, preload, setAspect, view, engine, canvas, layer, active: () => active, scaleTo: by => setAspect(aspect, by),
     /* Chờ đúng khung hình tại t sẵn sàng, dùng khi xuất video hoặc lấy mẫu màu. */
     async settle(c, t, limit = 8000) {

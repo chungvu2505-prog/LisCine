@@ -17,15 +17,17 @@ import { initGrade } from "./editor/grade.js";
 import { initExport } from "./editor/export.js";
 import { initSongs } from "./editor/songs.js";
 import { initMusicPanel } from "./editor/musicpanel.js";
+import { initVfxPanel } from "./editor/vfxpanel.js";
+import { nameOf } from "./editor/intent.js";
 import { SPEEDS } from "./editor/pace.js";
 import { levelAt } from "./editor/level.js";
 import { LAYERS, LAYER_FX, PLACES, TONES, isAdjust, layerOf, layerGrade, placeOf, roomFor, stackOrder } from "./editor/layers.js";
 import { MOVES, EASES, makeMove, poseAt, keyNear, withKey, withoutKey, shiftKeys } from "./editor/motion.js";
 
-const VERSION = "v88", LABEL_W = 104, MIN_CLIP = 0.15, STALL_LIMIT = 5, clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-const TRACK_NAMES = { v1: "Hình ảnh chính", t1: "Chữ", c1: "Màu", e1: "Hiệu ứng", s1: "Tiếng động", a1: "Âm thanh & Nhạc nền" };
+const VERSION = "v89", LABEL_W = 104, MIN_CLIP = 0.15, STALL_LIMIT = 5, clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const TRACK_NAMES = { v1: "Hình ảnh chính", t1: "Chữ", c1: "Màu", e1: "Hiệu ứng", d1: "3D & VFX", s1: "Tiếng động", a1: "Âm thanh & Nhạc nền" };
 const newTrack = (id, name, kind) => ({ id, name, kind, locked: false, hidden: false, muted: false });
-const freshTracks = () => [newTrack("v1", TRACK_NAMES.v1, "video"), newTrack("t1", TRACK_NAMES.t1, "text"), newTrack("a1", TRACK_NAMES.a1, "audio"), newTrack("c1", TRACK_NAMES.c1, "color"), newTrack("e1", TRACK_NAMES.e1, "fx"), newTrack("s1", TRACK_NAMES.s1, "audio")];
+const freshTracks = () => [newTrack("v1", TRACK_NAMES.v1, "video"), newTrack("t1", TRACK_NAMES.t1, "text"), newTrack("a1", TRACK_NAMES.a1, "audio"), newTrack("c1", TRACK_NAMES.c1, "color"), newTrack("e1", TRACK_NAMES.e1, "fx"), newTrack("d1", TRACK_NAMES.d1, "scene"), newTrack("s1", TRACK_NAMES.s1, "audio")];
 const state = {
   step: 1, files: [], clips: [], tracks: freshTracks(), selected: null, playhead: 0, zoom: 70, duration: 30, aspect: "16:9",
   picked: new Set(), picking: false, tool: "arrow", gone: [], marks: [], auto: null, pre: null, look: null, music: null, playing: false, raf: 0, lastFrame: 0, stalled: 0, history: [], future: [], audioPlayers: new Map(), busy: false
@@ -41,8 +43,8 @@ const getFile = id => state.files.find(f => f.id === id), getClip = id => state.
 const isLocked = c => !!getTrack(c.trackId)?.locked;
 /* Lớp màu và hiệu ứng chỉ phủ lên phim, không làm phim dài thêm. */
 const contentEnd = () => state.clips.reduce((m, c) => isAdjust(c) ? m : Math.max(m, endOf(c)), 0);
-const kindOf = type => type.startsWith("audio/") ? "audio" : type.startsWith("image/") ? "image" : "video";
-const trackKind = kind => ["audio", "text", "color", "fx"].includes(kind) ? kind : "video";
+const kindOf = type => type.startsWith("audio/") ? "audio" : type.startsWith("image/") ? "image" : type.startsWith("model/") ? "model" : "video";
+const trackKind = kind => ["audio", "text", "color", "fx", "scene"].includes(kind) ? kind : "video";
 const isVisual = c => c.kind === "video" || c.kind === "image", endless = c => c.kind === "image" || c.kind === "text" || isAdjust(c);
 /* Độ dài thật của tệp nguồn; ảnh tĩnh và chữ không có giới hạn. */
 const sourceLength = c => endless(c) ? Infinity : getFile(c.fileId)?.duration ?? Infinity;
@@ -123,7 +125,7 @@ async function openProject() {
     if (!blob) { missing.push(meta.name); continue; }
     const entry = { ...meta, blob, url: null };
     if (entry.isSample) entry.role = "sample";
-    if (!entry.duration && kindOf(entry.type) !== "image") entry.duration = await probeDuration(entry);
+    if (!entry.duration && kindOf(entry.type) !== "image" && entry.role !== "model") entry.duration = await probeDuration(entry);
     files.push(entry);
     saved.add(meta.id);
   }
@@ -658,7 +660,7 @@ function startTrim(e, handle, node, c, px) {
     refresh();
   });
 }
-const labelOf = c => c.kind === "text" ? c.text : c.kind === "fx" ? LAYER_FX[c.fx?.type] || "Hiệu ứng" : c.name;
+const labelOf = c => c.kind === "text" ? c.text : c.kind === "fx" ? LAYER_FX[c.fx?.type] || "Hiệu ứng" : c.kind === "scene" ? nameOf(c.scene) : c.name;
 function placeClip(node, c, px) {
   const width = Math.max(10, c.duration * px);
   node.style.left = c.start * px + "px";
@@ -669,7 +671,7 @@ function placeClip(node, c, px) {
 }
 function filmOf(c, px) {
   const file = getFile(c.fileId);
-  if (!isVisual(c) || !file?.thumbs?.length) return { audio: "♫ Âm thanh", image: "▧ Ảnh", video: "▶ Video", text: "T Chữ", color: "", fx: "" }[c.kind];
+  if (!isVisual(c) || !file?.thumbs?.length) return { audio: "♫ Âm thanh", image: "▧ Ảnh", video: "▶ Video", text: "T Chữ", color: "", fx: "", scene: "" }[c.kind];
   const count = Math.max(1, Math.min(40, Math.ceil(c.duration * px / 56)));
   return Array.from({ length: count }, (_, i) => '<i style="background-image:url(' + thumbAt(file, c.sourceIn + spanOf(c) * (i + 0.5) / count) + ')"></i>').join("");
 }
@@ -694,6 +696,7 @@ function selectClip(c) {
   if (!state.playing && (state.playhead < c.start || state.playhead >= endOf(c))) setPlayhead(c.start);
   renderTimeline();
   renderInspector();
+  vfxPanel.render();
   grade.render();
 }
 
@@ -723,7 +726,7 @@ function openFor(c) {
   if (state.busy) return;
   const want = c.kind === "color" ? 3 : 2;
   if (state.step !== want) goStep(want);
-  if (want === 2) showPane("clip");
+  if (want === 2) showPane(c.kind === "scene" ? "vfx" : "clip");
   document.body.classList.remove("open-left");
   document.body.classList.add("open-right");
 }
@@ -740,21 +743,21 @@ function openMusic(jump = true) {
 let focused = null;
 function focusLayer(id) {
   if (getTrack(id)?.kind === "color") { const own = state.clips.filter(c => c.trackId === id), at = own.find(c => state.playhead >= c.start && state.playhead < endOf(c)) || own[0]; focused = null; if (at) state.selected = at.id; else if (getClip(state.selected)?.kind === "color") state.selected = null; goStep(3); document.body.classList.add("open-right"); refresh(); return; }
-  focused = id; state.selected = null; state.picked = new Set(); if (state.step === 3) goStep(2); showPane("clip"); document.body.classList.add("open-right"); refresh(); }
+  focused = id; state.selected = null; state.picked = new Set(); if (state.step === 3) goStep(2); showPane(getTrack(id)?.kind === "scene" ? "vfx" : "clip"); document.body.classList.add("open-right"); refresh(); }
 function renderTimeline() {
   const tracks = $("editorTracks"), px = state.zoom, width = Math.max(600, state.duration * px + $("editorTimelineScroll").clientWidth * 0.3);
   renderRuler(px, width);
   tracks.replaceChildren();
   tracks.style.width = LABEL_W + width + "px";
   for (const track of stackOrder(state.tracks)) {
-    const layer = layerOf(track, state.tracks), acts = TRACK_ACTIONS.filter(([a]) => a !== "mute" || !["text", "color", "fx"].includes(track.kind));
+    const layer = layerOf(track, state.tracks), acts = TRACK_ACTIONS.filter(([a]) => a !== "mute" || !["text", "color", "fx", "scene"].includes(track.kind));
     const row = el(`<div class="track k-${layer}${focused === track.id && !state.selected ? " focus" : ""}${track.muted ? " muted" : ""}${track.hidden ? " hid" : ""}${track.locked ? " locked" : ""}" data-track="${track.id}"><div class="track-head"><button type="button" class="layer-name" data-layer="${layer}" title="${esc(track.name)}: chạm để thêm, làm lại hoặc xóa" aria-label="Lớp ${esc(track.name)}"><i>${ICONS[LAYERS[layer][1]]}</i>${esc(LAYERS[layer][0])}</button>${acts.map(([act, key, label]) => `<button type="button" data-act="${act}" aria-label="${label}" aria-pressed="${track[key]}">${ICONS[act + (track[key] ? "On" : "Off")]}</button>`).join("")}</div><div class="lane" style="width:${width}px;--second:${px}px"></div></div>`), lane = row.lastChild;
     row.querySelector(".layer-name").addEventListener("click", () => focusLayer(track.id));
     for (const [act, key] of acts) row.querySelector(`[data-act="${act}"]`).addEventListener("click", () => { checkpoint(); track[key] = !track[key]; refresh(); });
-    lane.addEventListener("click", e => { if (e.target === lane && track.kind === "audio" && track.id !== "s1" && !state.picking) { focusLayer(track.id); setPlayhead((e.clientX - lane.getBoundingClientRect().left) / px); return; } if (e.target === lane && !clips.length && ["color", "fx", "text", "audio"].includes(track.kind) && !state.picking) { focusLayer(track.id); return; } if (e.target === lane) setPlayhead((e.clientX - lane.getBoundingClientRect().left) / px); });
+    lane.addEventListener("click", e => { if (e.target === lane && track.kind === "audio" && track.id !== "s1" && !state.picking) { focusLayer(track.id); setPlayhead((e.clientX - lane.getBoundingClientRect().left) / px); return; } if (e.target === lane && !clips.length && ["color", "fx", "scene", "text", "audio"].includes(track.kind) && !state.picking) { focusLayer(track.id); return; } if (e.target === lane) setPlayhead((e.clientX - lane.getBoundingClientRect().left) / px); });
     const clips = state.clips.filter(c => c.trackId === track.id);
     if (clips.length) lane.append(...clips.map(c => clipNode(c, px)));
-    else lane.innerHTML = '<span class="lane-empty">' + { video: "Kéo hoặc thêm file quay vào đây", over: "Kéo cảnh lên đây để chồng hình", text: "Chữ", color: "Lớp màu phủ lên phim", fx: "Hiệu ứng phủ lên phim", music: "Nhạc và âm thanh nằm ở đây", sfx: "Tiếng động" }[layer] + "</span>";
+    else lane.innerHTML = '<span class="lane-empty">' + { video: "Kéo hoặc thêm file quay vào đây", over: "Kéo cảnh lên đây để chồng hình", text: "Chữ", color: "Lớp màu phủ lên phim", fx: "Hiệu ứng phủ lên phim", scene: "Chạm để nhờ AI làm 3D, khói, lửa, hạt sáng", music: "Nhạc và âm thanh nằm ở đây", sfx: "Tiếng động" }[layer] + "</span>";
     tracks.append(row);
   }
   paintPicks();
@@ -843,7 +846,7 @@ function renderLayer(track, body) {
   const click = (id, fn, free = false) => $(id)?.addEventListener("click", () => { if (track.locked && !free) { toast("Lớp đang khóa. Mở khóa để chỉnh sửa."); return; } fn(); });
   click("layerAdd", () => ({ text: () => addText(track.id), color: () => addAdjust("color", track.id), fx: () => addAdjust("fx", track.id), sfx: addSfx, music: () => pickFiles("audio/*", false, l => addTo(track, l)), over: () => pickFiles("video/*,image/*", false, l => addTo(track, l)) })[kind]());
   click("layerNew", addTrack, true);
-  click("layerClear", () => { const before = snap(); stopPlayback(); checkpoint(before); state.clips = state.clips.filter(c => c.trackId !== track.id); const spare = same.length > 1 && !["v1", "t1", "a1", "c1", "e1", "s1"].includes(track.id); if (spare) { state.tracks = state.tracks.filter(t => t !== track); focused = null; } recalcDuration(); refresh(); toast("Đã xóa lớp. Bấm ↶ để lấy lại."); });
+  click("layerClear", () => { const before = snap(); stopPlayback(); checkpoint(before); state.clips = state.clips.filter(c => c.trackId !== track.id); const spare = same.length > 1 && !["v1", "t1", "a1", "c1", "e1", "d1", "s1"].includes(track.id); if (spare) { state.tracks = state.tracks.filter(t => t !== track); focused = null; } recalcDuration(); refresh(); toast("Đã xóa lớp. Bấm ↶ để lấy lại."); });
 }
 /* Đặt file mới vào đúng lớp đang mở, bắt đầu ở đầu phát. */
 async function addTo(track, list) {
@@ -877,7 +880,7 @@ function addAdjust(kind, prefer = "") {
 }
 /* Dùng chung cho nút thêm và cho tự động dựng; không tự lưu bước hoàn tác. */
 function placeAdjust(kind, { start, duration, tone = "", grade: g = null, name = "", type = "glow", amount = 50, ...more }, prefer = "") {
-  const c = { id: uid(), fileId: null, kind, trackId: laneFor(kind, start, duration, prefer), start, duration, sourceIn: 0, sourceOut: duration, ...(kind === "color" ? { tone, name: name || TONES[tone]?.[0] || "Màu", grade: g || layerGrade({ tone }) } : { name: "Hiệu ứng", fx: { type, amount } }), ...more };
+  const c = { id: uid(), fileId: null, kind, trackId: laneFor(kind, start, duration, prefer), start, duration, sourceIn: 0, sourceOut: duration, ...(kind === "color" ? { tone, name: name || TONES[tone]?.[0] || "Màu", grade: g || layerGrade({ tone }) } : kind === "scene" ? { name: "3D & VFX" } : { name: "Hiệu ứng", fx: { type, amount } }), ...more };
   state.clips.push(c);
   return c;
 }
@@ -958,6 +961,7 @@ function renderInspector() {
     html += field("Nội dung", `<textarea id="textBody" rows="3" maxlength="200">${esc(c.text)}</textarea>`) + '<div class="two">' + selectField("textPosition", "Vị trí", TEXT_POSITIONS, c.position) + selectField("textFont", "Phông chữ", Object.fromEntries(Object.entries(FONTS).map(([k, v]) => [k, v[0]])), c.font || (c.look === "elegant" ? "classic" : "ui")) + selectField("textLook", "Kiểu chữ", TEXT_LOOKS, c.look) + selectField("textAnim", "Cách xuất hiện", ANIMS, c.anim || "pop") + '</div><div id="textSize"></div>' + field("Màu chữ", `<input id="textColor" type="color" value="${esc(c.color)}">`);
   } else if (c.kind === "fx") html += selectField("layerFx", "Hiệu ứng", LAYER_FX, c.fx.type) + '<div id="fxAmount"></div><p class="hint">Phủ lên mọi hình bên dưới trong đoạn này. Chồng thêm lớp để kết hợp nhiều hiệu ứng.</p>';
   else if (c.kind === "color") html += '<button type="button" class="btn wide" id="layerColor">Chỉnh ở mục Màu</button>';
+  else if (c.kind === "scene") html += '<button type="button" class="btn wide" id="sceneOpen">Chỉnh ở mục 3D & VFX</button>';
   else if (c.sfx) html += selectField("clipSfx", "Đổi tiếng động", SFX, c.sfx) + '<button class="btn wide" id="sfxPlay" type="button">Nghe thử</button>';
   html += "<details class='sub'><summary>Thời gian chính xác</summary><div class='three'>" + numberField("clipStart", "Vị trí (s)", c.start) + numberField("clipIn", "Đầu nguồn", c.sourceIn) + numberField("clipOut", "Cuối nguồn", c.sourceOut) + '</div><button class="btn wide" id="applyClipTiming" type="button">Đặt thời gian này</button></details>';
   body.innerHTML = html;
@@ -983,6 +987,7 @@ function renderInspector() {
   choose("textFont", x => { c.font = x.value; if (c.look === "elegant") c.look = "plain"; });
   choose("textAnim", x => { c.anim = x.value; });
   listen("clipColor", "click", () => { goStep(3); document.body.classList.add("open-right"); });
+  listen("sceneOpen", "click", () => openFor(c));
   listen("clipRaise", "click", () => raiseClip(c));
   choose("clipPlace", x => { if (PLACES[x.value]) { delete c.keys; c.pose = { ...PLACES[x.value][1] }; } });
   choose("layerFx", x => { c.fx = { ...c.fx, type: x.value }; });
@@ -1110,6 +1115,7 @@ function drawRampEditor(host, c) {
 function refresh() {
   renderTimeline();
   renderInspector();
+  vfxPanel.render();
   grade.render();
   if (!state.playing) setPlayhead(state.playhead);
 }
@@ -1344,7 +1350,7 @@ function splitAt(c, t) {
   stopPlayback();
   checkpoint();
   delete c.whole;
-  const offset = t - c.start, into = sourceOffset(c, offset), [first, second] = splitRamp(c.ramp, offset / c.duration), { aiBase, why, slot, pinned, ...rest } = c, right = { ...rest, id: uid(), transition: "none", start: t, sourceIn: c.sourceIn + into, duration: c.duration - offset, ...(c.keys && { keys: shiftKeys(c.keys, -offset) }), ...(second && { ramp: second }) };
+  const offset = t - c.start, into = sourceOffset(c, offset), [first, second] = splitRamp(c.ramp, offset / c.duration), { aiBase, why, slot, pinned, ...rest } = c, right = { ...rest, id: uid(), transition: "none", start: t, sourceIn: c.sourceIn + into, duration: c.duration - offset, ...(c.keys && { keys: shiftKeys(c.keys, -offset) }), ...(second && { ramp: second }), ...(c.kind === "scene" && { scene: { ...c.scene, t0: (c.scene.t0 || 0) + offset } }) };
   if (first) c.ramp = first;
   c.duration = offset;
   c.sourceOut = c.sourceIn + spanOf(c);
@@ -1460,10 +1466,10 @@ function openMenu(e, held = null) {
   menu.style.top = clamp(held ? e.clientY - menu.offsetHeight - 24 : e.clientY, 4, Math.max(4, innerHeight - menu.offsetHeight - 4)) + "px";
 }
 function makeTrack(kind) {
-  const letter = { text: "t", color: "c", fx: "e", audio: "a", video: "v" }[kind], same = state.tracks.filter(t => t.kind === kind && t.id !== "s1");
+  const letter = { text: "t", color: "c", fx: "e", scene: "d", audio: "a", video: "v" }[kind], same = state.tracks.filter(t => t.kind === kind && t.id !== "s1");
   let n = same.length + 1;
   while (getTrack(letter + n)) n++;
-  const track = newTrack(letter + n, `${{ text: "Chữ", color: "Màu", fx: "Hiệu ứng", audio: "Âm thanh", video: "Hình phủ" }[kind]} ${kind === "video" ? n - 1 : n}`, kind);
+  const track = newTrack(letter + n, `${{ text: "Chữ", color: "Màu", fx: "Hiệu ứng", scene: "3D & VFX", audio: "Âm thanh", video: "Hình phủ" }[kind]} ${kind === "video" ? n - 1 : n}`, kind);
   state.tracks.splice(same.length ? state.tracks.indexOf(same.at(-1)) + 1 : state.tracks.length, 0, track);
   return track;
 }
@@ -1622,8 +1628,8 @@ function goStep(n) {
 }
 
 /* ---------- Các phân hệ ---------- */
-const api = { state, uid, kindOf, getUrl, getFile, getClip, getTrack, contentEnd, checkpoint, readFiles, stopPlayback, setAspect, recalcDuration, renderAll, renderMedia, refresh, setPlayhead, newTrack, fitZoom, isVisual, spanOf, endOf, thumbAt, markDirty, notify, job, goStep, paint, syncReference, preview, activeVisual, fmt, saveProject, newProject, isRaw, sampleFile, sfxFile, sfxTrack, sfxClip, sceneClips: () => auto.sceneClips(), auto: () => auto, openMusic, closeDrawer, volumeWorks, addTrack, snap, restore, placeAdjust, steadyClips, setRamp, setSpeed, speedOut, mainTrack, addAdjust, showPane: name => showPane(name), saveLut: id => exporter.saveLut(id), openAi: () => openAi(), aiReady: () => aiOn() };
-const grade = initGrade(api), songs = initSongs(api), auto = initAuto(Object.assign(api, { grade, songs })), musicPanel = initMusicPanel(api), prep = initPrep(api);
+const api = { state, uid, kindOf, getUrl, getFile, getClip, getTrack, contentEnd, checkpoint, readFiles, stopPlayback, setAspect, recalcDuration, renderAll, renderMedia, refresh, setPlayhead, newTrack, fitZoom, isVisual, spanOf, endOf, thumbAt, markDirty, notify, job, goStep, paint, syncReference, preview, activeVisual, fmt, saveProject, newProject, isRaw, sampleFile, sfxFile, sfxTrack, sfxClip, sceneClips: () => auto.sceneClips(), auto: () => auto, openMusic, baseAt, closeDrawer, volumeWorks, addTrack, snap, restore, placeAdjust, steadyClips, setRamp, setSpeed, speedOut, mainTrack, addAdjust, showPane: name => showPane(name), saveLut: id => exporter.saveLut(id), openAi: () => openAi(), aiReady: () => aiOn() };
+const grade = initGrade(api), songs = initSongs(api), auto = initAuto(Object.assign(api, { grade, songs })), musicPanel = initMusicPanel(api), vfxPanel = initVfxPanel(api), prep = initPrep(api);
 const exporter = initExport({ ...api, grade, prep, activeVisual: baseAt, topVisual: activeVisual, stackAt, endOf, keepExport: files => storePut("projects", "exports", files).catch(() => {}) });
 /* Bản vừa xuất được giữ lại trên máy, lỡ tải lại trang vẫn lưu được. */
 storeGet("projects", "exports").then(files => exporter.restore(files)).catch(() => {});

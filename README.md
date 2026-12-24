@@ -19,6 +19,12 @@ Mở ứng dụng: https://chungvu2505-prog.github.io/LisCine/
 - iPad: nút lưu mở bảng Chia sẻ (Lưu vào Tệp, Lưu video). Máy tính: lưu về thư mục Tải về hoặc chọn nơi lưu. Bản vừa xuất được giữ lại trên máy cho tới lần xuất sau.
 - Bộ mã hóa AAC, MP3 và GIF chạy trong trình duyệt, giấy phép ở `vendor/`.
 
+## 3D & VFX bằng lời (v89)
+
+- Gõ điều muốn có, ví dụ “khói bay lên từ tay” hay “chữ “An Yên” bằng vàng sau lưng người”. Máy đọc câu, tìm người trong cảnh, bám theo và dựng ngay trên thiết bị, 0đ.
+- 14 loại vật 3D, chữ 3D tiếng Việt, 25 hiệu ứng, 11 chất liệu; ảnh, logo và file `.glb` của bạn. Bật Gemini miễn phí thì tả vật bất kỳ.
+- Cách làm và giới hạn: [docs/3d-va-vfx.md](docs/3d-va-vfx.md).
+
 ## Chỉnh rồi bấm Áp dụng (v88)
 
 - Mọi bảng có thanh Áp dụng ở dưới: nhạc, cảnh, chữ, hiệu ứng, màu, cả lớp. Chọn được phạm vi một cảnh hay mọi cảnh, có nút Hủy.

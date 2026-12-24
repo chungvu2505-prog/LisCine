@@ -294,3 +294,11 @@ dialog{padding:13px;font-size:12.5px}dialog h2{font-size:15px;margin-bottom:7px}
 .apply-row{display:flex;gap:6px}.apply .apply-row .go{flex:1;width:auto}.apply .btn{min-height:38px}.seg.scope{display:flex;width:100%;margin-bottom:6px}.seg.scope button{flex:1;min-width:0;padding:0 4px;font-size:10.5px}.seg.scope button[aria-pressed=true]{background:#1b2a44;color:#a9ccff}
 .wish{margin:6px 0}.wish-color select{border-color:var(--violet)}#version{font-size:9.5px;color:var(--dim)}#newVersion{min-height:30px;border-color:var(--orange);color:#ffd9a0;font-size:11px;white-space:nowrap}
 #colorRight{padding-bottom:0}#colorRight .apply{bottom:0;margin-bottom:0}.panes .label{margin-top:8px}
+
+/* v89: 3D và VFX */
+.pane-tabs{grid-template-columns:repeat(5,1fr)}.pane-tabs button{padding:3px 0;font-size:9.5px}.studio{--bottom:328px}@media(max-width:940px){.studio{--bottom:328px}}
+.k-scene{height:32px}.k-scene .track-head{flex-wrap:nowrap}.k-scene .layer-name{flex:1 1 0;height:31px;gap:3px;font-size:9.5px;overflow:hidden;line-height:1.05;white-space:normal}.k-scene .track-head button:not(.layer-name){width:28px;height:31px}.k-scene .track-head svg{width:13px;height:13px}.k-scene .clip{height:27px}.k-scene .film,.k-scene .badges{display:none}.k-scene .clip-head{height:25px;line-height:25px;font-size:10.5px;background:none}.k-scene .lane-empty{top:8px}
+.clip.scene{background:linear-gradient(90deg,#4a1f4f,#1f3d63);border-color:#a66bd0}
+#vfxAsk{min-height:74px;font-size:14px}.sees{margin:6px 0;padding:0;list-style:none;font-size:11.5px;line-height:1.4}.sees li{display:flex;gap:6px;align-items:center;padding:5px 7px;margin-bottom:4px;border-radius:6px;background:var(--card)}.sees li button{margin-left:auto}.sees .unsure{background:#3a2a0a;color:#ffd9a0}.quick{display:flex;flex-wrap:wrap;gap:4px;margin:5px 0}.quick .chip{min-height:30px;padding:0 9px;font-size:10.5px}.dragging3d{cursor:grabbing}
+.warn3{color:#ffd9a0}.quick .chip[aria-pressed=true]{border-color:#a66bd0}.scene-edit{border-top:1px solid var(--line);margin-top:8px;padding-top:4px}
+#vfxPane .go{width:100%}#vfxAi{margin-top:6px}.ideas{flex-wrap:nowrap;overflow-x:auto}.ideas .chip{flex:none;white-space:nowrap}
