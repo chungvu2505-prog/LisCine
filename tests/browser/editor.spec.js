@@ -226,6 +226,8 @@ test("quét chuột chọn nhiều cảnh, dời, nhân bản, xóa dồn, hoàn
   await page.mouse.click(lane.x + 100, lane.y + 56);
   expect(Number(await page.locator("#editorSeek").inputValue())).toBeGreaterThan(50);
 });
+test.describe("màn hình cảm ứng", () => {
+test.use({ hasTouch: true });
 test("iPad: nút Chọn nhiều, chạm thêm bớt và quét bằng ngón tay", async ({ page }) => {
   await open(page);
   await importFiles(page, ["clip-a.webm", "clip-b.webm", "clip-c.webm"]);
@@ -242,4 +244,48 @@ test("iPad: nút Chọn nhiều, chạm thêm bớt và quét bằng ngón tay",
   await expect(picked).toHaveCount(2);
   await page.locator("#editorPick").click();
   await expect(picked).toHaveCount(0);
+});
+});
+test("chuột trên máy tính: dao cắt, menu chuột phải, lăn để phóng, kéo để đổi chỗ, phím tắt", async ({ page }) => {
+  await start(page, ["clip-a.webm", "clip-b.webm", "clip-c.webm"]); // 4s, 2s, 6s
+  const starts = async () => ((await saved(page))?.clips || []).map(c => [c.name[5], Math.round(c.start * 10) / 10]).sort((a, b) => a[1] - b[1]), settled = v => expect.poll(starts, { timeout: 8000 }).toEqual(v), menu = page.locator("#clipMenu");
+  await expect(page.locator("#editorPick")).toBeHidden();
+  /* Kéo cảnh đầu qua cảnh thứ hai: đổi chỗ, không để khoảng đen. */
+  const a = centre(await box(clips(page).nth(0)));
+  await page.mouse.move(a.x, a.y); await page.mouse.down(); await page.mouse.move(a.x + 2.2 * PX, a.y, { steps: 6 });
+  await expect(page.locator(".insert")).toBeVisible();
+  await page.mouse.up();
+  await settled([["b", 0], ["a", 2], ["c", 6]]);
+  await page.locator("#editorUndo").click();
+  await settled([["a", 0], ["b", 4], ["c", 6]]);
+  /* Dao cắt. */
+  await page.keyboard.press("b");
+  await expect(page.locator("#toolBlade")).toHaveAttribute("aria-pressed", "true");
+  const c = await box(clips(page).nth(2));
+  await page.mouse.move(c.x + 3 * PX, c.y + 25);
+  await expect(page.locator("#bladeLine")).toBeVisible();
+  await page.mouse.click(c.x + 3 * PX, c.y + 25);
+  await expect(clips(page)).toHaveCount(4);
+  await settled([["a", 0], ["b", 4], ["c", 6], ["c", 9]]);
+  await page.keyboard.press("a");
+  /* Menu chuột phải. */
+  await clips(page).nth(1).click({ button: "right" });
+  await expect(menu).toBeVisible();
+  await menu.getByText("Xóa và dồn lại").click();
+  await expect(menu).toHaveCount(0);
+  await settled([["a", 0], ["c", 4], ["c", 7]]);
+  await clips(page).nth(1).click({ button: "right" });
+  await menu.getByText("Chọn từ đây về sau").click();
+  await expect(page.locator(".clip.grouped")).toHaveCount(2);
+  await page.keyboard.press("Escape");
+  /* Phím Q bỏ phần trước đầu phát và dồn lại. */
+  await seekTo(page, 1);
+  await page.keyboard.press("q");
+  await settled([["a", 0], ["c", 3], ["c", 6]]);
+  /* Lăn chuột kèm Ctrl: điểm dưới con trỏ đứng yên. */
+  const at = async () => { const b = await box(clips(page).nth(1)); return b.x; }, x = await at(), zoom = Number(await page.locator("#editorZoom").inputValue());
+  await page.mouse.move(x, a.y);
+  await page.keyboard.down("Control"); await page.mouse.wheel(0, -100); await page.keyboard.up("Control");
+  await expect.poll(async () => Number(await page.locator("#editorZoom").inputValue())).toBeGreaterThan(zoom);
+  expect(Math.abs(await at() - x)).toBeLessThan(3);
 });
