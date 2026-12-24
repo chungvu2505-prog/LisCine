@@ -13,6 +13,8 @@ import { initAuto } from "./editor/auto.js";
 import { initPrep } from "./editor/prep.js";
 import { initGrade } from "./editor/grade.js";
 import { initExport } from "./editor/export.js";
+import { initSongs } from "./editor/songs.js";
+import { MOVES, EASES, makeMove, poseAt, keyNear, withKey, withoutKey, shiftKeys } from "./editor/motion.js";
 
 const LABEL_W = 148, MIN_CLIP = 0.15, STALL_LIMIT = 5, clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const TRACK_NAMES = { v1: "Hình ảnh chính", t1: "Lớp hiệu ứng & Chữ", a1: "Âm thanh & Nhạc nền" };
@@ -20,7 +22,7 @@ const newTrack = (id, name, kind) => ({ id, name, kind, locked: false, hidden: f
 const freshTracks = () => [newTrack("v1", TRACK_NAMES.v1, "video"), newTrack("t1", TRACK_NAMES.t1, "text"), newTrack("a1", TRACK_NAMES.a1, "audio")];
 const state = {
   step: 1, files: [], clips: [], tracks: freshTracks(), selected: null, playhead: 0, zoom: 70, duration: 30, aspect: "16:9",
-  picked: new Set(), picking: false, tool: "arrow", gone: [], marks: [], auto: null, pre: null, look: null, playing: false, raf: 0, lastFrame: 0, stalled: 0, history: [], future: [], audioPlayers: new Map(), busy: false
+  picked: new Set(), picking: false, tool: "arrow", gone: [], marks: [], auto: null, pre: null, look: null, music: null, playing: false, raf: 0, lastFrame: 0, stalled: 0, history: [], future: [], audioPlayers: new Map(), busy: false
 };
 
 /* ---------- Tiện ích ---------- */
@@ -94,7 +96,7 @@ async function writeProject() {
     await storePut("projects", "latest", {
       name: $("projectName").value || "Dự án chưa đặt tên", savedAt: Date.now(), step: state.step,
       files: files.map(({ blob, url, thumbs, beat, ...meta }) => meta),
-      clips: state.clips.map(c => ({ ...c })), tracks: state.tracks.map(t => ({ ...t })), zoom: state.zoom, aspect: state.aspect, auto: state.auto, pre: state.pre, look: state.look, gone: state.gone, marks: state.marks
+      clips: state.clips.map(c => ({ ...c })), tracks: state.tracks.map(t => ({ ...t })), zoom: state.zoom, aspect: state.aspect, auto: state.auto, pre: state.pre, look: state.look, gone: state.gone, marks: state.marks, music: state.music
     });
     $("saveState").textContent = "Đã lưu tự động";
     return true;
@@ -124,7 +126,7 @@ async function openProject() {
     const duration = files.find(f => f.id === c.fileId)?.duration || 5;
     return { ...c, start: Number.isFinite(c.start) ? c.start : 0, duration, sourceIn: 0, sourceOut: duration };
   });
-  Object.assign(state, { gone: p.gone || [], marks: p.marks || [], files, clips, tracks: p.tracks.map(t => ({ ...t, name: TRACK_NAMES[t.id] || t.name })), auto: p.auto || null, pre: p.pre || null, look: p.look || null, zoom: p.zoom || 70, selected: clips.find(isVisual)?.id || null });
+  Object.assign(state, { gone: p.gone || [], marks: p.marks || [], music: p.music || null, files, clips, tracks: p.tracks.map(t => ({ ...t, name: TRACK_NAMES[t.id] || t.name })), auto: p.auto || null, pre: p.pre || null, look: p.look || null, zoom: p.zoom || 70, selected: clips.find(isVisual)?.id || null });
   for (const t of freshTracks()) if (!state.tracks.some(x => x.kind === t.kind)) state.tracks.push(t);
   $("projectName").value = p.name;
   state.step = p.step || (clips.length ? 2 : 1);
@@ -138,7 +140,7 @@ async function newProject() {
   stopPlayback();
   clearAudioPlayers();
   for (const f of state.files) if (f.url) URL.revokeObjectURL(f.url);
-  Object.assign(state, { files: [], clips: [], tracks: freshTracks(), selected: null, playhead: 0, history: [], future: [], gone: [], marks: [], auto: null, pre: null, look: null });
+  Object.assign(state, { files: [], clips: [], tracks: freshTracks(), selected: null, playhead: 0, history: [], future: [], gone: [], marks: [], auto: null, pre: null, look: null, music: null });
   preview.reset();
   saved.clear();
   $("projectName").value = "Dự án chưa đặt tên";
@@ -620,7 +622,7 @@ function startTrim(e, handle, node, c, px) {
   e.stopPropagation();
   if (lockedNotice(c)) return;
   const left = handle.classList.contains("left"), sx = e.clientX, before = snap(), speed = speedOf(c);
-  const old = { start: c.start, end: endOf(c), sourceIn: c.sourceIn }, others = siblings(c.trackId, c.id);
+  const old = { start: c.start, end: endOf(c), sourceIn: c.sourceIn, keys: c.keys }, others = siblings(c.trackId, c.id);
   const prevEnd = Math.max(0, ...others.filter(o => endOf(o) <= old.start + 1e-3).map(endOf)), nextStart = Math.min(Infinity, ...others.filter(o => o.start >= old.end - 1e-3).map(o => o.start));
   const earliest = endless(c) ? prevEnd : Math.max(prevEnd, old.start - old.sourceIn / speed), latest = Math.min(nextStart, old.start + (sourceLength(c) - old.sourceIn) / speed);
   /* Có nam châm thì kéo dài thoải mái, cảnh bên cạnh tự nhường chỗ khi thả tay. */
@@ -630,6 +632,7 @@ function startTrim(e, handle, node, c, px) {
     if (left) {
       c.start = clamp(edgeAt(old.start + delta), first, old.end - MIN_CLIP);
       c.duration = old.end - c.start;
+      if (old.keys) c.keys = shiftKeys(old.keys, old.start - c.start);
       c.sourceIn = endless(c) ? 0 : Math.max(0, old.sourceIn + (c.start - old.start) * speed);
     } else c.duration = clamp(snapTime(old.end + delta, c.id), old.start + MIN_CLIP, Math.max(final, old.start + MIN_CLIP)) - c.start;
     c.sourceOut = c.sourceIn + spanOf(c);
@@ -662,6 +665,12 @@ function clipNode(c, px) {
   const fx = c.fx && c.fx.type !== "none", soft = c.transition && c.transition !== "none", badges = (c.ramp?.points ? `<b class="rp" title="Uốn tốc độ: ${RAMPS[c.ramp.type][0]}">∿</b>` : "") + (soft ? `<b title="${TRANSITIONS[c.transition]}">⧓</b>` : "") + (fx ? `<b class="fx" title="${EFFECTS[c.fx.type]}">✧</b>` : "") + (c.grade ? `<b class="gr${grade.manual(c) ? " hand" : ""}" title="${grade.manual(c) ? "Màu đã chỉnh tay" : "Đã chỉnh màu"}">◐</b>` : "");
   const node = el(`<div class="clip ${c.kind}${state.selected === c.id || inGroup(c) ? " selected" : ""}${inGroup(c) ? " grouped" : ""}" data-clip="${c.id}"${c.sfx ? " data-sfx" : ""}><button class="trim left" type="button" aria-label="Cắt đầu đoạn"></button><div class="clip-head"></div><div class="film">${filmOf(c, px)}</div><span class="badges">${badges}</span><button class="trim right" type="button" aria-label="Cắt cuối đoạn"></button></div>`);
   placeClip(node, c, px);
+  for (const k of c.keys || []) if (k.t > -0.02 && k.t < c.duration + 0.02) {
+    const m = el(`<button type="button" class="kf" style="left:${Math.min(Math.max(k.t * px, 9), Math.max(9, c.duration * px - 9))}px" aria-label="Keyframe tại ${fmt(c.start + k.t)}"></button>`);
+    m.addEventListener("pointerdown", e => e.stopPropagation());
+    m.addEventListener("click", e => { e.stopPropagation(); stopPlayback(); selectClip(c); setPlayhead(keyTime(c, k.t)); });
+    node.append(m);
+  }
   node.addEventListener("pointerdown", e => { if (!e.target.closest(".trim")) startMove(e, node, c, px); });
   node.addEventListener("click", e => { if (node.dataset.dragged) return; if (state.tool === "blade") { splitAt(c, bladeTime(e)); return; } if (e.shiftKey || e.metaKey || e.ctrlKey || state.picking) togglePick(c); else selectClip(c); });
   for (const h of node.querySelectorAll(".trim")) h.addEventListener("pointerdown", e => startTrim(e, h, node, c, px));
@@ -749,7 +758,7 @@ function renderInspector() {
     html += selectField("clipFx", "Thay hiệu ứng khác", EFFECTS, c.fx?.type || "none") + '<div id="fxAmount"></div><button class="btn wide" id="clipFxOff" type="button"' + (c.fx && c.fx.type !== "none" ? "" : " disabled") + ">Gỡ bỏ hiệu ứng</button>";
     if (c.kind === "video") html += selectField("clipRamp", "Uốn tốc độ (speed ramp)", rampNames(c), c.ramp?.type || "none") + '<div id="rampBox"></div><div id="clipSpeed"></div><p class="hint">Đổi tốc độ giữ nguyên độ dài cảnh để không lệch nhịp nhạc.</p>';
     html += selectField("clipTransition", "Chuyển cảnh vào cảnh này", TRANSITIONS, c.transition || "none") + selectField("clipFit", "Khung hình", { contain: "Hiện đủ hình", cover: "Lấp đầy khung" }, c.fit || "contain");
-    html += '<button class="btn wide" id="clipSplit" type="button">Tách cảnh tại đầu phát</button>';
+    html += '<div id="poseBox"></div><button class="btn wide" id="clipSplit" type="button">Tách cảnh tại đầu phát</button>';
     if (c.kind === "video") html += `<label class="check"><input id="clipMuted" type="checkbox"${c.muted ? " checked" : ""}><span>Tắt tiếng cảnh này</span></label>`;
   } else if (c.kind === "text") {
     html += field("Nội dung", `<textarea id="textBody" rows="3" maxlength="200">${esc(c.text)}</textarea>`) + selectField("textPosition", "Vị trí", TEXT_POSITIONS, c.position) + selectField("textFont", "Phông chữ", Object.fromEntries(Object.entries(FONTS).map(([k, v]) => [k, v[0]])), c.font || (c.look === "elegant" ? "classic" : "ui")) + selectField("textLook", "Kiểu chữ", TEXT_LOOKS, c.look) + selectField("textAnim", "Cách xuất hiện", ANIMS, c.anim || "pop") + '<div id="textSize"></div>' + field("Màu chữ", `<input id="textColor" type="color" value="${esc(c.color)}">`);
@@ -784,6 +793,7 @@ function renderInspector() {
   const put = (host, options, apply) => { if ($(host)) $(host).replaceWith(slider({ ...options, id: host, onStart: () => checkpoint(), onInput: v => { apply(v); paint(); }, onEnd: () => refresh() }).el); };
   if (c.fx && c.fx.type !== "none") put("fxAmount", { label: "Cường độ hiệu ứng", min: 0, max: 100, unit: "%", base: c.aiBase?.fx?.amount ?? 50, value: c.fx.amount }, v => { c.fx = { ...c.fx, amount: v }; });
   put("clipSpeed", { label: "Chỉnh tốc độ", min: 0.25, max: 4, step: 0.05, unit: "×", base: c.aiBase?.speed || 1, value: c.speed || 1 }, v => setSpeed(c, v));
+  if ($("poseBox")) drawPose($("poseBox"), c);
   put("textSize", { label: "Cỡ chữ", min: 3, max: 18, step: 0.5, base: 7, value: c.size }, v => { c.size = v; });
   listen("applyClipTiming", "click", () => {
     const num = (id, fallback) => { const v = parseFloat($(id).value); return Number.isFinite(v) ? Math.max(0, v) : fallback; };
@@ -796,6 +806,49 @@ function renderInspector() {
     recalcDuration();
     refresh();
   });
+}
+/* ---------- Keyframe ---------- */
+const POSES = { zoom: ["Phóng", 20, 400, 1, "%", 100], x: ["Ngang", -100, 100, 0.5, "%", 100], y: ["Dọc", -100, 100, 0.5, "%", 100], rot: ["Xoay", -180, 180, 0.5, "°", 1], alpha: ["Độ rõ", 0, 100, 1, "%", 100] };
+let poseUi = null;
+const keyTime = (c, t) => clamp(c.start + t, c.start, endOf(c) - 0.02), inside = c => clamp(state.playhead - c.start, 0, c.duration);
+function drawPose(host, c) {
+  const keys = c.keys?.length || 0, bars = {};
+  host.className = "pose";
+  host.innerHTML = `<p class="label">Keyframe</p><div class="nav"><button type="button" class="btn" id="keyPrev" aria-label="Keyframe trước">‹</button><button type="button" class="btn" id="keyHere"></button><button type="button" class="btn" id="keyNext" aria-label="Keyframe sau">›</button></div>${selectField("keyMove", "Chuyển động dựng sẵn", { "": keys ? "Giữ keyframe hiện tại" : "Không", ...(keys && { off: "Bỏ hết keyframe" }), ...Object.fromEntries(Object.entries(MOVES).map(([k, v]) => [k, v[0]])) }, "")}${keys > 1 ? selectField("keyEase", "Độ mượt", EASES, c.ease || "flow") : ""}<div id="poseBars"></div><p class="hint">Đặt keyframe, đưa đầu phát tới chỗ khác rồi kéo thanh trượt: LisCine tự thêm keyframe mới và nối mượt.</p>`;
+  for (const [p, [label, min, max, step, unit, by]] of Object.entries(POSES)) {
+    bars[p] = slider({ id: "pose-" + p, label, min, max, step, unit, base: p === "zoom" || p === "alpha" ? 100 : 0, value: poseAt(c, inside(c))[p] * by, onStart: () => { stopPlayback(); checkpoint(); }, onInput: v => { if (c.keys?.length) c.keys = withKey(c, inside(c), { [p]: v / by }); else c.pose = { ...c.pose, [p]: v / by }; paint(); paintKeyButton(c); }, onEnd: () => refresh() });
+    $("poseBars").append(bars[p].el);
+  }
+  poseUi = { id: c.id, bars, by: Object.fromEntries(Object.entries(POSES).map(([k, v]) => [k, v[5]])) };
+  $("keyHere").addEventListener("click", () => toggleKey(c));
+  const jump = way => { const list = (c.keys || []).map(k => k.t).filter(t => t > -0.02 && t < c.duration + 0.02 && (way > 0 ? t > inside(c) + 0.06 : t < inside(c) - 0.06)), t = way > 0 ? Math.min(...list) : Math.max(...list); if (list.length) { stopPlayback(); setPlayhead(keyTime(c, t)); } };
+  $("keyPrev").addEventListener("click", () => jump(-1));
+  $("keyNext").addEventListener("click", () => jump(1));
+  $("keyMove").addEventListener("change", e => { if (lockedNotice(c)) return; checkpoint(); delete c.pose; if (e.target.value === "off") delete c.keys; else if (e.target.value) c.keys = makeMove(e.target.value, c.duration); refresh(); });
+  $("keyEase")?.addEventListener("change", e => { checkpoint(); c.ease = e.target.value; refresh(); });
+  paintKeyButton(c);
+}
+function paintKeyButton(c) { const b = $("keyHere"), here = keyNear(c, inside(c)); if (!b) return; b.textContent = here ? "◆ Bỏ keyframe này" : "◇ Đặt keyframe"; b.setAttribute("aria-pressed", String(!!here)); }
+/* Đầu phát đi tới đâu, thanh trượt hiện đúng giá trị ở đó. */
+function syncPose() {
+  const c = poseUi && getClip(poseUi.id);
+  if (!c || state.playing || !$("poseBars")) return;
+  const now = poseAt(c, inside(c));
+  for (const p in poseUi.bars) poseUi.bars[p].set(now[p] * poseUi.by[p]);
+  paintKeyButton(c);
+}
+function toggleKey(c = null) {
+  const chosen = getClip(state.selected);
+  c ||= chosen && isVisual(chosen) && state.playhead >= chosen.start - 1e-3 && state.playhead <= endOf(chosen) + 1e-3 ? chosen : activeVisual(state.playhead);
+  if (!c) { toast("Đưa đầu phát vào cảnh cần đặt keyframe."); return; }
+  if (lockedNotice(c)) return;
+  stopPlayback();
+  checkpoint();
+  const u = inside(c);
+  if (keyNear(c, u)) { const last = poseAt(c, u), left = withoutKey(c, u); if (left.length) c.keys = left; else { delete c.keys; const { t, ...pose } = last; c.pose = pose; } }
+  else c.keys = withKey(c, u);
+  state.selected = c.id;
+  refresh();
 }
 function setSpeed(c, speed) {
   const length = getFile(c.fileId).duration;
@@ -957,12 +1010,15 @@ function followReference(force) {
 
 /* ---------- Phát ---------- */
 function upcoming(t) { return state.clips.filter(c => c.kind === "video" && c.start > t && c.start < t + 4 && !getTrack(c.trackId)?.hidden).sort((a, b) => a.start - b.start).slice(0, 2); }
-const preload = () => { const next = upcoming(state.playhead); preview.preload(next); };
+const preload = () => preview.preload(upcoming(state.playhead), state.playing ? state.playhead : null);
 function playbackTick(now) {
   if (!state.playing) return;
   const dt = clamp((now - state.lastFrame) / 1000, 0, 0.12), c = activeVisual(state.playhead);
   state.lastFrame = now;
-  if (preview.show(c, state.playhead, true)) {
+  const ok = preview.show(c, state.playhead, true);
+  /* Hình mới chưa kịp sẵn sàng thì nhạc vẫn chạy tiếp một nhịp ngắn, không khựng cả hình lẫn tiếng. */
+  if (!ok && state.stalled + dt < 0.35) { state.stalled += dt; syncAudio(state.playhead); state.playhead += dt; }
+  else if (ok) {
     state.stalled = 0;
     const node = c?.kind === "video" ? preview.active().el : null;
     if (node?.paused && !node.ended) playVideo(node);
@@ -1033,6 +1089,7 @@ function setPlayhead(t) {
   shownAt = end && Math.abs(state.playhead - end) < 1e-3 ? end - 0.04 : state.playhead;
   if (state.playing) syncAudio(state.playhead); else if (!state.busy) { paint(); followReference(); }
   updateTimeLabels();
+  syncPose();
 }
 
 /* ---------- Lệnh dựng ---------- */
@@ -1046,7 +1103,7 @@ function splitAt(c, t) {
   if (lockedNotice(c)) return;
   stopPlayback();
   checkpoint();
-  const offset = t - c.start, into = sourceOffset(c, offset), [first, second] = splitRamp(c.ramp, offset / c.duration), { aiBase, why, slot, pinned, ...rest } = c, right = { ...rest, id: uid(), transition: "none", start: t, sourceIn: c.sourceIn + into, duration: c.duration - offset, ...(second && { ramp: second }) };
+  const offset = t - c.start, into = sourceOffset(c, offset), [first, second] = splitRamp(c.ramp, offset / c.duration), { aiBase, why, slot, pinned, ...rest } = c, right = { ...rest, id: uid(), transition: "none", start: t, sourceIn: c.sourceIn + into, duration: c.duration - offset, ...(c.keys && { keys: shiftKeys(c.keys, -offset) }), ...(second && { ramp: second }) };
   if (first) c.ramp = first;
   c.duration = offset;
   c.sourceOut = c.sourceIn + spanOf(c);
@@ -1079,7 +1136,7 @@ function trimToPlayhead(left) {
   const before = snap();
   checkpoint(before);
   const end = endOf(c), cut = left ? t - c.start : end - t, [first, second] = splitRamp(c.ramp, (t - c.start) / c.duration);
-  if (left) c.sourceIn += sourceOffset(c, cut);
+  if (left) { c.sourceIn += sourceOffset(c, cut); if (c.keys) c.keys = shiftKeys(c.keys, -cut); }
   if (c.ramp && first) c.ramp = left ? second : first;
   c.duration -= cut;
   c.sourceOut = c.sourceIn + spanOf(c);
@@ -1316,7 +1373,7 @@ function goStep(n) {
 
 /* ---------- Các phân hệ ---------- */
 const api = { state, uid, kindOf, getUrl, getFile, getClip, getTrack, contentEnd, checkpoint, readFiles, stopPlayback, setAspect, recalcDuration, renderAll, renderMedia, refresh, setPlayhead, newTrack, fitZoom, isVisual, spanOf, endOf, thumbAt, markDirty, notify, job, goStep, paint, syncReference, preview, activeVisual, fmt, saveProject, newProject, isRaw, sampleFile, sfxFile, sfxTrack, sfxClip, openAi: () => openAi(), aiReady: () => aiOn() };
-const grade = initGrade(api), auto = initAuto(Object.assign(api, { grade })), prep = initPrep(api);
+const grade = initGrade(api), songs = initSongs(api), auto = initAuto(Object.assign(api, { grade, songs })), prep = initPrep(api);
 initExport({ ...api, grade, prep });
 
 function openAi() { $("aiOn").checked = aiOn(); $("aiKey").value = getKey(); $("aiState").textContent = ""; $("aiDialog").showModal(); }
@@ -1348,6 +1405,7 @@ on("tlRedo", redo);
 on("cutLeft", () => trimToPlayhead(true));
 on("cutRight", () => trimToPlayhead(false));
 on("editorMark", toggleMark);
+on("editorKey", () => toggleKey());
 for (const k in SWITCHES) on(k + "On", () => flip(k));
 paintSwitches();
 on("toolArrow", () => setTool("arrow"));
@@ -1396,7 +1454,7 @@ document.addEventListener("keydown", e => {
   if ((/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && e.target.type !== "range") || document.querySelector("dialog[open]")) return;
   const cmd = e.metaKey || e.ctrlKey, key = e.key.toLowerCase(), edit = state.step !== 1;
   const action = cmd && key === "z" ? (e.shiftKey ? redo : undo) : cmd && key === "y" ? redo : !edit ? null : cmd && key === "b" ? splitSelected : e.code === "Space" && e.target.tagName !== "BUTTON" ? togglePlay : key === "delete" || key === "backspace" ? () => deleteSelected(e.shiftKey) : cmd && key === "a" ? () => pick(state.clips.filter(c => !isLocked(c)).map(c => c.id), state.selected) : cmd && key === "c" && chosenClips().length ? () => copyChosen() : cmd && key === "v" && clipboard.length ? () => pasteClips() : cmd && key === "d" ? duplicateChosen : key === "escape" ? () => { closeMenu(); setTool("arrow"); if (group().length || state.picking) { setPicking(false); pick([]); } }
-    : cmd || e.altKey ? null : key === "a" || key === "v" ? () => setTool("arrow") : key === "b" ? () => setTool("blade") : key === "q" ? () => trimToPlayhead(true) : key === "w" ? () => trimToPlayhead(false) : key === "m" ? toggleMark : key === "n" ? () => flip("snap") : key === "p" ? () => flip("magnet") : key === "z" && e.shiftKey ? fitZoom
+    : cmd || e.altKey ? null : key === "a" || key === "v" ? () => setTool("arrow") : key === "b" ? () => setTool("blade") : key === "q" ? () => trimToPlayhead(true) : key === "w" ? () => trimToPlayhead(false) : key === "m" ? toggleMark : key === "k" ? () => toggleKey() : key === "n" ? () => flip("snap") : key === "p" ? () => flip("magnet") : key === "z" && e.shiftKey ? fitZoom
     : e.target.type === "range" || e.target.id === "wipe" || e.target.closest?.("svg.ramp, .wheel, [role=slider], [role=separator]") ? null : key === "arrowleft" || key === "arrowright" ? () => { stopPlayback(); setPlayhead(state.playhead + (key === "arrowleft" ? -1 : 1) * (e.shiftKey ? 1 : 0.04)); } : key === "home" ? () => { stopPlayback(); setPlayhead(0); } : key === "end" ? () => { stopPlayback(); setPlayhead(contentEnd()); } : null;
   if (action) { e.preventDefault(); action(); }
 });

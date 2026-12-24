@@ -2,12 +2,12 @@ import { curveMean, meanRate, makeRamp, slowest } from "./ramp.js";
 import { WEIGHTS, badShare, alike, assignRamps, goodSeconds } from "./story.js";
 /* Xếp các đoạn video của người dùng theo nhịp mẫu. Hàm thuần, chạy thử được bằng Node. */
 export const MAX_SECONDS = 90, MIN_SLOT = 0.3;
-export const TRANSITIONS = { none: "Cắt thẳng", dissolve: "Chồng mờ", black: "Qua màu đen", flash: "Chớp sáng", zoom: "Phóng vào", slide: "Trượt ngang" };
-export const EFFECTS = { none: "Không hiệu ứng", zoom: "Phóng chậm", out: "Thu chậm", pulse: "Giật theo nhịp", shake: "Rung máy", rgb: "Tách màu", grain: "Hạt phim" };
+export const TRANSITIONS = { none: "Cắt thẳng", dissolve: "Chồng mờ", black: "Qua màu đen", flash: "Chớp sáng", zoom: "Phóng xuyên", slide: "Trượt ngang", blur: "Nhòe mềm", whip: "Lia máy nhanh", light: "Ánh sáng tràn" };
+export const EFFECTS = { none: "Không hiệu ứng", zoom: "Phóng chậm", out: "Thu chậm", pulse: "Nhấn theo nhịp", shake: "Rung máy", rgb: "Tách màu", grain: "Hạt phim" };
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
 export function transitionLength(type, slot) {
-  const base = { none: 0, dissolve: 0.5, black: 0.5, flash: 0.25, zoom: 0.3, slide: 0.35 }[type] ?? 0;
+  const base = { none: 0, dissolve: 0.8, black: 0.8, flash: 0.4, zoom: 0.6, slide: 0.6, blur: 0.7, whip: 0.45, light: 0.9 }[type] ?? 0;
   return Math.min(base, slot * 0.5);
 }
 /* Độ dài từng cảnh: theo mẫu, nhân với tốc độ, rồi khớp vào nửa phách gần nhất. */

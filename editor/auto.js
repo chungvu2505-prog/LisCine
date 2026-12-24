@@ -2,7 +2,7 @@
 import { $, esc, optionList, slider, toast, dropZone, pickFiles, download, fileName } from "./ui.js";
 import { analyzeSample, analyzeFootage, beatOf, contactSheets, imageThumb, closeLook, Cancelled } from "./media.js";
 import { buildPlan, shapeScenes, slotDurations, TRANSITIONS, EFFECTS } from "./plan.js";
-import { makeMusic, toWav, MOODS } from "./music.js";
+import { GENRES, genreOfMood } from "./genres.js";
 import { STYLES, emotionScenes, wasteReport, goodSeconds, planSfx, climaxOf } from "./story.js";
 import { describe, keyMoments, arrange, breathOf, KEYS } from "./scenes.js";
 import { bestParts, hookOf, keepBest } from "./best.js";
@@ -36,7 +36,7 @@ export function initAuto(api) {
     <label class="check"><input type="checkbox" id="autoBeat" checked><span>Tự động khớp nhịp nhạc</span></label>
     <label class="field"><span>Nhạc</span><select id="autoMusic"><option value="make">Tự tạo nhạc theo nhịp mẫu (không bản quyền)</option><option value="mine">Dùng nhạc của tôi</option><option value="sample">Dùng tiếng của video mẫu</option><option value="none">Không nhạc, giữ tiếng gốc</option></select></label>
     <button type="button" class="btn wide" id="autoSong" hidden></button><p class="hint" id="autoSongNote" hidden>Tiếng của video mẫu có thể có bản quyền khi bạn đăng lên mạng.</p>
-    <label class="field" id="autoMoodField"><span>Không khí nhạc</span><select id="autoMood"><option value="">Tự chọn theo mẫu</option>${optionList(MOODS)}</select></label>
+    <div id="autoMoodField"><button type="button" class="btn wide" id="autoSongStyle"></button><p class="hint">16 thể loại, 54 phong cách. Để trống thì AI tự chọn theo bản dựng.</p></div>
     <label class="field"><span>Kiểu chuyển cảnh</span><select id="autoTransition"><option value="">Theo mẫu</option>${optionList(Object.fromEntries(Object.entries(TRANSITIONS).filter(([k]) => k !== "none")))}</select></label>
     <label class="field"><span>Chữ trên video</span><select id="autoText"><option value="auto">AI tự thêm khi hợp</option><option value="mine">Chỉ dùng chữ tôi nhập</option><option value="none">Không chữ</option></select></label>
     <label class="field" id="linesField"><span>Chữ của tôi, mỗi dòng một câu</span><textarea id="autoLines" rows="3" maxlength="600" placeholder="Cà phê rang mộc&#10;Mở cửa từ 7 giờ&#10;Ghé quán hôm nay"></textarea></label><p class="hint" id="textNote"></p><p class="notice-inline" id="riskNote" role="status" hidden></p>
@@ -58,7 +58,7 @@ export function initAuto(api) {
     api.checkpoint();
     state.auto = { beat: null, ...(state.auto || {}), mode: "story", recipe: r?.id || null, ...(r?.type && { type: r.type }) };
     mode = "story";
-    if (r) { shownType = typeOf(); for (const k of ["rate", "vfx", "ramp", "sfx"]) { cfg[k] = r[k]; bars[k].set(r[k], r[k]); } $("autoMood").value = $("autoTransition").value = $("autoLength").value = $("autoPace").value = ""; }
+    if (r) { shownType = typeOf(); for (const k of ["rate", "vfx", "ramp", "sfx"]) { cfg[k] = r[k]; bars[k].set(r[k], r[k]); } $("autoTransition").value = $("autoLength").value = $("autoPace").value = ""; }
     else useType(typeOf());
     api.markDirty();
     render();
@@ -147,6 +147,7 @@ export function initAuto(api) {
     $("autoSong").textContent = song ? "✓ " + song.name + ", chạm để đổi" : "Chọn tệp nhạc";
     $("autoSongNote").hidden = music !== "sample";
     $("autoMoodField").hidden = music !== "make";
+    api.songs?.paintButton();
   }
   /* Khoảnh khắc đắt đã nhận ra; chạm để đánh dấu sao, lần dựng sau sẽ ưu tiên đưa vào. */
   function renderKeys() {
@@ -233,6 +234,9 @@ export function initAuto(api) {
     const recipe = story ? recipeOf() : null, pace = Number($("autoPace").value), breath = recipe ? (pace ? pace / 1.4 : 1) : pace || breathOf(usable);
     const calm = story && (recipe ? ["cinematic", "chill"].includes(recipe.mood) : breath > 1.3);
     let bpm = recipe ? recipe.bpm : story ? { marketing: calm ? 92 : 118, mv: calm ? 88 : 104, film: 76 }[type] : heard || paceBpm(scenes), offset = 0;
+    /* Nhạc tự tạo: thể loại quyết định khoảng nhịp, nhát cắt đặt theo đúng nhịp đó. */
+    const wishSong = api.songs.conf(), genre = GENRES[wishSong.genre] ? wishSong.genre : genreOfMood(recipe?.mood || (calm ? "cinematic" : story ? STYLES[type].mood : guessMood(scenes, bpm)), type);
+    if (music === "make" && (story || !heard)) { const [lo, hi] = GENRES[genre].bpm; bpm = Math.round(Math.max(lo, Math.min(hi, bpm))); }
     if (music === "mine") { say("Đang nghe nhạc của bạn…"); song.beat ||= await beatOf(song.blob); bpm = song.beat.bpm; offset = song.beat.phase; }
     if (music === "sample") { const b = learned?.beat || await beatOf(sampleFile().blob); bpm = b.confidence > 0.12 ? b.bpm : 0; offset = bpm ? b.phase : 0; }
     const grid = onBeat && music !== "none" ? bpm : 0;
@@ -289,12 +293,13 @@ export function initAuto(api) {
     const liftSlot = scenes.findIndex(s => s.lift);
     plan = tuneCuts(plan, usable, { weights: cutting.cuts, order, liftSlot });
     if ($("autoFine").checked) await fineCuts(plan, say, bar, signal);
-    const length = plan.at(-1).start + plan.at(-1).duration, mood = $("autoMood").value || recipe?.mood || seen?.style.mood || (calm ? "cinematic" : story ? STYLES[type].mood : guessMood(scenes, bpm));
+    const length = plan.at(-1).start + plan.at(-1).duration;
     let track = null;
     if (music === "make") {
       say("Đang tạo nhạc nền…");
-      const blob = toWav(await makeMusic({ bpm, mood, duration: length }));
-      track = { id: api.uid(), name: `Nhạc ${MOODS[mood].toLowerCase()} ${Math.round(bpm)} BPM.wav`, type: "audio/wav", size: blob.size, blob, url: null, duration: length + 1.2, role: "made" };
+      const seed = 1 + Math.floor(Math.random() * 900), styles = GENRES[genre].styles, high = plan.find(s => s.slot >= climaxOf(scenes)), take = await api.songs.produce({ genre, style: styles.includes(wishSong.style) ? wishSong.style : styles[seed % styles.length], duration: length, cuts: plan.slice(1).map(s => s.start), climax: high?.start || null, bpm, seed }, signal);
+      if (!take) throw new Cancelled();
+      track = api.songs.entry(take);
     } else if (music === "mine") track = song;
     else if (music === "sample") track = sampleFile();
     if (signal.aborted) throw new Cancelled();

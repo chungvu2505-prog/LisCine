@@ -16,6 +16,7 @@ export const ICONS = {
   trash: svg('<path d="M4 6.5h16M9 6.5V4h6v2.5M6.5 6.5 7.5 20h9l1-13.5M10.5 10.5v5.5M13.5 10.5v5.5"/>'), ripple: svg('<path d="M3 6h5v12H3M21 6h-5v12h5M10 9l4 6M14 9l-4 6"/>'), copy: svg('<rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2"/><path d="M15.5 8.5V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7.5a2 2 0 0 0 2 2h2.5"/>'), flag: svg('<path d="M6 4h12v10.5L12 20l-6-5.5Z"/>'),
   text: svg('<path d="M5 8V5h14v3M12 5v14M9 19h6"/>'), sound: svg('<path d="M3.5 10v4M7.7 6.5v11M12 3.5v17M16.3 7.5v9M20.5 10v4"/>'), layer: svg('<path d="m12 4 9 4.8-9 4.8-9-4.8ZM3 13.2 9 16.4M18 17.5h-6M15 14.5v6"/>'),
   magnet: svg('<path d="M5 4h4.5v8a2.5 2.5 0 0 0 5 0V4H19v8a7 7 0 0 1-14 0ZM5 8h4.5M14.5 8H19"/>'), snap: svg('<path d="M12 3v18M3 12h5.5M6 9l3 3-3 3M21 12h-5.5M18 9l-3 3 3 3"/>'), link: svg('<path d="M10 8H7a4 4 0 0 0 0 8h3M14 8h3a4 4 0 0 1 0 8h-3M8.5 12h7"/>'),
+  diamond: svg('<path d="m12 4 8 8-8 8-8-8ZM12 9v6M9 12h6"/>'), note: svg('<path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>'),
   fit: svg('<path d="M3 5v14M21 5v14M6.5 12h11M9.5 9l-3 3 3 3M14.5 9l3 3-3 3"/>'), minus: svg('<circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5M7.7 10.5h5.6"/>'), plus: svg('<circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5M7.7 10.5h5.6M10.5 7.7v5.6"/>')
 };
 let toastTimer = 0;

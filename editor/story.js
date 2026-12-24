@@ -108,7 +108,7 @@ export function planSfx(slots, texts, { type, amount, climax, lengths }) {
   slots.forEach((s, i) => {
     if (s.sfx && s.sfx !== "none") add(s.sfx, s.sfx === "riser" ? s.start - lengths.riser : s.start, 3);
     if (i === climax && i) { add("riser", s.start - lengths.riser, 2.6); add(type === "film" ? "boom" : "impact", s.start, 2.8); }
-    if (["slide", "zoom"].includes(s.transition)) add("whoosh", s.start - lengths.whoosh * 0.5, 2.2);
+    if (["slide", "zoom", "whip"].includes(s.transition)) add("whoosh", s.start - lengths.whoosh * 0.5, 2.2);
     if (s.transition === "flash") add(type === "film" ? "boom" : "impact", s.start, 2);
     if (["hero", "bullet"].includes(s.ramp?.type)) { add("whoosh", s.start - 0.05, 1.9); add("sub", s.start + s.duration * 0.36, 1.5); }
     if (s.ramp?.type === "in") add("whoosh", s.start - 0.05, 1.8);

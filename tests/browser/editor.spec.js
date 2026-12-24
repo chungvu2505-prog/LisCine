@@ -379,3 +379,55 @@ test.describe("giữ tay", () => {
     expect(await starts()).toEqual(before);
   });
 });
+test("nhạc nền: chọn thể loại, ba bản nghe thử đủ 4 chặng, đặt lên dòng thời gian vừa đúng phim", async ({ page }) => {
+  test.setTimeout(120000);
+  await start(page, ["clip-a.webm", "clip-b.webm", "clip-c.webm"]);
+  await page.locator("#editorSong").click();
+  await expect(page.locator("#musicGenre option")).toHaveCount(17);
+  await page.locator("#musicGenre").selectOption("food");
+  await page.locator('#musicArc [data-arc="climax"]').click();
+  await page.locator("#musicSpace").evaluate(e => { e.value = 20; e.dispatchEvent(new Event("input", { bubbles: true })); });
+  await page.locator("#musicMake").click();
+  await expect(page.locator(".take")).toHaveCount(3, { timeout: 90000 });
+  await expect(page.locator(".take").first().locator(".arc i")).toHaveCount(5);
+  await expect(page.locator(".take b")).toHaveText(["bossa nova", "lo-fi jazz", "acoustic jazz trio"]);
+  await page.locator(".take .go").nth(1).click();
+  await expect(page.locator("#musicDialog")).toBeHidden();
+  await expect(page.locator('[data-track="a1"] .clip')).toHaveCount(1);
+  await expect.poll(async () => { const p = await saved(page), c = p?.clips.find(x => x.kind === "audio"), f = p?.files.find(x => x.id === c?.fileId); return c && [Math.round(c.duration * 10) / 10, f.duration - c.duration > 2.9, f.role, p.music.genre, p.music.space, p.music.arc]; }, { timeout: 8000 }).toEqual([12, true, "made", "food", 20, "climax"]);
+  /* Nghe được thật: có tiếng, không vỡ, đuôi về im lặng. */
+  const sound = await page.evaluate(async () => { const { makeSong } = await import("/editor/synth.js"), { buffer, song } = await makeSong({ genre: "zen", duration: 14, cuts: [4, 9] }), x = buffer.getChannelData(0), rms = (a, b) => { let s = 0; const i = Math.floor(a * 44100), j = Math.floor(b * 44100); for (let k = i; k < j; k++) s += x[k] ** 2; return Math.sqrt(s / (j - i)); }; let peak = 0; for (const v of x) peak = Math.max(peak, Math.abs(v)); return { peak, missing: buffer.missing, mid: rms(4, 12), end: rms(song.total - 0.05, song.total - 0.01), total: song.total }; });
+  expect(sound.missing).toEqual([]);
+  expect(sound.peak).toBeLessThan(0.95);
+  expect(sound.mid).toBeGreaterThan(0.03);
+  expect(sound.end).toBeLessThan(sound.mid / 50);
+});
+test("keyframe: đặt, tự thêm khi kéo, nối mượt, đi theo khi tách, hoàn tác", async ({ page }) => {
+  await start(page, ["clip-a.webm"]);
+  await clips(page).first().click();
+  await seekTo(page, 0.5);
+  await page.locator("#editorKey").click();
+  await expect(page.locator(".kf")).toHaveCount(1);
+  await seekTo(page, 3);
+  await page.locator("#pose-zoom").evaluate(e => { for (const [v, t] of [[200, "input"], [200, "change"]]) { e.value = v; e.dispatchEvent(new Event(t, { bubbles: true })); } });
+  await expect(page.locator(".kf")).toHaveCount(2);
+  await seekTo(page, 1.75);
+  await expect.poll(() => page.locator("#pose-zoom").inputValue()).toBe("141");
+  await page.locator("#editorSplit").click();
+  await expect(clips(page)).toHaveCount(2);
+  await expect(page.locator(".kf")).toHaveCount(2);
+  await page.locator("#editorUndo").click(); await page.locator("#editorUndo").click();
+  await expect(page.locator(".kf")).toHaveCount(1);
+});
+test("chuyển cảnh: cảnh cũ vẫn chạy tiếp phía dưới, không đứng hình", async ({ page }) => {
+  await start(page, ["clip-c.webm", "clip-a.webm"]);
+  await drag(page, centre(await box(clips(page).first().locator(".right"))), -3 * PX);
+  await expect.poll(async () => seconds(clips(page).nth(1), "left")).toBeLessThan(3.1);
+  await clips(page).nth(1).click();
+  await page.locator("#clipTransition").selectOption("dissolve");
+  await seekTo(page, 2.2);
+  await page.locator("#editorPlayButton").click();
+  const both = () => page.evaluate(() => [...document.querySelectorAll("video.editor-source")].filter(v => !v.paused).length);
+  await expect.poll(both, { timeout: 5000, intervals: [30] }).toBe(2);
+  await expect.poll(both, { timeout: 5000 }).toBe(1);
+});
