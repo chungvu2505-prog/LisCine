@@ -138,6 +138,7 @@ export function initBrain(api, { rebuild, factsOf }) {
     on("learnIn", () => pickFiles(".json,application/json", false, async ([file]) => { if (!file) return; let list = []; try { list = file.size < 3e6 ? cleanEvents(JSON.parse(await file.text())?.events) : []; } catch {} if (!list.length) { toast("Tệp này không phải dữ liệu học của LisCine."); return; } const seen = new Set(readEvents().map(e => JSON.stringify(e))); writeEvents([...readEvents(), ...list.filter(e => !seen.has(JSON.stringify(e)))].slice(-400)); render(); toast("Đã nhập dữ liệu học."); }));
     on("learnReset", () => { if (!confirm("Xóa mọi điều AI đã học từ bạn trên thiết bị này?")) return; writeEvents([]); if (state.auto?.base) state.auto = { ...state.auto, base: { ...state.auto.base, shots: [] } }; api.markDirty(); render(); });
   }
+  $("exportOpen").addEventListener("click", () => { if (!state.busy) harvest(); });
   document.addEventListener("visibilitychange", () => { if (document.hidden && !state.busy) harvest(); });
   return { render, harvest, know, labelAll, examples: genre => examples(readEvents(), genre) };
 }
