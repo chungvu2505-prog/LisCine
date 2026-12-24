@@ -1,0 +1,127 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://chungvu2505-prog.github.io/LisCine/schemas/cinema-script.json",
+  "title": "CinemaScript",
+  "type": "object",
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "title": {
+      "type": "string"
+    },
+    "genre": {
+      "type": "string"
+    },
+    "logline": {
+      "type": "string"
+    },
+    "cues": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^L\\d+$"
+          },
+          "role": {
+            "type": "string"
+          },
+          "shots": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^S\\d+$"
+            },
+            "minItems": 1
+          },
+          "start": {
+            "type": "number",
+            "minimum": 0
+          },
+          "end": {
+            "type": "number",
+            "minimum": 0
+          },
+          "text": {
+            "type": "string"
+          },
+          "emphasis": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "pause_before": {
+            "type": "number",
+            "minimum": 0
+          },
+          "pause_after": {
+            "type": "number",
+            "minimum": 0
+          },
+          "spoken_seconds": {
+            "type": "number",
+            "minimum": 0
+          },
+          "syllables": {
+            "type": "number",
+            "minimum": 0
+          },
+          "max_syllables": {
+            "type": "number",
+            "minimum": 0
+          },
+          "tone": {
+            "type": "string"
+          },
+          "size": {
+            "type": "string"
+          },
+          "angle": {
+            "type": "string"
+          },
+          "camera": {
+            "type": "string"
+          },
+          "by": {
+            "enum": [
+              "ai",
+              "user",
+              ""
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "role",
+          "shots",
+          "start",
+          "end",
+          "text",
+          "emphasis",
+          "pause_before",
+          "pause_after",
+          "spoken_seconds",
+          "syllables",
+          "max_syllables",
+          "tone",
+          "size",
+          "angle",
+          "camera",
+          "by"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "version",
+    "title",
+    "genre",
+    "logline",
+    "cues"
+  ],
+  "additionalProperties": false
+}

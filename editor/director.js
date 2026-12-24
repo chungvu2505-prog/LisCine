@@ -6,6 +6,7 @@ import { styleOf, guessGenre } from "./styles.js";
 import { cutStyle, cutKind, edgeScore } from "./cuts.js";
 import { RAMPS, makeRamp, curveMean, sourceOffset, slowest } from "./ramp.js";
 import { CAMERA, isMove } from "./analysis.js";
+import { lean } from "./learn.js";
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v)), mean = l => l.length ? l.reduce((s, v) => s + v, 0) / l.length : 0, median = l => { const s = [...l].sort((a, b) => a - b); return s.length ? s[s.length >> 1] : 0; };
 const hasFace = m => (m?.face?.v || 0) >= 0.45 && !m.face.back, EPS = 1e-6;
 export const SIZES = ["cận chi tiết", "cận mặt", "trung cảnh", "toàn cảnh"];
@@ -87,13 +88,15 @@ const STEP = [[0.45, 0.9, 1, 0.45], [1, 0.3, 0.8, 0.7], [1, 1, 0.4, 0.8], [0.4, 
 const AGAINST = { left: "right", right: "left", up: "down", down: "up", in: "out", out: "in" };
 export const joinCam = (a, b) => !isMove(a) || !isMove(b) ? 0.6 : a === b ? 1 : AGAINST[a] === b ? 0 : 0.5;
 /* Điểm riêng của một đoạn khi đặt vào một ô. */
-export function rate(v, slot, { place = 0.5, along = 0.5, tell = 0.3, energetic = false } = {}) {
+export function rate(v, slot, { place = 0.5, along = 0.5, tell = 0.3, energetic = false, taste = null } = {}) {
   const w = slot.want || {}, wow = v.top.wow ?? v.top.score, steady = v.moving ? 0.6 + 0.4 * v.steady : v.steady;
   let s = 0.3 * steady + 0.3 * v.crisp + 0.55 * wow + 0.12 * (1 - Math.abs(v.light - 0.4) * 1.8) - 1.5 * v.bad - 0.5 * Math.max(0, 0.55 - v.worst) - 2 * Math.max(0, 0.2 - v.light) - (v.cam === "shake" ? 1.1 : 0) - (v.cam === "whip" && !energetic ? 0.35 : 0);
   s += (w.face || 0) * v.face + (w.gaze || 0) * Math.min(1, v.gaze * 2) + (w.action || 0) * (v.peak ? 1 : 0.6 * v.motion) + (w.beauty || 0) * (v.top.kind === "beauty" ? 1 : wow) + (w.detail || 0) * (v.size === 0 ? 1 : v.face > 0.4 ? -0.4 : 0.3) + (w.wide || 0) * (v.size === 3 ? 1 : v.size === 2 && v.face < 0.4 ? 0.45 : 0) + (w.move || 0) * (v.moving ? 1 : 0) + (w.calm || 0) * (1 - v.motion);
   /* Một cú máy có chủ ý và dừng đúng chỗ là hình có giá trị; bị cắt ngang giữa chừng thì phí. */
   s += v.moving ? (v.lands ? 0.22 : 0.05) * (0.5 + v.crisp / 2) : 0;
   s += tell * 0.7 * (1 - Math.min(1, Math.abs(place - along) * 1.7)) + (v.star ? 0.6 : 0);
+  /* Sở thích học được từ những lần người dùng sửa. */
+  if (taste) s += lean(v, taste);
   /* Hình quá đắt mà dùng sớm thì cao trào mất lực, trừ hook. */
   if (slot.energy < 0.6) s -= 0.18 * Math.max(0, wow - 0.55);
   return s;
@@ -111,8 +114,8 @@ export function join(a, b, { same = false, sameGroup = false, newBeat = false, w
   return v;
 }
 /* Chọn đoạn cho mọi ô cùng lúc (beam search). hints: gợi ý {fileId, t} của AI. pinned: cảnh người dùng đã khóa. */
-export function cast(files, slots, { tell = 0.3, weights = {}, hints = [], pinned = new Map(), hook = null, energetic = false, flexible = true, width = 16, seed = 0 } = {}) {
-  const facts = survey(files), n = files.length, order = new Map(files.map((f, i) => [f.id, i])), free = (f, from, to, used) => used.every(u => u.id !== f.id || Math.min(to, u.to) - Math.max(from, u.from) < 0.08 * (to - from)), cache = new Map();
+export function cast(files, slots, { tell = 0.3, weights = {}, hints = [], pinned = new Map(), hook = null, energetic = false, flexible = true, width = 16, seed = 0, taste = null, cache = new Map() } = {}) {
+  const facts = survey(files), n = files.length, order = new Map(files.map((f, i) => [f.id, i])), free = (f, from, to, used) => used.every(u => u.id !== f.id || Math.min(to, u.to) - Math.max(from, u.from) < 0.08 * (to - from));
   const windows = d => {
     const key = Math.round(d * 5);
     if (!cache.has(key)) cache.set(key, files.flatMap(f => {
@@ -126,7 +129,7 @@ export function cast(files, slots, { tell = 0.3, weights = {}, hints = [], pinne
   const options = slots.map((s, i) => {
     const along = slots.length > 1 ? i / (slots.length - 1) : 0.5, hint = hints[i], every = windows(s.duration).map(w => {
       const place = n > 1 ? order.get(w.f.id) / (n - 1) : 0.5;
-      let v = rate(w.v, s, { place, along, tell, energetic }) - (w.len < s.duration - 0.05 ? 0.6 * (1 - w.len / s.duration) : 0) - (w.f.duration > 3 && w.from + w.len > w.f.duration - 0.25 ? 0.2 : 0);
+      let v = rate(w.v, s, { place, along, tell, energetic, taste }) - (w.len < s.duration - 0.05 ? 0.6 * (1 - w.len / s.duration) : 0) - (w.f.duration > 3 && w.from + w.len > w.f.duration - 0.25 ? 0.2 : 0);
       if (hint && hint.fileId === w.f.id && hint.t >= w.from - 0.1 && hint.t <= w.from + w.len + 0.1) v += 1.1 - 0.5 * Math.abs((hint.t - w.from) / w.len - 0.45);
       if (i === 0 && hook && hook.fileId === w.f.id && hook.t >= w.from && hook.t <= w.from + w.len * 0.6) v += 0.45;
       if (s.like) v += (s.like.cam ? 0.3 * (s.like.cam === w.v.cam ? 1 : isMove(s.like.cam) === w.v.moving ? 0.4 : 0) : 0) + (s.like.size === undefined ? 0 : 0.35 * (1 - Math.abs(s.like.size - w.v.size) / 3)) + 0.25 * (1 - Math.abs((s.motion ?? 0.5) - w.v.motion));
