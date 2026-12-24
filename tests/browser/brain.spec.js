@@ -103,4 +103,9 @@ test("dạy máy bằng bộ luật JSON: nạp, đổi, báo mục chưa hiểu
   for (const s of sound) expect(s.start + s.duration).toBeLessThanOrEqual(end + 0.01);
   await page.locator("#rulePick").selectOption("cinema_v1_anti_slop");
   await expect(page.locator("#ruleCard")).toContainText("Mở đầu phải có hồi đáp");
+  /* Lớp Nhạc đang chứa tiếng gốc tách ra: chạm vào vẫn mở tùy chỉnh nhạc. */
+  expect(sound.length).toBeGreaterThan(0);
+  await page.locator('[data-track="a1"] .clip').first().click();
+  await expect(page.locator("#srcMake")).toBeVisible();
+  await expect(page.locator("#songApply [data-apply]")).toBeVisible();
 });

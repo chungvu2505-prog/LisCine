@@ -289,3 +289,8 @@ dialog{padding:13px;font-size:12.5px}dialog h2{font-size:15px;margin-bottom:7px}
 .music-map{display:block;width:100%;height:auto;margin:4px 0;border-radius:4px;background:#0f1a17}.music-map rect{fill:#1f7a61}.music-map .c{stroke:#ffd166;stroke-width:1.2}.music-map .t{stroke:#ff8fa3;stroke-width:1.6}
 .turns,.songs{display:flex;flex-wrap:wrap;gap:4px;margin:5px 0}.turns .chip,.songs .chip{min-height:30px;padding:0 8px;font-size:10.5px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .song-marks{position:absolute;inset:0;pointer-events:none}.song-marks i{position:absolute;bottom:0;width:1px;height:9px;background:#ffd166}.song-marks b{position:absolute;top:14px;bottom:0;width:2px;background:#ff8fa3}
+
+/* v88: thanh Áp dụng chung */
+.apply-row{display:flex;gap:6px}.apply .apply-row .go{flex:1;width:auto}.apply .btn{min-height:38px}.seg.scope{display:flex;width:100%;margin-bottom:6px}.seg.scope button{flex:1;min-width:0;padding:0 4px;font-size:10.5px}.seg.scope button[aria-pressed=true]{background:#1b2a44;color:#a9ccff}
+.wish{margin:6px 0}.wish-color select{border-color:var(--violet)}#version{font-size:9.5px;color:var(--dim)}#newVersion{min-height:30px;border-color:var(--orange);color:#ffd9a0;font-size:11px;white-space:nowrap}
+#colorRight{padding-bottom:0}#colorRight .apply{bottom:0;margin-bottom:0}.panes .label{margin-top:8px}

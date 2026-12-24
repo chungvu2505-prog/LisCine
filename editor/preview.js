@@ -89,6 +89,7 @@ export function createPreview({ canvas, holder, state, getFile, getUrl, getTrack
       if (!e) { const idle = over.filter(x => !now.has(x.clipId)).sort((a, b) => a.used - b.used); e = idle.find(x => x.fileId === o.fileId) || idle[0]; if (!e) continue; assign(e, o, target); }
       e.used = ++clock;
       e.el.muted = !!(getTrack(o.trackId)?.muted || o.muted);
+      e.el.volume = Math.max(0, Math.min(1, o.volume ?? 1));
       if (playing) {
         if (Math.abs(e.el.playbackRate - rate) > 0.004) { e.el.preservesPitch = false; e.el.playbackRate = rate; }
         if (e.el.paused && !e.el.ended) e.el.play().catch(() => {});
@@ -120,6 +121,7 @@ export function createPreview({ canvas, holder, state, getFile, getUrl, getTrack
     const pace = Math.max(0.1, rate * (1 + (Math.abs(gap) > 0.07 ? Math.round(clampTo(gap * 0.6, room) * 50) / 50 : 0)));
     if (Math.abs(e.el.playbackRate - pace) > 0.004) { e.el.preservesPitch = false; e.el.playbackRate = pace; }
     e.el.muted = quiet;
+    e.el.volume = Math.max(0, Math.min(1, c.volume ?? 1));
     const settled = hold(old, t, playing);
     if (!ready(e)) { if (!playing) e.pending = target; return false; }
     if (Math.abs(e.el.currentTime - target) > (playing ? 0.45 * Math.max(1, rate) : 0.02) && !(playing && e.el.ended)) { seek(e, target); return false; }

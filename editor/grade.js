@@ -1,5 +1,5 @@
 /* Bước 3 · Chỉnh màu thông minh: cân trắng → cân sáng → áp màu mẫu, chỉnh tay, vòng màu, biểu đồ và LUT. */
-import { $, el, esc, optionList, slider, tile, toast, pickFiles, dropZone, trackPointer } from "./ui.js";
+import { $, el, esc, applyBar, optionList, slider, tile, toast, pickFiles, dropZone, trackPointer } from "./ui.js";
 import { CONTROLS, newGrade, isManual, suggest, suggested, recipeGrade, buildLut, labStats, similarity, transferGrade, zeroWheels, zeroValues, wheelRgb, toLab, gradeFunction } from "./color.js";
 import { samplePixels } from "./media.js";
 import { TONES, layerGrade, toneActs } from "./layers.js";
@@ -29,10 +29,11 @@ export function initGrade(api) {
   $("colorLeft").innerHTML = `<details open><summary>Các cảnh</summary><button type="button" class="ai-btn wide" id="gradeAll" title="Tự chỉnh màu toàn bộ">✦ Tự chỉnh màu</button><div id="gradeClips" class="grade-clips"></div></details>
     <details open><summary>Màu mẫu</summary><button type="button" class="drop" id="lookPick"></button><p class="hint" id="lookNote"></p></details>
     <details open><summary>Bộ màu riêng</summary><div id="presetList"></div></details>`;
-  $("colorRight").innerHTML = `<details open id="layerBox"><summary>Lớp màu</summary><div id="layerHave"><label class="field"><span>Tông màu</span><select id="layerTone"></select></label><div id="layerMix"></div></div><div class="tiles">${tile("toneAdd", "plus", "Thêm lớp", "Thêm một lớp màu phủ lên cả phim")}${tile("toneAgain", "dice", "Tự làm lại", "AI cân màu các cảnh rồi phủ lại lớp màu")}${tile("toneDrop", "trash", "Xóa lớp", "Xóa lớp màu đang chọn")}</div></details>
+  $("colorRight").innerHTML = `<label class="field wish-color"><span>AI chỉnh màu theo</span><select id="colorWish"></select></label>
+    <details open id="layerBox"><summary>Lớp màu</summary><div id="layerHave"><p class="hint" id="layerName"></p><div id="layerMix"></div></div><div class="tiles">${tile("toneAdd", "plus", "Thêm lớp", "Thêm một lớp màu phủ lên cả phim")}${tile("toneDrop", "trash", "Xóa lớp", "Xóa lớp màu đang chọn")}</div></details>
     <details open id="matchBox"><summary>Chép màu từ video mẫu</summary><button type="button" class="drop" id="matchPick"></button><div id="matchList" class="looks"></div>
       <div id="matchFrame"><label class="field"><span>Lấy màu ở</span><select id="matchSpan"><option value="all">Cả video mẫu</option><option value="one">Một khung tôi chọn</option></select></label><div id="matchTime" hidden></div></div>
-      <p class="label" id="matchTo">Áp màu mẫu vào</p><div class="tiles">${tile("matchClip", "film", "Cảnh này", "Áp màu mẫu vào cảnh đang chọn")}${tile("matchAll", "ripple", "Mọi cảnh", "Áp màu mẫu vào từng cảnh")}${tile("matchLayer", "layer", "Lớp màu", "Phủ một lớp màu lên cả phim")}${tile("gradeLut", "save", "Lưu LUT", "Lưu màu này thành LUT .cube cho CapCut")}</div></details><div class="hand" id="gradeHand" hidden><span class="badge">Đã chỉnh tay</span></div><p class="hint" id="gradeHint"></p>
+      <div class="tiles">${tile("gradeLut", "save", "Lưu LUT", "Lưu màu này thành LUT .cube cho CapCut")}</div></details><div class="hand" id="gradeHand" hidden><span class="badge">Đã chỉnh tay</span></div><p class="hint" id="gradeHint"></p>
     <details open><summary>Phong cách mẫu</summary><div id="matchHost"></div></details>
     <details open><summary>Cơ bản</summary><div id="basicHost"></div></details>
     <details><summary>Vòng màu</summary><div class="wheel-nav"><button type="button" class="btn" id="wheelBack" aria-label="Vòng màu: bước trước" title="Quay về bước trước">‹</button><button type="button" class="btn" id="wheelZero" title="Đưa cả ba vòng về giữa">Về giữa</button><button type="button" class="btn" id="wheelNext" aria-label="Vòng màu: bước sau" title="Tới bước sau">›</button></div><div class="wheels" id="wheelHost"></div></details>
@@ -86,17 +87,7 @@ export function initGrade(api) {
   const mix = slider({ id: "layer-mix", label: "Độ đậm", min: 0, max: 100, unit: "%", base: 100, value: 100, onStart: start, onInput: v => { const c = current(); if (isLayer(c)) { change(c, { mix: v / 100 }); api.paint(); } }, onEnd: finish });
   $("layerMix").append(mix.el);
   $("toneAdd").addEventListener("click", () => api.addAdjust("color"));
-  $("toneAgain").addEventListener("click", () => api.auto().redo(["color"]));
   $("toneDrop").addEventListener("click", () => { const c = current(); if (!isLayer(c)) return; api.checkpoint(); state.clips = state.clips.filter(x => x !== c); state.selected = layers()[0]?.id || null; api.refresh(); toast("Đã xóa lớp màu. Bấm ↶ để lấy lại."); });
-  $("layerTone").addEventListener("change", e => {
-    const c = current(), v = e.target.value, look = v.startsWith("look:") && api.getFile(v.slice(5));
-    if (!isLayer(c) || v === "own") return;
-    api.checkpoint();
-    c.tone = v;
-    c.name = look ? "Màu mẫu " + look.name : TONES[v][0];
-    c.grade = { ...layerGrade({ tone: v, look: look?.look || null, px: c.grade?.px || null }), mix: c.grade?.mix };
-    api.refresh();
-  });
 
   /* ---------- Phân tích ---------- */
   async function measure(c, signal) {
@@ -140,8 +131,9 @@ export function initGrade(api) {
   async function setLook(list) {
     const [file] = await api.readFiles(list.slice(0, 1), "look");
     if (!file) return;
+    wish.src = "look";
     if (api.kindOf(file.type) === "audio") { state.files = state.files.filter(f => f !== file); toast("Mẫu màu phải là video hoặc ảnh."); return; }
-    await api.job(async (say, bar, signal) => { say("Đang đọc màu của mẫu…"); api.checkpoint(); await readLook(file, signal); if (isLayer(current()) && !current().grade.px) { say("Đang đo màu của phim…"); change(current(), { px: await under(current(), signal) }); } relook(); });
+    await api.job(async (say, bar, signal) => { say("Đang đọc màu của mẫu…"); await readLook(file, signal); });
     api.refresh();
     api.syncReference();
   }
@@ -154,7 +146,7 @@ export function initGrade(api) {
     const file = api.getFile(state.look?.fileId);
     if (!file || state.busy) return;
     const at = $("matchSpan").value === "one" && api.kindOf(file.type) === "video" ? lookAt : null;
-    await api.job(async (say, bar, signal) => { say("Đang đọc màu của mẫu…"); api.checkpoint(); await readLook(file, signal, at); relook(); });
+    await api.job(async (say, bar, signal) => { say("Đang đọc màu của mẫu…"); await readLook(file, signal, at); wish.src = "look"; });
     api.refresh();
   }
   $("matchSpan").addEventListener("change", () => { render(); retake(); });
@@ -168,16 +160,72 @@ export function initGrade(api) {
     api.refresh();
     api.syncReference();
   }
-  $("matchClip").addEventListener("click", () => { const c = current(); if (isLayer(c)) { relayer(c); return; } matchTo(c ? [c] : []); });
-  $("matchAll").addEventListener("click", () => matchTo(clips()));
   async function relayer(c) { if (await api.job(async (say, bar, signal) => { await needLook(say, signal); const px = c.grade?.px?.length ? c.grade.px : await under(c, signal); api.checkpoint(); change(c, { px }); relook(); })) applied(0, "lớp màu"); api.refresh(); }
-  $("matchLayer").addEventListener("click", async () => {
-    if (!clips().length) { toast("Dựng cảnh ở bước 2 trước."); return; }
+  async function lookLayer() {
     let made = null;
     if (await api.job(async (say, bar, signal) => { await needLook(say, signal); say("Đang đo màu của phim…"); const end = api.contentEnd(), px = await under({ start: 0, duration: end }, signal); api.checkpoint(); made = api.placeAdjust("color", { tone: "look:" + state.look.fileId, name: "Màu mẫu " + state.look.name, grade: layerGrade({ look: state.look.stats, px }), start: 0, duration: end, whole: true }); })) { state.selected = made.id; applied(0, "một lớp màu phủ cả phim"); }
     api.renderAll();
     api.syncReference();
-  });
+  }
+  /* ---------- Áp dụng ---------- */
+  /* src: kiểu màu đang chọn (chưa đổi gì cho tới khi bấm); to: áp vào đâu. */
+  const wish = { src: "hand", to: "clip" };
+  let base = null;
+  const SOURCES = () => ({ hand: "Màu tôi đang chỉnh tay", look: state.look ? `Video mẫu: ${state.look.name}` : "Video mẫu màu", balance: "Tự cân sáng, cân trắng", acts: "Đổi tông theo mạch phim", ...Object.fromEntries(Object.entries(TONES).map(([k, v]) => [k, "Tông " + v[0].toLowerCase()])) });
+  $("colorWish").addEventListener("change", e => { wish.src = e.target.value; if (wish.src === "acts") wish.to = "layer"; render(); });
+  async function applyColor() {
+    const c = current(), all = clips(), src = wish.src, to = isLayer(c) && src !== "acts" && src !== "balance" ? "own" : src === "acts" ? "layer" : wish.to;
+    if (!all.length) { toast("Dựng cảnh ở bước 2 trước."); return; }
+    if (to === "clip" && !c) { toast("Chọn một cảnh trước."); return; }
+    if (src === "look" && !state.look && !api.sampleFile()) { toast("Chọn video hoặc ảnh mẫu màu trước."); return; }
+    const list = to === "clip" && !isLayer(c) ? [c] : all;
+    if (src === "hand") {
+      if (to === "own" || to === "clip") toast(isLayer(c) ? "Đã áp dụng vào lớp màu." : "Đã áp dụng vào cảnh này.");
+      else if (!c.grade) { toast("Cảnh này chưa chỉnh màu."); return; }
+      else if (to === "layer") { api.checkpoint(); const made = api.placeAdjust("color", { name: "Màu tự chỉnh", grade: { ...structuredClone({ ...c.grade, px: null }), px: null, ai: zeroValues(), base: undefined, v: Object.fromEntries(Object.keys(CONTROLS).map(k => [k, c.grade.v[k] - c.grade.ai[k]])) }, start: 0, duration: api.contentEnd(), whole: true }); c.grade = c.grade.px ? newGrade(c.grade.px, null) : null; if (!c.grade) delete c.grade; state.selected = made.id; toast("Đã đưa màu này thành lớp phủ cả phim."); }
+      else {
+        const others = all.filter(x => x !== c), found = [];
+        if (!await api.job(async (say, bar, signal) => { for (const [i, x] of others.entries()) { say(`Đang chép màu sang cảnh ${i + 1}/${others.length}…`); bar(i / others.length); found.push([x, x.grade?.px || await measure(x, signal)]); } })) return;
+        api.checkpoint();
+        for (const [x, px] of found) x.grade = transferGrade(c.grade, x.grade?.px ? x.grade : newGrade(px, c.grade.look));
+        toast(`Đã áp dụng cho ${all.length} cảnh. Cân sáng vẫn riêng từng cảnh.`);
+      }
+    } else if (to === "own") {
+      if (src === "look") await relayer(c);
+      else { api.checkpoint(); c.tone = src; c.name = TONES[src][0]; c.grade = { ...layerGrade({ tone: src, px: c.grade?.px || null }), mix: c.grade?.mix }; toast(`Đã đổi lớp màu sang ${c.name}.`); }
+    } else if (src === "look") await (to === "layer" ? lookLayer() : matchTo(list));
+    else if (src === "acts") { api.checkpoint(); state.clips = state.clips.filter(x => !(isLayer(x) && x.auto)); for (const a of toneActs(all.slice(1).map(x => x.start), api.contentEnd())) api.placeAdjust("color", { ...a, auto: true }); toast("Đã phủ ba tông theo mạch phim."); }
+    else if (src !== "balance" && to === "layer") { api.checkpoint(); state.selected = api.placeAdjust("color", { tone: src, start: 0, duration: api.contentEnd(), whole: true }).id; toast(`Đã phủ lớp ${TONES[src][0]} lên cả phim.`); }
+    else {
+      const found = [];
+      if (!await api.job(async (say, bar, signal) => { for (const [i, x] of list.entries()) { say(`Đang chỉnh màu cảnh ${i + 1}/${list.length}…`); bar(i / list.length); found.push([x, x.grade?.px || await measure(x, signal)]); } })) return;
+      api.checkpoint();
+      for (const [x, px] of found) x.grade = src === "balance" ? newGrade(px, null) : recipeGrade(px, { color: TONES[src][1], wheels: TONES[src][2] });
+      toast(`Đã áp dụng cho ${list.length} cảnh.`);
+    }
+    wish.src = "hand";
+    base = null;
+    api.renderAll();
+    api.closeDrawer();
+  }
+  function cancelColor() {
+    const c = current();
+    if (wish.src !== "hand") { wish.src = "hand"; render(); toast("Đã bỏ lựa chọn chưa áp dụng."); return; }
+    if (!c || base?.id !== c.id || same(base.grade, c.grade)) { toast("Chưa đổi gì để hủy."); return; }
+    api.checkpoint();
+    if (base.grade) c.grade = base.grade; else delete c.grade;
+    if (isLayer(c)) { c.tone = base.tone; c.name = base.name; }
+    api.refresh();
+    toast("Đã trả màu như lúc mở.");
+  }
+  function drawApply(c) {
+    if (c && base?.id !== c.id) base = { id: c.id, grade: c.grade, tone: c.tone, name: c.name };
+    $("colorWish").innerHTML = optionList(SOURCES(), wish.src);
+    const layer = isLayer(c) && !["acts", "balance"].includes(wish.src), scopes = layer ? { own: "Lớp màu này" } : wish.src === "acts" ? { layer: "Cả phim" } : { ...(!isLayer(c) && { clip: "Cảnh này" }), all: "Mọi cảnh", ...(wish.src !== "balance" && { layer: "Lớp phủ" }) };
+    if (!scopes[wish.to] && !layer) wish.to = Object.keys(scopes)[0];
+    $("colorApply")?.remove();
+    $("colorRight").append(applyBar({ id: "colorApply", scopes, scope: layer ? "own" : wish.to, label: "Áp dụng màu", onScope: v => { if (v !== "own") wish.to = v; }, onCancel: cancelColor, onApply: applyColor }));
+  }
   $("gradeLut").addEventListener("click", () => { const c = current(); api.saveLut(isLayer(c) ? "layer:" + c.id : c ? "clip:" + c.id : ""); });
   $("gradeAll").addEventListener("click", async () => {
     const list = clips();
@@ -271,14 +319,14 @@ export function initGrade(api) {
     if (moving) { const bar = seek.el.querySelector("input[type=range]"); if (bar) bar.max = Math.max(0.1, file.duration - 0.1).toFixed(1); }
     const more = looks();
     $("matchList").innerHTML = more.length > 1 ? more.map(f => `<button type="button" class="chip" data-look="${f.id}" aria-pressed="${f.id === look?.fileId}">${esc(f.name)}</button>`).join("") : "";
-    for (const b of $("matchList").children) b.addEventListener("click", () => { const f = api.getFile(b.dataset.look); api.checkpoint(); state.look = { name: f.name, fileId: f.id, stats: f.look }; if (isLayer(current())) relook(); api.refresh(); api.syncReference(); });
-    $("matchClip").querySelector("span").textContent = isLayer(c) ? "Lớp này" : "Cảnh này";
+    for (const b of $("matchList").children) b.addEventListener("click", () => { const f = api.getFile(b.dataset.look); api.checkpoint(); state.look = { name: f.name, fileId: f.id, stats: f.look }; wish.src = "look"; api.refresh(); api.syncReference(); });
+    drawApply(c);
     { const t = c && trail(c); $("wheelBack").disabled = !t || !t.at; $("wheelNext").disabled = !t || t.at >= t.list.length - 1; $("wheelZero").disabled = !c || same(wheelsOf(c), zeroWheels()); $("gradeLut").disabled = !g; }
     $("lookNote").textContent = look ? "" : sample ? `Chưa chọn riêng, sẽ dùng video dựng mẫu “${sample.name}”.` : "";
     $("gradeHint").textContent = !c ? "Chọn một cảnh để chỉnh màu." : isLayer(c) ? `Đang chỉnh lớp màu “${c.name}”, phủ lên mọi cảnh bên dưới.` : !g ? "Cảnh này chưa chỉnh. Bấm “Tự chỉnh màu”, hoặc kéo thanh trượt để chỉnh tay." : "";
     $("gradeHand").hidden = !isManual(g);
     $("layerHave").hidden = $("toneDrop").disabled = !isLayer(c);
-    if (isLayer(c)) { $("layerTone").innerHTML = optionList(api.toneNames(c), c.tone || "own"); mix.set(Math.round((g?.mix ?? 1) * 100), 100); }
+    if (isLayer(c)) { $("layerName").textContent = "Đang chọn: " + c.name; mix.set(Math.round((g?.mix ?? 1) * 100), 100); }
     for (const [k, , keys] of STEPS) {
       const on = !!g && g.steps[k] && (k !== "style" || !!g.look), hand = !!g && (k === "style" ? g.match !== g.aiMatch : keys.some(x => Math.abs(g.v[x] - suggested(g)[x]) > 1e-6));
       $("grade-" + k).setAttribute("aria-checked", String(on));

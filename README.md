@@ -19,6 +19,12 @@ Mở ứng dụng: https://chungvu2505-prog.github.io/LisCine/
 - iPad: nút lưu mở bảng Chia sẻ (Lưu vào Tệp, Lưu video). Máy tính: lưu về thư mục Tải về hoặc chọn nơi lưu. Bản vừa xuất được giữ lại trên máy cho tới lần xuất sau.
 - Bộ mã hóa AAC, MP3 và GIF chạy trong trình duyệt, giấy phép ở `vendor/`.
 
+## Chỉnh rồi bấm Áp dụng (v88)
+
+- Mọi bảng có thanh Áp dụng ở dưới: nhạc, cảnh, chữ, hiệu ứng, màu, cả lớp. Chọn được phạm vi một cảnh hay mọi cảnh, có nút Hủy.
+- Tùy chỉnh nhạc: kiểu, nhịp, cảm xúc, âm lượng, vào ra êm, tiếng gốc, cách khớp hình.
+- Trang tự báo khi có bản mới. Cách làm: [docs/thanh-ap-dung.md](docs/thanh-ap-dung.md).
+
 ## Chạm là tới, nhạc linh hoạt, cảnh quay tay (v87)
 
 - Chạm thanh màu sang mục Màu; chạm hình, chữ, hiệu ứng, nhạc thì mở đúng bảng của phần đó.
