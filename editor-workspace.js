@@ -148,6 +148,8 @@ async function newProject() {
   recalcDuration();
   renderEverything();
   goStep(1);
+  exporter.forget();
+  storePut("projects", "exports", []).catch(() => {});
   await saveProject();
   await dropUnusedAssets();
 }
@@ -1374,7 +1376,9 @@ function goStep(n) {
 /* ---------- Các phân hệ ---------- */
 const api = { state, uid, kindOf, getUrl, getFile, getClip, getTrack, contentEnd, checkpoint, readFiles, stopPlayback, setAspect, recalcDuration, renderAll, renderMedia, refresh, setPlayhead, newTrack, fitZoom, isVisual, spanOf, endOf, thumbAt, markDirty, notify, job, goStep, paint, syncReference, preview, activeVisual, fmt, saveProject, newProject, isRaw, sampleFile, sfxFile, sfxTrack, sfxClip, openAi: () => openAi(), aiReady: () => aiOn() };
 const grade = initGrade(api), songs = initSongs(api), auto = initAuto(Object.assign(api, { grade, songs })), prep = initPrep(api);
-initExport({ ...api, grade, prep });
+const exporter = initExport({ ...api, grade, prep, activeVisual, endOf, keepExport: files => storePut("projects", "exports", files).catch(() => {}) });
+/* Bản vừa xuất được giữ lại trên máy, lỡ tải lại trang vẫn lưu được. */
+storeGet("projects", "exports").then(files => exporter.restore(files)).catch(() => {});
 
 function openAi() { $("aiOn").checked = aiOn(); $("aiKey").value = getKey(); $("aiState").textContent = ""; $("aiDialog").showModal(); }
 const paintAi = () => { $("aiOpen").classList.toggle("on", aiOn()); prep.render(); auto.render(); };

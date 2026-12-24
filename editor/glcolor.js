@@ -12,7 +12,7 @@ if(grain>0.)c+=(rnd(floor(gl_FragCoord.xy/1.5))-.5)*grain;
 o=vec4(c,1.);}`;
 
 export function createColorEngine() {
-  const canvas = document.createElement("canvas");
+  const canvas = document.createElement("canvas"), view = { limit: 1920 };
   let gl = null, loc = null, current = null, failed = false, imageTex, lutTex;
   canvas.addEventListener("webglcontextlost", e => { e.preventDefault(); gl = null; current = null; });
   canvas.addEventListener("webglcontextrestored", () => { failed = false; });
@@ -37,7 +37,7 @@ export function createColorEngine() {
   function render(source, w, h, lut, fx = {}) {
     if (!lut && !fx.shift && !fx.grain) return source;
     if (failed || !gl && !init()) return source;
-    const k = Math.min(1, 1920 / Math.max(w, h)), cw = Math.max(1, Math.round(w * k)), ch = Math.max(1, Math.round(h * k));
+    const k = Math.min(1, view.limit / Math.max(w, h)), cw = Math.max(1, Math.round(w * k)), ch = Math.max(1, Math.round(h * k));
     if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; }
     gl.viewport(0, 0, cw, ch);
     gl.activeTexture(gl.TEXTURE0);
@@ -60,5 +60,5 @@ export function createColorEngine() {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     return canvas;
   }
-  return { render, get supported() { return !failed && (!!gl || init()); } };
+  return { render, view, get supported() { return !failed && (!!gl || init()); } };
 }

@@ -70,13 +70,14 @@ test("xuất LUT, EDL và video MP4 có hình đúng màu, đúng thời lượn
   await graded(page, ["clip-b.webm", "audio.wav"]);
   await page.locator("#exportOpen").click();
   const grab = async name => { const [d] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name }).click()]); return fs.readFileSync(await d.path()); };
+  await page.locator("#exportMore summary").click();
   const cube = (await grab("LUT 33³")).toString();
   expect(cube.trimEnd().split("\n").length).toBe(4 + 33 ** 3);
   expect((await grab("Tải .edl")).toString()).toContain("* FROM CLIP NAME: clip-b.webm");
-  await page.getByLabel("Độ phân giải").selectOption("1");
-  await page.getByRole("button", { name: "Xuất video" }).click();
-  await expect(page.locator("#exportDialog")).toContainText("Video vừa xuất", { timeout: 120000 });
-  const mp4 = await grab("Tải về");
+  await page.getByLabel("Độ phân giải").selectOption("720");
+  await page.locator("#exportGo").click();
+  await expect(page.locator("#exportDialog")).toContainText("Đã xuất xong", { timeout: 120000 });
+  const mp4 = await grab("Lưu về máy");
   expect(mp4.subarray(4, 8).toString()).toBe("ftyp");
   const info = await page.evaluate(async b64 => {
     const v = document.createElement("video");
