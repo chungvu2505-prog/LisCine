@@ -268,9 +268,11 @@ test("phong cách cắt: AI tự chọn, chọn tay, cắt theo nhạc riêng, l
   await expect(page.locator("#autoRecipe")).toHaveValue("");
   await choose(page, "#recipeIn", { name: "a.json", mimeType: "application/json", buffer: (await import("node:fs")).readFileSync(path) });
   await expect(toast(page)).toContainText("Đã lưu phong cách");
+  await expect.poll(async () => (await saved(page)).auto?.recipe || "", { timeout: 15000 }).toMatch(/^m/);
   await page.reload();
   await expect(page.locator("body[data-ready]")).toBeAttached();
   await expect(page.locator("#autoRecipe option", { hasText: "hot" })).toHaveCount(1);
+  await expect(page.locator("#autoRecipe")).toHaveValue(/^m/);
   await run(page);
   await expect.poll(async () => (await saved(page)).clips.some(c => c.grade?.look), { timeout: 15000 }).toBe(true);
   await choose(page, "#recipeIn", { name: "b.json", mimeType: "application/json", buffer: Buffer.from("{}") });
