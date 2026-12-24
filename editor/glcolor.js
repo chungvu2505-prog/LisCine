@@ -45,8 +45,9 @@ export function createColorEngine() {
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
     try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, source); } catch { return source; }
     if (lut && lut !== current) {
-      const n = lut.size, bytes = new Uint8Array(n ** 3 * 4);
-      for (let i = 0, j = 0; i < lut.data.length; i += 3, j += 4) { bytes[j] = lut.data[i] * 255 + 0.5; bytes[j + 1] = lut.data[i + 1] * 255 + 0.5; bytes[j + 2] = lut.data[i + 2] * 255 + 0.5; bytes[j + 3] = 255; }
+      const n = lut.size, bytes = lut.bytes || (lut.bytes = new Uint8Array(n ** 3 * 4));
+      if (!lut.ready) for (let i = 0, j = 0; i < lut.data.length; i += 3, j += 4) { bytes[j] = lut.data[i] * 255 + 0.5; bytes[j + 1] = lut.data[i + 1] * 255 + 0.5; bytes[j + 2] = lut.data[i + 2] * 255 + 0.5; bytes[j + 3] = 255; }
+      lut.ready = true;
       gl.activeTexture(gl.TEXTURE1);
       gl.bindTexture(gl.TEXTURE_3D, lutTex);
       gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA8, n, n, n, 0, gl.RGBA, gl.UNSIGNED_BYTE, bytes);

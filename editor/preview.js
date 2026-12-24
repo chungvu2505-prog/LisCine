@@ -9,30 +9,32 @@ export const ASPECTS = { "16:9": [1280, 720], "9:16": [720, 1280], "1:1": [960, 
 export const nearestAspect = (w, h) => Object.keys(ASPECTS).reduce((a, b) => { const d = k => Math.abs(Math.log(ASPECTS[k][0] / ASPECTS[k][1] / (w / h))); return d(b) < d(a) ? b : a; });
 const ease = q => 1 - (1 - q) ** 3;
 
-export function createPreview({ canvas, holder, state, getFile, getUrl, getTrack, onReady, lutOf, beatAt }) {
+export function createPreview({ canvas, holder, state, getFile, getUrl, getTrack, onReady, lutOf, beatAt, overlaysAt = () => [] }) {
   const layer = document.createElement("canvas"), snap = document.createElement("canvas"), below = document.createElement("canvas"), above = document.createElement("canvas"), tiny = document.createElement("canvas"), images = new Map();
   const out = canvas.getContext("2d"), ctx = layer.getContext("2d"), sx = snap.getContext("2d"), bx = below.getContext("2d"), ax = above.getContext("2d"), tx = tiny.getContext("2d");
   let active = null, under = null, clock = 0, shown = null, snapFor = null, scale = 1, aspect = "16:9";
   /* before: vị trí vạch Trước/Sau (0–1); null là tắt. raw: xem bản chưa chỉnh màu. */
   const engine = createColorEngine(), view = { before: null, raw: false }, feed = new Map();
-  const pool = Array.from({ length: 4 }, () => {
+  const make = () => {
     const el = document.createElement("video"), e = { el, fileId: null, clipId: null, pending: null, used: 0, primed: false };
     Object.assign(el, { playsInline: true, preload: "auto", muted: true });
     el.setAttribute("webkit-playsinline", "");
     el.className = "editor-source";
     holder.append(el);
-    const settle = () => { if (e.pending !== null) seek(e, e.pending); else if (e === active || e === under) onReady(); };
+    const settle = () => { if (e.pending !== null) seek(e, e.pending); else if (e === active || e === under || over.includes(e)) onReady(); };
     for (const type of ["loadedmetadata", "loadeddata", "seeked"]) el.addEventListener(type, settle);
     /* Giờ đúng của khung đang hiện, để phép ổn định khớp từng khung. */
     if (el.requestVideoFrameCallback) { const mark = (_, m) => { e.at = m.mediaTime; el.requestVideoFrameCallback(mark); }; el.requestVideoFrameCallback(mark); }
     return e;
-  });
+  };
+  /* over: nguồn riêng cho hình phủ, tối đa ba hình phủ cùng lúc khi xem trước. */
+  const pool = Array.from({ length: 4 }, make), over = Array.from({ length: 3 }, make);
   function seek(e, t) {
     /* Safari chậm khi tua dồn dập: chỉ giữ yêu cầu mới nhất. */
     if (e.el.readyState < 1 || e.el.seeking) { e.pending = t; return; }
     e.pending = null;
     e.el.currentTime = Math.max(0.001, t);
-    if (e.el.requestVideoFrameCallback && e.el.paused) e.el.requestVideoFrameCallback(() => { if ((e === active || e === under) && e.el.paused) onReady(); });
+    if (e.el.requestVideoFrameCallback && e.el.paused) e.el.requestVideoFrameCallback(() => { if ((e === active || e === under || over.includes(e)) && e.el.paused) onReady(); });
   }
   const ready = e => e.pending === null && !e.el.seeking && e.el.readyState >= 2;
   function assign(e, c, target) {
@@ -76,8 +78,31 @@ export function createPreview({ canvas, holder, state, getFile, getUrl, getTrack
     if (Math.abs(e.el.currentTime - target) > 0.02) { seek(e, target); return false; }
     return true;
   }
+  function showOver(t, playing) {
+    const list = overlaysAt(t), now = new Set(list.map(o => o.id));
+    let ok = true;
+    for (const e of over) if (!now.has(e.clipId) && !e.el.paused) e.el.pause();
+    for (const o of list) {
+      if (o.kind === "image") { ok = imageReady(o) && ok; continue; }
+      const target = sourceAt(o, t), rate = Math.max(0.1, Math.round(rateAt(o, t - o.start) * 20) / 20);
+      let e = over.find(x => x.clipId === o.id && x.fileId === o.fileId);
+      if (!e) { const idle = over.filter(x => !now.has(x.clipId)).sort((a, b) => a.used - b.used); e = idle.find(x => x.fileId === o.fileId) || idle[0]; if (!e) continue; assign(e, o, target); }
+      e.used = ++clock;
+      e.el.muted = !!(getTrack(o.trackId)?.muted || o.muted);
+      if (playing) {
+        if (Math.abs(e.el.playbackRate - rate) > 0.004) { e.el.preservesPitch = false; e.el.playbackRate = rate; }
+        if (e.el.paused && !e.el.ended) e.el.play().catch(() => {});
+        if (ready(e) && Math.abs(e.el.currentTime - target) > 0.3 * Math.max(1, rate)) seek(e, target);
+        continue;
+      }
+      if (!e.el.paused) e.el.pause();
+      if (!ready(e)) { e.pending = target; ok = false; } else if (Math.abs(e.el.currentTime - target) > 0.02) { seek(e, target); ok = false; }
+    }
+    return ok;
+  }
   /* Đưa đúng nguồn vào vị trí t; trả về true khi có thể vẽ ngay. */
-  function show(c, t, playing) {
+  function show(c, t, playing) { const top = showOver(t, playing); return showBase(c, t, playing) && top; }
+  function showBase(c, t, playing) {
     const old = leaving(c, t);
     if (c?.kind !== "video") { if (active && active.clipId !== old?.id) active.el.pause(); active = null; const ok = hold(old, t, playing); return (c?.kind === "image" ? imageReady(c) : true) && ok; }
     const rate = Math.max(0.1, Math.round(rateAt(c, t - c.start) * 20) / 20), target = c.sourceIn + sourceOffset(c, t - c.start);
@@ -138,16 +163,17 @@ export function createPreview({ canvas, holder, state, getFile, getUrl, getTrack
     if (type === "grain") return { zoom: 1, grain: 0.32 * a, seed: Math.floor(t * 24) % 97 };
     return { zoom: 1 };
   }
-  function fit(target, c, t) {
-    const video = c.kind !== "image", fed = feed.get(c.id), source = fed || (video ? (active?.clipId === c.id ? active.el : under?.clipId === c.id ? under.el : null) : image(c));
+  const holderOf = c => active?.clipId === c.id ? active : under?.clipId === c.id ? under : over.find(e => e.clipId === c.id) || null;
+  function fit(target, c, t, clear = 1) {
+    const video = c.kind !== "image", fed = feed.get(c.id), source = fed || (video ? (holderOf(c)?.el || null) : image(c));
     if (!source) return false;
     const w = fed ? fed.width : video ? source.videoWidth : source.naturalWidth, h = fed ? fed.height : video ? source.videoHeight : source.naturalHeight;
     if (!w) return false;
     const W = canvas.width, H = canvas.height, m = motion(c, t), pose = poseAt(c, t - c.start), k = (c.fit === "cover" ? Math.max : Math.min)(W / w, H / h) * m.zoom * pose.zoom;
     /* Ổn định: dời khung ngược với tay rung. Cảnh hiện đủ hình thì cắt gọn theo đúng khung của nó. */
-    const entry = active?.clipId === c.id ? active : under, now = fed ? fed.at ?? sourceAt(c, t) : entry?.el && Math.abs((entry.at ?? -9) - entry.el.currentTime) < 0.12 ? entry.at : entry?.el?.currentTime, hold = c.stab && video ? stabAt(c, now) : null, side = Math.max(w, h) * k;
+    const entry = holderOf(c), now = fed ? fed.at ?? sourceAt(c, t) : entry?.el && Math.abs((entry.at ?? -9) - entry.el.currentTime) < 0.12 ? entry.at : entry?.el?.currentTime, hold = c.stab && video ? stabAt(c, now) : null, side = Math.max(w, h) * k;
     const at = [-w * k / 2, -h * k / 2, w * k, h * k], lut = view.raw ? null : lutOf(c), split = view.before !== null && lut;
-    const place = () => { target.translate(W / 2 + ((m.x || 0) + pose.x) * W, H / 2 + ((m.y || 0) + pose.y) * H); if (pose.rot) target.rotate(pose.rot * Math.PI / 180); target.globalAlpha = pose.alpha; if (hold) { target.beginPath(); target.rect(...at); target.clip(); target.scale(hold.zoom, hold.zoom); target.translate(hold.x * side, hold.y * side); target.rotate(hold.r); target.scale(hold.k, hold.k); } };
+    const place = () => { target.translate(W / 2 + ((m.x || 0) + pose.x) * W, H / 2 + ((m.y || 0) + pose.y) * H); if (pose.rot) target.rotate(pose.rot * Math.PI / 180); target.globalAlpha = pose.alpha * clear; if (hold) { target.beginPath(); target.rect(...at); target.clip(); target.scale(hold.zoom, hold.zoom); target.translate(hold.x * side, hold.y * side); target.rotate(hold.r); target.scale(hold.k, hold.k); } };
     if (split) { target.save(); place(); target.drawImage(engine.render(source, w, h, null, m), ...at); target.restore(); }
     target.save();
     if (split) { target.beginPath(); target.rect(W * view.before, 0, W, H); target.clip(); }
@@ -221,8 +247,59 @@ export function createPreview({ canvas, holder, state, getFile, getUrl, getTrack
       const end = c.start + c.duration, next = state.clips.find(n => n.trackId === c.trackId && n.transition === "black" && Math.abs(n.start - end) < 0.02), dark = Math.max(type === "black" ? 1 - smooth((t - c.start) / Math.max(0.1, len * 0.6)) : 0, next ? 1 - smooth((end - t) / half) : 0);
       if (dark > 0) { ctx.fillStyle = `rgba(0,0,0,${dark})`; ctx.fillRect(0, 0, W, H); }
     }
+    if (c) {
+      for (const o of overlaysAt(t)) { const len = transitionLength(o.transition || "none", o.duration); fit(ctx, o, t, len ? smooth(Math.min(1, (t - o.start) / len)) : 1); }
+      adjust(t);
+    }
     out.drawImage(layer, 0, 0);
     for (const text of state.clips) if (text.kind === "text" && t >= text.start && t < text.start + text.duration && !getTrack(text.trackId)?.hidden) drawText(text, t);
+  }
+  /* Lớp màu rồi lớp hiệu ứng, từ dưới lên, phủ lên hình đã ghép. */
+  function adjust(t) {
+    const W = canvas.width, H = canvas.height;
+    for (const track of state.tracks) {
+      if (track.hidden || track.kind !== "color" || view.raw) continue;
+      for (const c of state.clips) if (c.trackId === track.id && t >= c.start - 1e-6 && t < c.start + c.duration - 1e-6) {
+        const lut = lutOf(c);
+        if (!lut) continue;
+        const x = view.before === null ? 0 : Math.round(W * view.before);
+        if (x < W) { const done = engine.render(layer, W, H, lut), k = done.width / W; ctx.globalAlpha = 1; ctx.drawImage(done, x * k, 0, (W - x) * k, done.height, x, 0, W - x, H); }
+      }
+    }
+    for (const track of state.tracks) if (track.kind === "fx" && !track.hidden) for (const c of state.clips) if (c.trackId === track.id && t >= c.start - 1e-6 && t < c.start + c.duration - 1e-6) layerFx(c, t);
+    ctx.globalAlpha = 1;
+  }
+  function layerFx(c, t) {
+    const W = canvas.width, H = canvas.height, type = c.fx?.type, a = (c.fx?.amount ?? 50) / 100, u = t - c.start, left = c.duration - u, edge = Math.min(1, u / 0.4, left / 0.4), wide = Math.max(W, H);
+    ctx.save();
+    ctx.globalAlpha = 1;
+    if (["zoom", "out", "pulse", "shake", "rgb", "grain"].includes(type)) {
+      const m = motion(c, t), { zoom, x = 0, y = 0 } = m;
+      ax.globalAlpha = 1;
+      ax.drawImage(m.shift || m.grain ? engine.render(layer, W, H, null, m) : layer, 0, 0, W, H);
+      ctx.drawImage(above, (W - W * zoom) / 2 + x * W, (H - H * zoom) / 2 + y * H, W * zoom, H * zoom);
+    } else if (type === "vignette" || type === "old") {
+      const g = ctx.createRadialGradient(W / 2, H / 2, wide * 0.25, W / 2, H / 2, wide * 0.62);
+      g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(1, `rgba(0,0,0,${0.95 * a})`);
+      if (type === "old") { ax.drawImage(engine.render(layer, W, H, null, { grain: 0.4 * a, seed: Math.floor(t * 18) % 97 }), 0, 0, W, H); ctx.drawImage(above, 0, Math.sin(Math.floor(t * 12) * 7.3) * H * 0.004 * a); ctx.fillStyle = `rgba(150,96,40,${0.2 * a})`; ctx.fillRect(0, 0, W, H); ctx.fillStyle = `rgba(0,0,0,${0.12 * a * (0.5 + 0.5 * Math.sin(Math.floor(t * 12) * 12.9))})`; ctx.fillRect(0, 0, W, H); }
+      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    } else if (type === "glow" || type === "soft") {
+      ax.globalAlpha = 1; ax.drawImage(layer, 0, 0);
+      soften(ax, type === "glow" ? 0.35 : 0.12 + 0.6 * a);
+      ctx.globalAlpha = edge * (type === "glow" ? 0.75 * a : 1);
+      if (type === "glow") ctx.globalCompositeOperation = "screen";
+      ctx.drawImage(above, 0, 0);
+    } else if (type === "bars") {
+      const h = Math.max(0, W > H ? (H - W / 2.39) / 2 : H * 0.12) * Math.min(1, a * 2) * smooth(Math.max(0, edge));
+      ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, h); ctx.fillRect(0, H - h, W, h);
+    } else if (type === "leak") {
+      const x = W * (0.15 + 0.7 * (0.5 + 0.5 * Math.sin(t * 0.7))), g = ctx.createRadialGradient(x, H * 0.08, 0, x, H * 0.08, wide * 0.65), k = a * edge * (0.7 + 0.3 * Math.sin(t * 2.3));
+      g.addColorStop(0, `rgba(255,206,130,${0.8 * k})`); g.addColorStop(0.45, `rgba(255,120,60,${0.32 * k})`); g.addColorStop(1, "rgba(80,20,10,0)");
+      ctx.globalCompositeOperation = "screen"; ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    } else if (type === "flicker") {
+      const v = Math.sin(Math.floor(t * 12) * 12.9898) * 0.5; ctx.fillStyle = v > 0 ? `rgba(255,248,235,${v * 0.3 * a})` : `rgba(0,0,0,${-v * 0.45 * a})`; ctx.fillRect(0, 0, W, H);
+    } else if (type === "dip") { ctx.fillStyle = `rgba(0,0,0,${Math.min(1, a * 2) * (1 - smooth(Math.min(1, Math.abs(u / c.duration * 2 - 1) * 1.05)))})`; ctx.fillRect(0, 0, W, H); }
+    ctx.restore();
   }
   const asked = new Set();
   function drawText(c, t) {
@@ -275,16 +352,16 @@ export function createPreview({ canvas, holder, state, getFile, getUrl, getTrack
       while (!show(c, t, false)) { if (performance.now() > until) throw new Error("Không đọc được khung hình của " + (c?.name || "cảnh")); await new Promise(r => setTimeout(r, 4)); }
     },
     jump() { shown = snapFor = null; },
-    pause() { for (const e of pool) { e.rolling = false; e.el.pause(); } },
+    pause() { for (const e of [...pool, ...over]) { e.rolling = false; e.el.pause(); } },
     /* Safari chỉ cho phát có tiếng với thẻ video đã được mở trong lúc người dùng chạm. */
     prime() {
-      for (const e of pool) {
+      for (const e of [...pool, ...over]) {
         if (e.primed || e === active || e.rolling) { e.primed = true; continue; }
         e.primed = true;
         if (!e.el.src) e.el.load();
-        else e.el.play().then(() => { if (e !== active && e !== under && !e.rolling) e.el.pause(); }).catch(() => {});
+        else e.el.play().then(() => { if (e !== active && e !== under && !e.rolling && !(state.playing && overlaysAt(state.playhead).some(o => o.id === e.clipId))) e.el.pause(); }).catch(() => {});
       }
     },
-    reset() { for (const e of pool) { e.el.removeAttribute("src"); e.el.load(); Object.assign(e, { fileId: null, clipId: null, pending: null }); } active = under = null; shown = snapFor = null; images.clear(); }
+    reset() { for (const e of [...pool, ...over]) { e.el.removeAttribute("src"); e.el.load(); Object.assign(e, { fileId: null, clipId: null, pending: null }); } active = under = null; shown = snapFor = null; images.clear(); }
   };
 }
