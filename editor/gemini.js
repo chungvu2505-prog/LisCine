@@ -58,7 +58,7 @@ const SCHEMA = {
   },
   required: ["style", "story", "sampleTransitions", "sampleEffects", "footageLabels", "slots", "texts", "feelings"]
 };
-function instructions({ scenes, bpm, slotCount, frames, note, type, sample, wantText, lines, ramp, sfx, recipe }) {
+function instructions({ scenes, bpm, slotCount, frames, note, type, sample, wantText, lines, ramp, sfx, recipe, examples = [] }) {
   const style = STYLES[type], goal = {
     marketing: "Ba giây đầu phải giữ chân người xem, sau đó rõ lợi ích, kết bằng lời kêu gọi. Nhịp nhanh, mỗi cảnh một ý.",
     mv: "Hình theo cảm xúc và cao độ bài hát: đoạn kể giữ lâu, điệp khúc dồn dập, cuối bài lắng lại.",
@@ -69,7 +69,8 @@ Chọn nhát cắt theo thứ tự ưu tiên của Walter Murch: đúng cảm x�
 ${recipe ? `PHONG CÁCH CẮT phải theo: ${recipe}\n` : ""}${wantText ? "Chữ không được hứa đổi vận, tài lộc, chữa bệnh hay dùng từ tuyệt đối.\n" : ""}${sample ? `Có một VIDEO MẪU để học phong cách. Ảnh nhãn S1, S2… là khung giữa từng cảnh mẫu; C2a, C2b… là khung ngay trước và ngay sau điểm vào cảnh 2 của mẫu.
 Độ dài cảnh mẫu (giây): ${scenes.map((s, i) => `S${i + 1}=${s.duration.toFixed(2)}`).join(", ")}. Nhịp nhạc mẫu: ${bpm ? bpm + " BPM" : "không rõ"}.` : `Không có video mẫu. Khung cảnh dự kiến (ô: vai trò, giây, mức cảm xúc 0–1): ${scenes.slice(0, slotCount).map((s, i) => `${i + 1}: ${s.role}, ${s.duration.toFixed(1)}, ${(s.energy ?? 0.5).toFixed(1)}`).join("; ")}.`}
 Ảnh nhãn dạng "2.5" là khung trong clip của người dùng (clip 2, khung 5): ${frames.map(f => `${f.id}=${f.t.toFixed(1)}s${f.bad ? " (" + f.bad + ")" : ""}`).join(", ")}.
-${note ? "Yêu cầu của người dùng: " + note + "\n" : ""}Hãy trả về JSON:
+${note ? "Yêu cầu của người dùng: " + note + "\n" : ""}${examples.length ? `Người này từng sửa bản dựng trước như sau, hãy chọn cảnh theo gu đó: ${examples.join("; ")}.\n` : ""}LUẬT: chỉ dùng mã khung có trong danh sách trên, không tự đặt mã mới. Không viết mốc giờ hay số giây trong bất kỳ câu chữ nào; ứng dụng tự gắn giờ. Chỉ nói điều nhìn thấy trong ảnh; không chắc là gì thì tả hình dáng, không đoán tên.
+Hãy trả về JSON:
 - style: tên phong cách ngắn, tóm tắt 1–2 câu tiếng Việt về cách dựng, và không khí nhạc hợp nhất.
 - sampleTransitions, sampleEffects: ${sample ? "chuyển cảnh (cut là số cảnh, từ 2) và hiệu ứng (zoom = phóng chậm, out = thu chậm, pulse = giật theo nhịp, shake = rung máy, rgb = tách màu, grain = hạt phim) nhìn thấy rõ ở mẫu. Không chắc thì ghi none." : "đề xuất cho các ô, chỉ ở chỗ thật sự giúp cảm xúc hoặc chuyển ý."}
 - story: kịch bản tự viết từ những gì thật sự có trong hình. logline là một câu kể câu chuyện. parts giữ nguyên tên và thứ tự các phần của khung dự kiến, idea nói cụ thể người xem thấy gì và cảm gì ở phần đó.
@@ -86,7 +87,7 @@ export function sanitize(raw, { sceneCount, slotCount, frames }) {
   for (const s of list(raw?.slots)) {
     const i = Math.round(Number(s?.slot)) - 1, f = byId.get(String(s?.frame ?? "").trim());
     if (!(i >= 0 && i < slotCount)) continue;
-    if (f) order[i] = { fileId: f.fileId, t: f.t, reason: clean(s.reason, 120) };
+    if (f) order[i] = { fileId: f.fileId, t: f.t, reason: clean(String(s.reason ?? "").replace(/\(?\b\d+(?:[.,]\d+)?\s*(?:s|giây)\b\)?/giu, ""), 120) };
     const k = Number(s.factor);
     if (k > 0) factors[i] = Math.min(2, Math.max(0.5, k));
   }

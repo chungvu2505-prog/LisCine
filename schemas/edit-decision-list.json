@@ -1,0 +1,134 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://chungvu2505-prog.github.io/LisCine/schemas/edit-decision-list.json",
+  "title": "EditDecisionList",
+  "type": "object",
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "genre": {
+      "type": "string"
+    },
+    "duration": {
+      "type": "number",
+      "minimum": 0
+    },
+    "bpm": {
+      "type": "number",
+      "minimum": 0
+    },
+    "judge": {
+      "type": "object",
+      "properties": {
+        "total": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "criteria": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        },
+        "retention_estimate": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        },
+        "versions_tried": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "total",
+        "criteria",
+        "retention_estimate",
+        "versions_tried"
+      ],
+      "additionalProperties": false
+    },
+    "events": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^S\\d+$"
+          },
+          "file_id": {
+            "type": "string"
+          },
+          "file_name": {
+            "type": "string"
+          },
+          "source_in": {
+            "type": "number",
+            "minimum": 0
+          },
+          "source_out": {
+            "type": "number",
+            "minimum": 0
+          },
+          "record_in": {
+            "type": "number",
+            "minimum": 0
+          },
+          "record_out": {
+            "type": "number",
+            "minimum": 0
+          },
+          "speed": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "role": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "locked": {
+            "type": "boolean"
+          },
+          "by": {
+            "enum": [
+              "ai",
+              "user"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "file_id",
+          "file_name",
+          "source_in",
+          "source_out",
+          "record_in",
+          "record_out",
+          "speed",
+          "role",
+          "reason",
+          "locked",
+          "by"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "version",
+    "genre",
+    "duration",
+    "events"
+  ],
+  "additionalProperties": false
+}

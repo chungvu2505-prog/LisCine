@@ -72,7 +72,7 @@ export function keepBest(files, found) {
   return files.map(f => {
     const r = found.find(x => x.id === f.id);
     if (!r || f.moments.length < 4) return f;
-    const out = f.moments.filter(m => !m.bad && !r.parts.some(p => m.t >= p.from && m.t <= p.to)), runs = [];
+    const out = f.moments.filter(m => !m.bad && !m.held && !r.parts.some(p => m.t >= p.from && m.t <= p.to)), runs = [];
     for (const m of out) { const l = runs.at(-1); if (l && f.moments.indexOf(m) - f.moments.indexOf(l.at(-1)) === 1) l.push(m); else runs.push([m]); }
     const why = new Map(runs.flatMap(l => { const w = r.dropped || WHY(l); return l.map(m => [m, w]); }));
     return { ...f, moments: f.moments.map(m => why.has(m) ? { ...m, bad: why.get(m) } : m) };

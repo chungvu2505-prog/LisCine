@@ -19,6 +19,14 @@ Mở ứng dụng: https://chungvu2505-prog.github.io/LisCine/
 - iPad: nút lưu mở bảng Chia sẻ (Lưu vào Tệp, Lưu video). Máy tính: lưu về thư mục Tải về hoặc chọn nơi lưu. Bản vừa xuất được giữ lại trên máy cho tới lần xuất sau.
 - Bộ mã hóa AAC, MP3 và GIF chạy trong trình duyệt, giấy phép ở `vendor/`.
 
+## AI giải thích và học từ bạn (v83)
+
+- **Giám khảo:** máy dựng thử nhiều bản, chấm 8 tiêu chí có công thức, giữ bản cao điểm nhất và chỉ ra chỗ dễ chán.
+- **Nhãn từng đoạn:** Đắt, Giữ, Bỏ kèm độ chắc và lý do. Đổi nhãn thì lần dựng sau theo bạn.
+- **Lời dẫn:** mỗi phần có số giây, chỗ nghỉ, chữ cần nhấn, cỡ cảnh; AI không được tự viết mốc giờ.
+- **Học:** bỏ cảnh, đổi cảnh, rút ngắn, 👍, 👎 đều thành bài học, lưu trên thiết bị, kiểm chéo rồi mới áp dụng.
+- Công thức, khuôn JSON và prompt: [docs/kien-truc-tu-dong-dung.md](docs/kien-truc-tu-dong-dung.md).
+
 ## Nhạc nền, chuyển cảnh, keyframe (v79)
 - **Nhạc nền tự soạn:** nút nốt nhạc trên thanh dòng thời gian. 16 thể loại video, 54 phong cách, 3 thanh chỉnh. Mỗi bản có 4 chặng (mở đầu, thân bài, cao trào, kết), phách bám nhát cắt, kết về chủ âm và ngân thêm 3 đến 5 giây. Mọi thứ chạy trong trình duyệt. Nguồn tiếng nhạc cụ: `assets/music/CREDITS.txt`.
 - **Chuyển cảnh:** cảnh cũ vẫn chạy trong lúc chuyển, cảnh mới chạy lấy đà trước nhát cắt.
