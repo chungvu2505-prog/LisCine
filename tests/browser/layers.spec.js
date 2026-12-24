@@ -235,6 +235,14 @@ test("nhạc: của tôi, AI tạo, bỏ nhạc; thấy điểm cắt, khớp h�
   await expect(track(page, "a1")).toHaveCount(1);
   await expect(track(page, "a1")).toContainText("Nhạc");
   await expect(page.locator("#songFresh")).toBeAttached();
+  /* Dựng lại theo nhạc: giữ đúng bài đang có. */
+  await page.locator('[data-mode="story"]').evaluate(b => b.click());
+  await track(page, "a1").click();
+  const name = await track(page, "a1").locator(".clip-head").textContent();
+  await page.locator("#songBuild").setChecked(true);
+  await apply();
+  await expect(toast(page)).toContainText("ựng lại hình theo nhạc");
+  expect((await track(page, "a1").locator(".clip-head").textContent()).split(" · ")[0]).toBe(name.split(" · ")[0]);
   await page.locator("#srcNone").click();
   await apply();
   await expect(track(page, "a1")).toHaveCount(0);

@@ -325,7 +325,7 @@ export function initAuto(api) {
   async function build(say, bar, signal, draft = false, held = null) {
     brain.harvest();
     /* Phần Nhạc đang tắt: giữ bài đang có và cắt hình theo chính bài đó. */
-    const heldSong = held ? { fileId: held.id } : !parts.music && backing(), music = parts.music ? $("autoMusic").value : heldSong ? "mine" : "none", song = heldSong ? api.getFile(heldSong.fileId) : mySong(), plot = following(), files = footage(), onBeat = $("autoBeat").checked;
+    const heldSong = held ? { fileId: held.id } : !parts.music && backing(), music = held ? "mine" : parts.music ? $("autoMusic").value : heldSong ? "mine" : "none", song = heldSong ? api.getFile(heldSong.fileId) : mySong(), plot = following(), files = footage(), onBeat = $("autoBeat").checked;
     const story = mode === "story", trim = $("autoTrim").checked, lines = !parts.text || $("autoText").value === "none" ? [] : $("autoLines").value.split("\n").map(x => x.trim()).filter(Boolean);
     if (!story && !sampleFile() && !learnedOf()) throw new Error("Bạn chưa chọn video dựng mẫu ở cột bên trái, hoặc chuyển sang “Cắt điện ảnh cảm xúc”.");
     if (!files.length) throw new Error("Bạn chưa thêm file quay gốc ở cột bên trái.");
