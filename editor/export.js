@@ -1,14 +1,17 @@
 /* Xuất dự án: video MP4, LUT, danh sách cắt EDL, lịch quay. */
 import { $, el, esc, toast, download, fileName } from "./ui.js";
+import { meanRate, rateAt } from "./ramp.js";
+import { fontOf } from "./text.js";
 import { buildLut, cubeText } from "./color.js";
 
 export function edl(clips, title, fps = 25) {
   const tc = t => { const f = Math.round(t * fps), s = Math.floor(f / fps); return [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60, f % fps].map(n => String(n).padStart(2, "0")).join(":"); };
   const rows = ["TITLE: " + title, "FCM: NON-DROP FRAME", ""];
   clips.forEach((c, i) => {
-    const speed = c.speed || 1;
+    const speed = meanRate(c);
     rows.push(`${String(i + 1).padStart(3, "0")}  AX       V     C        ${tc(c.sourceIn)} ${tc(c.sourceIn + c.duration * speed)} ${tc(c.start)} ${tc(c.start + c.duration)}`);
-    if (speed !== 1) rows.push(`M2   AX       ${(speed * fps).toFixed(1).padStart(5, "0")}                ${tc(c.sourceIn)}`);
+    if (Math.abs(speed - 1) > 1e-3) rows.push(`M2   AX       ${(speed * fps).toFixed(1).padStart(5, "0")}                ${tc(c.sourceIn)}`);
+    if (c.ramp?.points) rows.push("* SPEED RAMP: " + c.ramp.points.join(" "));
     rows.push("* FROM CLIP NAME: " + c.name, "");
   });
   return rows.join("\r\n");
@@ -48,11 +51,13 @@ export function initExport(api) {
       if (!kept.has(file.id)) kept.set(file.id, await file.blob.arrayBuffer().then(b => ctx.decodeAudioData(b)).catch(() => null));
       const buffer = kept.get(file.id);
       if (!buffer) continue;
-      const node = ctx.createBufferSource(), speed = c.speed || 1;
+      const node = ctx.createBufferSource();
       node.buffer = buffer;
-      node.playbackRate.value = speed;
+      if (c.ramp?.points) node.playbackRate.setValueCurveAtTime(Float32Array.from({ length: 128 }, (_, i) => rateAt(c, c.duration * i / 127)), c.start, c.duration);
+      else node.playbackRate.value = c.speed || 1;
       node.connect(ctx.destination);
-      node.start(c.start, Math.min(c.sourceIn, buffer.duration), c.duration * speed);
+      node.start(c.start, Math.min(c.sourceIn, buffer.duration));
+      node.stop(c.start + c.duration);
       used++;
     }
     return used ? ctx.startRendering() : null;
@@ -68,6 +73,7 @@ export function initExport(api) {
       preview.scaleTo(scale);
       const { canvas } = preview, codec = await mb.getFirstEncodableVideoCodec(["avc", "hevc", "vp9", "av1"], { width: canvas.width, height: canvas.height, bitrate: mb.QUALITY_HIGH });
       if (!codec) throw new Error("Thiết bị không mã hóa được video ở độ phân giải này, thử 720p.");
+      await Promise.all(state.clips.filter(c => c.kind === "text").map(c => document.fonts.load(fontOf(c, 40), c.text).catch(() => {})));
       say("Đang trộn âm thanh…");
       const sound = await mixAudio(length, signal);
       output = new mb.Output({ format: new mb.Mp4OutputFormat({ fastStart: "in-memory" }), target: new mb.BufferTarget() });

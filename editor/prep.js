@@ -366,7 +366,7 @@ export function initPrep(api) {
     if (state.step !== 1) return;
     const p = state.pre || blank(), types = $("prepTypes");
     types.innerHTML = Object.entries(TYPES).map(([k, v]) => `<button type="button" role="radio" data-type="${k}" aria-checked="${k === p.type}">${v}</button>`).join("");
-    for (const b of types.children) b.addEventListener("click", () => { api.checkpoint(); P().type = b.dataset.type; render(); });
+    for (const b of types.children) b.addEventListener("click", () => { api.checkpoint(); P().type = b.dataset.type; if (state.auto) state.auto = { ...state.auto, type: b.dataset.type }; render(); });
     $("scriptPick").innerHTML = p.scriptName ? `<b>✓ ${esc(p.scriptName)}</b><small>Chạm để đổi kịch bản</small>` : "<b>＋ Thả kịch bản</b><small>PDF, Word (.docx) hoặc văn bản</small>";
     if (document.activeElement !== $("scriptText")) $("scriptText").value = p.script;
     if (document.activeElement !== $("prepBrief")) $("prepBrief").value = p.brief;

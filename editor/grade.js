@@ -1,6 +1,6 @@
 /* Bước 3 · Chỉnh màu thông minh: cân trắng → cân sáng → áp màu mẫu, chỉnh tay, vòng màu, biểu đồ và LUT. */
 import { $, el, esc, slider, toast, pickFiles, dropZone, trackPointer } from "./ui.js";
-import { CONTROLS, newGrade, isManual, suggest, buildLut, labStats, similarity, transferGrade, zeroWheels, wheelRgb, toLab } from "./color.js";
+import { CONTROLS, newGrade, isManual, suggest, suggested, recipeGrade, buildLut, labStats, similarity, transferGrade, zeroWheels, wheelRgb, toLab } from "./color.js";
 import { samplePixels } from "./media.js";
 
 const PRESETS = "liscine-color-presets", WHEELS = { shadows: "Vùng tối", mid: "Vùng trung gian", high: "Vùng sáng" };
@@ -123,7 +123,7 @@ export function initGrade(api) {
     if (!c?.grade) return;
     api.checkpoint();
     const ai = c.grade.px ? suggest(c.grade.px) : c.grade.ai;
-    change(c, { ai, v: { ...ai }, wheels: zeroWheels(), match: c.grade.aiMatch, steps: { wb: true, light: true, style: true } });
+    change(c, { ai, v: suggested({ ai, base: c.grade.base }), wheels: { ...zeroWheels(), ...structuredClone(c.grade.base?.wheels || {}) }, match: c.grade.aiMatch, steps: { wb: true, light: true, style: true } });
     api.refresh();
     toast("Đã quay về gợi ý của AI.");
   });
@@ -186,7 +186,7 @@ export function initGrade(api) {
     $("gradeHint").textContent = !c ? "Chọn một cảnh để chỉnh màu." : !g ? "Cảnh này chưa chỉnh. Bấm “Tự chỉnh màu toàn bộ”, hoặc kéo thanh trượt để chỉnh tay." : "";
     $("gradeHand").hidden = !isManual(g);
     for (const [k, , keys] of STEPS) {
-      const on = !!g && g.steps[k] && (k !== "style" || !!g.look), hand = !!g && (k === "style" ? g.match !== g.aiMatch : keys.some(x => Math.abs(g.v[x] - g.ai[x]) > 1e-6));
+      const on = !!g && g.steps[k] && (k !== "style" || !!g.look), hand = !!g && (k === "style" ? g.match !== g.aiMatch : keys.some(x => Math.abs(g.v[x] - suggested(g)[x]) > 1e-6));
       $("grade-" + k).setAttribute("aria-checked", String(on));
       $("state-" + k).textContent = !g ? "Chưa chạy" : k === "style" && !g.look ? "Chưa có mẫu" : !g.steps[k] ? "Đang tắt" : k === "style" ? `Giống mẫu ${g.match}%` : hand ? "Đã chỉnh tay" : "Đã xong";
       $("state-" + k).className = !on ? "" : hand ? "hand-text" : "ok-text";
@@ -222,5 +222,14 @@ export function initGrade(api) {
     x.stroke();
   }
   ready = true;
-  return { lutOf, render, onFrame, manual: c => isManual(c.grade), onThumb: id => { for (const b of $("gradeClips").querySelectorAll("[data-clip]")) { const c = api.getClip(b.dataset.clip), url = c?.fileId === id && api.thumbAt(api.getFile(id), c.sourceIn + api.spanOf(c) / 2); if (url) b.querySelector(".thumb").style.backgroundImage = `url(${url})`; } } };
+  /* Công thức dựng gọi: cân từng cảnh rồi phủ tông của công thức. */
+  async function applyRecipe(recipe, say, bar, signal) {
+    const list = clips().filter(c => !c.pinned || !c.grade), found = [];
+    for (const [i, c] of list.entries()) { say(`Đang lên màu “${recipe.name}”: cảnh ${i + 1}/${list.length}…`); bar(i / list.length); found.push([c, await measure(c, signal)]); }
+    if (recipe.look) state.look = { name: recipe.look.name || recipe.name, fileId: null, stats: recipe.look.stats };
+    for (const [c, px] of found) c.grade = recipeGrade(px, recipe);
+  }
+  /* Thống kê màu của một video mẫu, để cất vào công thức. */
+  async function readStats(file, signal) { const px = await samplePixels(api.getUrl(file), "video", [0.12, 0.31, 0.5, 0.69, 0.88].map(p => p * file.duration), signal, true); return px.length < 300 ? null : labStats(px); }
+  return { applyRecipe, readStats, lutOf, render, onFrame, manual: c => isManual(c.grade), onThumb: id => { for (const b of $("gradeClips").querySelectorAll("[data-clip]")) { const c = api.getClip(b.dataset.clip), url = c?.fileId === id && api.thumbAt(api.getFile(id), c.sourceIn + api.spanOf(c) / 2); if (url) b.querySelector(".thumb").style.backgroundImage = `url(${url})`; } } };
 }

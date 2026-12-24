@@ -66,6 +66,6 @@ test("lọc kết quả AI sai định dạng", () => {
   assert.equal(r.order.filter(Boolean).length, 1);
   assert.equal(r.factors[0], 2);
   assert.deepEqual([...r.transitions], [[2, "zoom"]]);
-  assert.deepEqual(r.texts, [{ from: 0, to: 3, text: "Chào bạn", position: "bottom" }]);
+  assert.deepEqual(r.texts, [{ from: 0, to: 3, text: "Chào bạn", role: "info", position: "bottom" }]);
   assert.deepEqual(sanitize(null, { sceneCount: 1, slotCount: 1, frames }).texts, []);
 });
