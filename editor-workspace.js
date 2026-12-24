@@ -6,6 +6,7 @@ import { SFX, SFX_LENGTH, renderSfx } from "./editor/sfx.js";
 import { FONTS, ANIMS } from "./editor/text.js";
 import { TRANSITIONS, EFFECTS, rankMoments, overlap } from "./editor/plan.js";
 import { analyzeFootage, imageThumb } from "./editor/media.js";
+import { touched, fitShift, insertGroup, removeAndClose } from "./editor/group.js";
 import { fold } from "./editor/script.js";
 import { getKey, setKey, testKey, aiOn, setAiOn } from "./editor/gemini.js";
 import { initAuto } from "./editor/auto.js";
@@ -19,7 +20,7 @@ const newTrack = (id, name, kind) => ({ id, name, kind, locked: false, hidden: f
 const freshTracks = () => [newTrack("v1", TRACK_NAMES.v1, "video"), newTrack("t1", TRACK_NAMES.t1, "text"), newTrack("a1", TRACK_NAMES.a1, "audio")];
 const state = {
   step: 1, files: [], clips: [], tracks: freshTracks(), selected: null, playhead: 0, zoom: 70, duration: 30, aspect: "16:9",
-  gone: [], auto: null, pre: null, look: null, playing: false, raf: 0, lastFrame: 0, stalled: 0, history: [], future: [], audioPlayers: new Map(), busy: false
+  picked: new Set(), picking: false, gone: [], auto: null, pre: null, look: null, playing: false, raf: 0, lastFrame: 0, stalled: 0, history: [], future: [], audioPlayers: new Map(), busy: false
 };
 
 /* ---------- Tiện ích ---------- */
@@ -264,6 +265,8 @@ function renderMedia() {
   for (const file of found) {
     const kind = kindOf(file.type), thumb = thumbAt(file, (file.duration || 0) / 2);
     const row = el(`<div class="media-row"><button type="button" class="media-item" data-file="${file.id}" title="Thêm vào cuối dòng thời gian"><span class="thumb"${thumb ? ` style="background-image:url(${thumb})"` : ""}>${thumb ? "" : { audio: "♫", image: "▧", video: "▶" }[kind]}</span><span class="media-text"><strong>${esc(file.name)}</strong><small class="mono">${file.duration ? fmt(file.duration) : "Ảnh"}</small><small>${labelsOf(file).slice(0, 4).map(esc).join(" · ")}</small></span></button><button type="button" class="icon" data-swap title="Đổi sang file khác" aria-label="Đổi ${esc(file.name)} sang file khác">⇄</button><button type="button" class="icon" data-drop title="Bỏ file này" aria-label="Bỏ ${esc(file.name)}">×</button></div>`);
+    /* Vạch đoạn đẹp: xanh là phần máy giữ, sao là đoạn hút nhất. */
+    if (file.best && file.duration) row.querySelector(".media-text").append(el(`<span class="best" title="${file.best.dropped ? "Bỏ cả clip: " + esc(file.best.dropped) : "Phần xanh là đoạn đẹp được giữ"}">${file.best.parts.map(p => `<i style="left:${p.from / file.duration * 100}%;width:${(p.to - p.from) / file.duration * 100}%"></i>`).join("")}${file.best.hook !== undefined ? `<b style="left:${file.best.hook / file.duration * 100}%">★</b>` : ""}</span>`));
     row.querySelector("[data-swap]").addEventListener("click", () => swapFile(file));
     row.querySelector("[data-drop]").addEventListener("click", () => dropFile(file));
     row.firstChild.addEventListener("click", () => {
@@ -347,13 +350,138 @@ function freeStart(trackId, start, duration, exclude) {
 
 function lockedNotice(c) { if (!isLocked(c)) return false; toast("Lớp đang khóa. Mở khóa để chỉnh sửa."); return true; }
 
+/* ---------- Chọn nhiều cảnh ---------- */
+/* Nhóm chỉ có hiệu lực khi có từ hai cảnh và cảnh đang chọn nằm trong nhóm; chọn cảnh khác ở nơi nào cũng tự bỏ nhóm cũ. */
+function group() {
+  const list = state.clips.filter(c => state.picked.has(c.id));
+  return list.length > 1 && state.picked.has(state.selected) ? list : [];
+}
+const chosenClips = () => { const g = group(), c = getClip(state.selected); return g.length ? g : c ? [c] : []; };
+const inGroup = c => state.picked.has(c.id) && group().length > 1;
+function pick(ids, main = null) {
+  state.picked = new Set(ids);
+  state.selected = main && state.picked.has(main) ? main : [...state.picked].at(-1) || null;
+  paintPicks();
+  renderInspector();
+  grade.render();
+}
+function togglePick(c) {
+  const ids = new Set(chosenClips().map(x => x.id));
+  if (!ids.delete(c.id)) ids.add(c.id);
+  pick(ids, c.id);
+}
+/* Chỉ đổi lớp hiển thị, không vẽ lại dòng thời gian, để đang quét vẫn mượt. */
+function paintPicks() {
+  const g = group();
+  for (const node of $("editorTracks").querySelectorAll(".clip")) { const c = getClip(node.dataset.clip); if (!c) continue; node.classList.toggle("selected", c.id === state.selected || inGroup(c)); node.classList.toggle("grouped", inGroup(c)); }
+  $("tlHint").textContent = g.length ? `Đã chọn ${g.length} · ${g.reduce((s, c) => s + c.duration, 0).toFixed(1)} giây` : state.picking ? "Kéo để quét, chạm để thêm bớt" : "";
+  $("editorRipple").hidden = $("editorCopy").hidden = !chosenClips().length;
+}
+function setPicking(on) {
+  state.picking = on;
+  document.body.classList.toggle("picking", on);
+  $("editorPick").setAttribute("aria-pressed", String(on));
+  if (!on && group().length) pick(state.selected ? [state.selected] : []); else if (on && !group().length) pick([]); else paintPicks();
+}
+/* Kéo một khung chữ nhật từ chỗ trống (chuột) hoặc từ bất cứ đâu khi bật “Chọn nhiều”. */
+function startSweep(e) {
+  const scroll = $("editorTimelineScroll"), clip = e.target.closest(".clip");
+  if (e.button !== 0 || state.busy || e.target.closest(".track-head, .ruler-row, .trim")) return;
+  if (clip && (!state.picking || inGroup(getClip(clip.dataset.clip) || {}))) return;
+  if (e.pointerType === "touch" && !state.picking) return;
+  const bounds = scroll.getBoundingClientRect();
+  if (e.clientX > bounds.left + scroll.clientWidth || e.clientY > bounds.top + scroll.clientHeight) return;
+  const place = ev => { const b = scroll.getBoundingClientRect(); return { x: Math.max(LABEL_W, ev.clientX - b.left + scroll.scrollLeft), y: ev.clientY - b.top + scroll.scrollTop }; };
+  const from = place(e), keep = e.shiftKey || e.metaKey || e.ctrlKey || state.picking ? new Set(chosenClips().map(c => c.id)) : new Set(), box = el('<div class="sweep"></div>');
+  let live = false, last = e, timer = 0;
+  const update = () => {
+    const to = place(last), x1 = Math.min(from.x, to.x), x2 = Math.max(from.x, to.x), y1 = Math.min(from.y, to.y), y2 = Math.max(from.y, to.y), top = scroll.getBoundingClientRect().top - scroll.scrollTop;
+    Object.assign(box.style, { left: x1 + "px", top: y1 + "px", width: x2 - x1 + "px", height: y2 - y1 + "px" });
+    const rows = [...$("editorTracks").children].map(r => { const b = r.getBoundingClientRect(); return { id: r.dataset.track, top: b.top - top, bottom: b.bottom - top }; });
+    const ids = touched(state.clips, rows, { x1: (x1 - LABEL_W) / state.zoom, x2: (x2 - LABEL_W) / state.zoom, y1, y2 });
+    state.picked = new Set([...keep, ...ids]);
+    state.selected = [...state.picked].at(-1) || null;
+    paintPicks();
+  };
+  /* Rê sát mép thì dòng thời gian tự cuộn theo. */
+  const edge = () => { const b = scroll.getBoundingClientRect(), dx = last.clientX > b.right - 36 ? 14 : last.clientX < b.left + LABEL_W + 20 ? -14 : 0, dy = last.clientY > b.bottom - 18 ? 8 : last.clientY < b.top + 30 ? -8 : 0; if (dx || dy) { scroll.scrollLeft += dx; scroll.scrollTop += dy; update(); } };
+  if (e.pointerType === "mouse") e.preventDefault();
+  /* Nghe trên window thay vì giữ con trỏ, để một cú bấm thường vẫn tới đúng chỗ đã bấm. */
+  const move = ev => {
+    if (ev.pointerId !== e.pointerId) return;
+    if (!live && Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < 6) return;
+    if (!live) { live = true; stopPlayback(); scroll.append(box); timer = setInterval(edge, 30); }
+    last = ev;
+    update();
+  }, end = ev => {
+    if (ev.pointerId !== e.pointerId) return;
+    const cancelled = ev.type === "pointercancel";
+    for (const [t, f] of [["pointermove", move], ["pointerup", end], ["pointercancel", end]]) window.removeEventListener(t, f);
+    clearInterval(timer);
+    box.remove();
+    if (live) {
+      /* Cú nhả chuột sau khi quét không được tính là bấm vào chỗ trống. */
+      const quiet = x => { x.stopPropagation(); x.preventDefault(); };
+      scroll.addEventListener("click", quiet, { capture: true, once: true });
+      setTimeout(() => scroll.removeEventListener("click", quiet, { capture: true }), 60);
+      if (cancelled) pick(keep); else pick(state.picked);
+    } else if (!cancelled && !clip && !state.picking && group().length) pick([]);
+  };
+  for (const [t, f] of [["pointermove", move], ["pointerup", end], ["pointercancel", end]]) window.addEventListener(t, f);
+}
+/* Kéo một cảnh trong nhóm thì cả nhóm đi theo, giữ nguyên khoảng cách. */
+function startGroupMove(e, node, c, px) {
+  const list = group();
+  if (list.some(isLocked)) { toast("Trong nhóm có lớp đang khóa."); return; }
+  const ids = new Set(list.map(x => x.id)), sx = e.clientX, before = snap(), first = Math.min(...list.map(x => x.start)), last = Math.max(...list.map(endOf)), nodes = [...$("editorTracks").querySelectorAll(".clip")].filter(n => ids.has(n.dataset.clip));
+  const points = [0, state.playhead, ...state.clips.filter(x => !ids.has(x.id)).flatMap(x => [x.start, endOf(x)])];
+  const shift = ev => { let dt = Math.max(-first, (ev.clientX - sx) / px), best = 10 / px, out = dt; for (const p of points) for (const edge of [first, last]) { const d = p - edge - dt; if (Math.abs(d) < best && dt + d >= -first) { best = Math.abs(d); out = dt + d; } } return out; };
+  let moved = false;
+  trackPointer(node, e, ev => {
+    if (!moved && Math.abs(ev.clientX - sx) < 5) return;
+    moved = true;
+    const dt = shift(ev);
+    for (const n of nodes) { n.classList.add("dragging"); n.style.left = (getClip(n.dataset.clip).start + dt) * px + "px"; }
+  }, (ev, cancelled) => {
+    if (!moved) return;
+    node.dataset.dragged = "1";
+    if (!cancelled) {
+      const want = shift(ev), dt = fitShift(state.clips, ids, want), hit = Math.abs(dt - want) > 0.05 && list.every(isVisual) && new Set(list.map(x => x.trackId)).size === 1;
+      if (hit) { const next = insertGroup(state.clips, ids, list[0].trackId, first + want); if (state.clips.some(x => next[x.id] !== undefined && Math.abs(next[x.id] - x.start) > 1e-4)) { checkpoint(before); for (const x of state.clips) if (next[x.id] !== undefined) x.start = next[x.id]; } }
+      else if (Math.abs(dt) > 1e-4) { checkpoint(before); for (const x of list) x.start += dt; }
+      recalcDuration();
+    }
+    refresh();
+  });
+}
+let clipboard = [];
+function copyChosen(quiet = false) { const list = chosenClips(); if (!list.length) return; clipboard = structuredClone(list); if (!quiet) toast(`Đã chép ${list.length} cảnh. Đưa đầu phát tới chỗ cần rồi dán.`); }
+function pasteClips(at = state.playhead) {
+  const list = clipboard.filter(c => (!c.fileId || getFile(c.fileId)) && getTrack(c.trackId) && !getTrack(c.trackId).locked);
+  if (!list.length) { toast("Chưa có cảnh nào để dán."); return; }
+  stopPlayback();
+  checkpoint();
+  const first = Math.min(...list.map(c => c.start)), fresh = list.map(({ slot, pinned, aiBase, why, ...c }) => ({ ...structuredClone(c), id: uid(), start: c.start - first + at })), ids = new Set(fresh.map(c => c.id));
+  state.clips.push(...fresh);
+  const dt = fitShift(state.clips, ids, 0), clear = fresh.every(c => state.clips.every(o => ids.has(o.id) || o.trackId !== c.trackId || c.start + dt >= endOf(o) - 1e-3 || endOf(c) + dt <= o.start + 1e-3)), tail = clear ? dt : contentEnd() - at;
+  for (const c of fresh) c.start += tail;
+  state.picked = ids;
+  state.selected = fresh[0].id;
+  recalcDuration();
+  refresh();
+  toast(`Đã dán ${fresh.length} cảnh.`);
+}
+function duplicateChosen() { copyChosen(true); if (clipboard.length) pasteClips(Math.max(...chosenClips().map(endOf))); }
+
 /* ---------- Kéo và cắt đoạn ---------- */
 const rowAt = y => [...$("editorTracks").children].find(r => { const b = r.getBoundingClientRect(); return y >= b.top && y < b.bottom; });
 function startMove(e, node, c, px) {
   if (e.button !== 0) return;
   /* Cảm ứng: chạm để chọn trước, sau đó mới kéo, để vuốt cuộn dòng thời gian không làm lệch đoạn. */
-  if (e.pointerType === "touch" && state.selected !== c.id) return;
-  if (isLocked(c)) return;
+  if (e.pointerType === "touch" && state.selected !== c.id && !inGroup(c)) { holdToPick(e, node, c); return; }
+  if (e.shiftKey || e.metaKey || e.ctrlKey) return;
+  if (inGroup(c)) { startGroupMove(e, node, c, px); return; }
+  if (state.picking || isLocked(c)) return;
   const sx = e.clientX, sy = e.clientY, base = c.start, before = snap();
   let moved = false;
   const at = ev => Math.max(0, base + (ev.clientX - sx) / px);
@@ -373,6 +501,12 @@ function startMove(e, node, c, px) {
     }
     refresh();
   });
+}
+/* iPad: giữ nửa giây trên một cảnh để vào chế độ chọn nhiều. */
+function holdToPick(e, node, c) {
+  const stop = () => { clearTimeout(timer); for (const t of ["pointermove", "pointerup", "pointercancel"]) node.removeEventListener(t, watch); }, watch = ev => { if (ev.type !== "pointermove" || Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) > 8) stop(); };
+  const timer = setTimeout(() => { stop(); node.dataset.dragged = "1"; window.addEventListener("pointerup", () => setTimeout(() => delete node.dataset.dragged, 60), { once: true }); setPicking(true); togglePick(c); }, 480);
+  for (const t of ["pointermove", "pointerup", "pointercancel"]) node.addEventListener(t, watch);
 }
 function startTrim(e, handle, node, c, px) {
   e.preventDefault();
@@ -416,15 +550,16 @@ function filmOf(c, px) {
 }
 function clipNode(c, px) {
   const fx = c.fx && c.fx.type !== "none", soft = c.transition && c.transition !== "none", badges = (c.ramp?.points ? `<b class="rp" title="Uốn tốc độ: ${RAMPS[c.ramp.type][0]}">∿</b>` : "") + (soft ? `<b title="${TRANSITIONS[c.transition]}">⧓</b>` : "") + (fx ? `<b class="fx" title="${EFFECTS[c.fx.type]}">✧</b>` : "") + (c.grade ? `<b class="gr${grade.manual(c) ? " hand" : ""}" title="${grade.manual(c) ? "Màu đã chỉnh tay" : "Đã chỉnh màu"}">◐</b>` : "");
-  const node = el(`<div class="clip ${c.kind}${state.selected === c.id ? " selected" : ""}" data-clip="${c.id}"${c.sfx ? " data-sfx" : ""}><button class="trim left" type="button" aria-label="Cắt đầu đoạn"></button><div class="clip-head"></div><div class="film">${filmOf(c, px)}</div><span class="badges">${badges}</span><button class="trim right" type="button" aria-label="Cắt cuối đoạn"></button></div>`);
+  const node = el(`<div class="clip ${c.kind}${state.selected === c.id || inGroup(c) ? " selected" : ""}${inGroup(c) ? " grouped" : ""}" data-clip="${c.id}"${c.sfx ? " data-sfx" : ""}><button class="trim left" type="button" aria-label="Cắt đầu đoạn"></button><div class="clip-head"></div><div class="film">${filmOf(c, px)}</div><span class="badges">${badges}</span><button class="trim right" type="button" aria-label="Cắt cuối đoạn"></button></div>`);
   placeClip(node, c, px);
   node.addEventListener("pointerdown", e => { if (!e.target.closest(".trim")) startMove(e, node, c, px); });
-  node.addEventListener("click", () => { if (!node.dataset.dragged) selectClip(c); });
+  node.addEventListener("click", e => { if (node.dataset.dragged) return; if (e.shiftKey || e.metaKey || e.ctrlKey || state.picking) togglePick(c); else selectClip(c); });
   for (const h of node.querySelectorAll(".trim")) h.addEventListener("pointerdown", e => startTrim(e, h, node, c, px));
   return node;
 }
 function selectClip(c) {
   state.selected = c.id;
+  state.picked = new Set([c.id]);
   if (!state.playing && (state.playhead < c.start || state.playhead >= endOf(c))) setPlayhead(c.start);
   renderTimeline();
   renderInspector();
@@ -460,6 +595,7 @@ function renderTimeline() {
     else lane.innerHTML = '<span class="lane-empty">' + { video: "Kéo hoặc thêm file quay vào đây", text: "Chữ sẽ nằm ở đây", audio: "Nhạc và âm thanh nằm ở đây" }[track.kind] + "</span>";
     tracks.append(row);
   }
+  paintPicks();
   updateTimeLabels();
 }
 
@@ -471,8 +607,20 @@ const TEXT_POSITIONS = { top: "Trên", center: "Giữa", bottom: "Dưới" }, TE
 /* Cảnh do AI dựng nhớ lại giá trị ban đầu để biết chỗ nào đã chỉnh tay và khôi phục được. */
 const AI_KEYS = ["fileId", "name", "kind", "sourceIn", "sourceOut", "transition", "fx", "speed", "ramp"];
 const handEdited = c => !!c.aiBase && AI_KEYS.some(k => JSON.stringify(c[k] ?? null) !== JSON.stringify(c.aiBase[k] ?? null));
+/* Nhiều cảnh cùng lúc: đổi chuyển cảnh, hiệu ứng, tắt tiếng cho cả nhóm. */
+function renderGroupInspector(list, body) {
+  const pictures = list.filter(isVisual), same = get => { const v = new Set(pictures.map(get)); return v.size === 1 ? [...v][0] : ""; }, mixed = map => ({ "": "Đang khác nhau", ...map });
+  body.innerHTML = `<h4>Đã chọn ${list.length} cảnh</h4><p class="hint mono">${fmt(list.reduce((s, c) => s + c.duration, 0))}</p>` + (pictures.length ? selectField("groupTransition", "Chuyển cảnh cho cả nhóm", mixed(TRANSITIONS), same(c => c.transition || "none")) + selectField("groupFx", "Hiệu ứng cho cả nhóm", mixed(EFFECTS), same(c => c.fx?.type || "none")) + selectField("groupFit", "Khung hình", mixed({ contain: "Hiện đủ hình", cover: "Lấp đầy khung" }), same(c => c.fit || "contain")) + '<div class="row"><button type="button" class="btn" id="groupMute">Tắt tiếng nhóm</button><button type="button" class="btn" id="groupSound">Bật tiếng nhóm</button></div>' : "") + '<p class="hint">Kéo một cảnh trong nhóm để dời cả nhóm.</p>';
+  const change = (id, type, apply) => $(id)?.addEventListener(type, e => { if (pictures.some(isLocked)) { toast("Trong nhóm có lớp đang khóa."); return; } if (type === "change" && !e.target.value) return; checkpoint(); for (const c of pictures) apply(c, e.target.value); refresh(); });
+  change("groupTransition", "change", (c, v) => { c.transition = v; });
+  change("groupFx", "change", (c, v) => { c.fx = { type: v, amount: c.fx?.amount || 50 }; });
+  change("groupFit", "change", (c, v) => { c.fit = v; });
+  change("groupMute", "click", c => { c.muted = true; });
+  change("groupSound", "click", c => { c.muted = false; });
+}
 function renderInspector() {
-  const c = getClip(state.selected), body = $("editorInspectorContent");
+  const c = getClip(state.selected), body = $("editorInspectorContent"), many = group();
+  if (many.length) { renderGroupInspector(many, body); return; }
   if (!c) { body.innerHTML = '<p class="hint">Chọn một cảnh trên dòng thời gian để thay hiệu ứng, tách cảnh, đổi tốc độ hoặc thay clip.</p>'; return; }
   const reach = sourceLength(c) - spanOf(c), file = getFile(c.fileId);
   let html = `<h4>${c.kind === "text" ? "Chữ" : esc(c.name)}</h4><p class="hint mono">${fmt(c.duration)}</p>`;
@@ -786,13 +934,17 @@ function splitSelected() {
   state.selected = right.id;
   refresh();
 }
-function deleteSelected() {
-  const c = getClip(state.selected);
-  if (!c || lockedNotice(c)) return;
+function deleteSelected(close = false) {
+  const list = chosenClips();
+  if (!list.length || list.some(lockedNotice)) return;
   stopPlayback();
   checkpoint();
-  state.clips = state.clips.filter(x => x !== c);
+  const ids = new Set(list.map(c => c.id)), next = close ? removeAndClose(state.clips, new Set(list.filter(isVisual).map(c => c.id))) : {};
+  state.clips = state.clips.filter(c => !ids.has(c.id));
+  if (close) for (const c of state.clips) if (isVisual(c)) c.start = Math.max(0, next[c.id]);
   state.selected = null;
+  state.picked = new Set();
+  if (list.length > 1) toast(`Đã xóa ${list.length} cảnh. Bấm ↶ để lấy lại.`);
   recalcDuration();
   refresh();
 }
@@ -971,7 +1123,11 @@ on("editorAddTrack", addTrack);
 on("editorAddText", addText);
 on("editorAddSfx", addSfx);
 on("editorSplit", splitSelected);
-on("editorDelete", deleteSelected);
+on("editorDelete", () => deleteSelected());
+on("editorRipple", () => deleteSelected(true));
+on("editorCopy", duplicateChosen);
+on("editorPick", () => setPicking(!state.picking));
+on("editorTimelineScroll", startSweep, "pointerdown");
 on("editorPlayButton", togglePlay);
 on("editorUndo", undo);
 on("editorRedo", redo);
@@ -1004,7 +1160,7 @@ bindSplitter("timelineSplitter", (ev, box) => studio.style.setProperty("--bottom
 document.addEventListener("keydown", e => {
   if ((/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && e.target.type !== "range") || document.querySelector("dialog[open]")) return;
   const cmd = e.metaKey || e.ctrlKey, key = e.key.toLowerCase(), edit = state.step !== 1;
-  const action = cmd && key === "z" ? (e.shiftKey ? redo : undo) : cmd && key === "y" ? redo : !edit ? null : cmd && key === "b" ? splitSelected : e.code === "Space" && e.target.tagName !== "BUTTON" ? togglePlay : key === "delete" || key === "backspace" ? deleteSelected : null;
+  const action = cmd && key === "z" ? (e.shiftKey ? redo : undo) : cmd && key === "y" ? redo : !edit ? null : cmd && key === "b" ? splitSelected : e.code === "Space" && e.target.tagName !== "BUTTON" ? togglePlay : key === "delete" || key === "backspace" ? () => deleteSelected(e.shiftKey) : cmd && key === "a" ? () => pick(state.clips.filter(c => !isLocked(c)).map(c => c.id), state.selected) : cmd && key === "c" && chosenClips().length ? () => copyChosen() : cmd && key === "v" && clipboard.length ? () => pasteClips() : cmd && key === "d" ? duplicateChosen : key === "escape" && (group().length || state.picking) ? () => { setPicking(false); pick([]); } : null;
   if (action) { e.preventDefault(); action(); }
 });
 document.addEventListener("dragover", e => e.preventDefault());

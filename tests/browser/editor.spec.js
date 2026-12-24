@@ -1,4 +1,4 @@
-import { test, expect, open, importFiles, clips, box, centre, near, light, toast } from "./helpers.js";
+import { test, expect, open, importFiles, clips, box, centre, near, light, toast, saved } from "./helpers.js";
 const PX = 70, seconds = async (l, p) => (await l.evaluate((el, k) => parseFloat(el.style[k]), p)) / PX;
 const preview = page => page.evaluate(() => { const v = document.querySelector("video.editor-source[data-active]"); return v ? { src: v.src, time: v.currentTime } : { src: "", time: -1 }; });
 async function start(page, files) { await open(page); await importFiles(page, files); }
@@ -189,4 +189,57 @@ test.describe("cảm ứng", () => {
     await send("touchEnd");
     await expect(page.locator('[data-track="v2"] .clip')).toHaveCount(1);
   });
+});
+test("quét chuột chọn nhiều cảnh, dời, nhân bản, xóa dồn, hoàn tác một bước", async ({ page }) => {
+  await open(page);
+  await importFiles(page, ["clip-a.webm", "clip-b.webm", "clip-c.webm"]); // 4s, 2s, 6s
+  const lane = await box(page.locator('[data-track="v1"] .lane')), picked = page.locator(".clip.grouped"), starts = async () => (await saved(page)).clips.filter(c => c.kind === "video").map(c => Math.round(c.start * 10) / 10), settled = v => expect.poll(starts, { timeout: 8000 }).toEqual(v);
+  const sweep = async (x1, x2) => { await page.mouse.move(lane.x + x1, lane.y + 57); await page.mouse.down(); await page.mouse.move(lane.x + (x1 + x2) / 2, lane.y + 30, { steps: 4 }); await page.mouse.move(lane.x + x2, lane.y + 20, { steps: 4 }); await expect(page.locator(".sweep")).toBeVisible(); await page.mouse.up(); await expect(page.locator(".sweep")).toHaveCount(0); };
+  await sweep(300, 40);
+  await expect(picked).toHaveCount(2);
+  await expect(page.locator("#tlHint")).toContainText("Đã chọn 2 · 6.0 giây");
+  await page.locator("#groupTransition").selectOption("dissolve");
+  await expect.poll(async () => ((await saved(page))?.clips || []).filter(c => c.transition === "dissolve").length, { timeout: 8000 }).toBe(2);
+  /* Kéo nhóm qua sau clip thứ ba: chèn vào và dồn khoảng trống. */
+  const a = centre(await box(page.locator(".clip").first()));
+  await page.mouse.move(a.x, a.y); await page.mouse.down(); await page.mouse.move(a.x + 700, a.y, { steps: 6 }); await page.mouse.up();
+  await expect(picked).toHaveCount(2);
+  await settled([6, 10, 0]);
+  await page.locator("#editorUndo").click();
+  await settled([0, 4, 6]);
+  await page.locator(".clip").nth(1).click();
+  await expect(picked).toHaveCount(0);
+  await page.locator(".clip").nth(0).click({ modifiers: ["Shift"] });
+  await expect(picked).toHaveCount(2);
+  await page.locator("#editorRipple").click();
+  await expect(clips(page)).toHaveCount(1);
+  await settled([0]);
+  await page.locator("#editorUndo").click();
+  await expect(clips(page)).toHaveCount(3);
+  await page.keyboard.press("ControlOrMeta+a");
+  await expect(picked).toHaveCount(3);
+  await page.locator("#editorCopy").click();
+  await expect(clips(page)).toHaveCount(6);
+  await settled([0, 4, 6, 12, 16, 18]);
+  await page.keyboard.press("Delete");
+  await expect(clips(page)).toHaveCount(3);
+  await page.mouse.click(lane.x + 100, lane.y + 56);
+  expect(Number(await page.locator("#editorSeek").inputValue())).toBeGreaterThan(50);
+});
+test("iPad: nút Chọn nhiều, chạm thêm bớt và quét bằng ngón tay", async ({ page }) => {
+  await open(page);
+  await importFiles(page, ["clip-a.webm", "clip-b.webm", "clip-c.webm"]);
+  const picked = page.locator(".clip.grouped"), touch = async pts => page.evaluate(list => { const [x0, y0] = list[0], target = document.elementFromPoint(x0, y0), fire = (type, [x, y]) => target.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 7, pointerType: "touch", isPrimary: true, button: 0, clientX: x, clientY: y })); fire("pointerdown", list[0]); for (const p of list.slice(1)) fire("pointermove", p); fire("pointerup", list.at(-1)); }, pts);
+  const [a, b, c] = [await box(page.locator(".clip").nth(0)), await box(page.locator(".clip").nth(1)), await box(page.locator(".clip").nth(2))];
+  await touch([[b.x + 60, b.y + 25], [b.x + 100, b.y + 25], [c.x + 40, c.y + 30]]);
+  await expect(picked).toHaveCount(0);
+  await page.locator("#editorPick").click();
+  await expect(page.locator("#editorPick")).toHaveAttribute("aria-pressed", "true");
+  await touch([[a.x + 60, a.y + 25], [a.x + 200, a.y + 25], [c.x + 40, c.y + 30]]);
+  await expect(picked).toHaveCount(3);
+  await page.waitForTimeout(100);
+  await page.locator(".clip").nth(1).click();
+  await expect(picked).toHaveCount(2);
+  await page.locator("#editorPick").click();
+  await expect(picked).toHaveCount(0);
 });

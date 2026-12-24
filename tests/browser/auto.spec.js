@@ -278,3 +278,14 @@ test("phong cách cắt: AI tự chọn, chọn tay, cắt theo nhạc riêng, l
   await choose(page, "#recipeIn", { name: "b.json", mimeType: "application/json", buffer: Buffer.from("{}") });
   await expect(toast(page)).toContainText("không phải phong cách");
 });
+test("chỉ lọc đoạn đẹp: xếp theo thứ tự quay, hiện vạch đoạn giữ, không nhạc không hiệu ứng", async ({ page }) => {
+  await open(page);
+  await importFiles(page, ["clip-a.webm", "clip-d.webm"]);
+  await page.locator("#autoPick").click();
+  await expect(toast(page)).toContainText("Đã giữ", { timeout: 60000 });
+  await expect(page.locator(".best i").first()).toBeAttached();
+  await expect(page.locator(".best b")).toHaveCount(1);
+  await expect(page.locator("#autoReport")).toContainText("giây đẹp");
+  await expect.poll(async () => (await saved(page)).clips.every(c => c.kind === "video" && c.transition === "none" && c.why?.includes("Đoạn đẹp")), { timeout: 8000 }).toBe(true);
+  expect((await saved(page)).files.filter(f => f.best?.parts.length).length).toBeGreaterThan(0);
+});

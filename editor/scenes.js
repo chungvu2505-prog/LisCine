@@ -52,7 +52,7 @@ export function partsOf(list, type) {
 }
 const wanted = (m, want, someone) => { const face = hasFace(m); return (face ? want.face || 0 : someone ? -Math.max(0, want.detail || 0) * 0.5 : want.detail || 0) + (m.kind === "calm" || !face && m.motion < 0.3 ? want.calm || 0 : 0) + (["gaze", "action", "beauty"].includes(m.kind) ? want[m.kind] || 0 : 0); };
 /* scenes: khung cảnh; durations: số giây mỗi ô. Dò nhiều phương án song song (beam search), trả về {fileId, t, reason} cho từng ô. */
-export function arrange({ scenes, files, durations, type = "marketing", width = 14, cuts = {} }) {
+export function arrange({ scenes, files, durations, type = "marketing", width = 14, cuts = {}, hook = null }) {
   const parts = partsOf(scenes.slice(0, durations.length), type), body = parts.flatMap((p, i) => p === "set" || p === "body" ? [i] : []), pool = [], n = files.length;
   files.forEach((f, k) => {
     let last = -1;
@@ -82,7 +82,10 @@ export function arrange({ scenes, files, durations, type = "marketing", width = 
   };
   /* Cảnh cao trào và cảnh kết được chọn trước rồi mới xếp phần còn lại, để không cảnh nào dùng mất. */
   const held = new Map(), clash = (p, start, d, but) => [...held].some(([i, h]) => i !== but && h.p.k === p.k && Math.min(start + d, h.start + durations[i]) - Math.max(start, h.start) > 0.12 * d);
-  for (const i of new Set([top, end])) { const best = choices(i).find(c => !clash(c.p, c.start, durations[i]) && ![...held.values()].some(h => h.p.k === c.p.k && n > 3)); if (best) held.set(i, best); }
+  /* Đoạn hút nhất đứng đầu video, vào ngay lúc đang có chuyện. */
+  const first = hook && single.filter(p => p.f.id === hook.fileId).sort((a, b) => Math.abs(a.m.t - hook.t) - Math.abs(b.m.t - hook.t))[0];
+  if (first) { const d = durations[0], at = [0.25, 0.1, 0.45, 0.7].map(k => clamp(hook.t - d * k, 0, Math.max(0, first.f.duration - d))).sort((a, b) => badShare(first.f, a, a + d) - badShare(first.f, b, b + d))[0]; held.set(0, { p: first, start: at, s: 1 }); }
+  for (const i of new Set([top, end])) if (!held.has(i)) { const best = choices(i).find(c => !clash(c.p, c.start, durations[i]) && ![...held.values()].some(h => h.p.k === c.p.k && n > 3)); if (best) held.set(i, best); }
   let beam = [{ score: 0, picks: [], count: new Map() }];
   for (let i = 0; i < durations.length; i++) {
     const part = parts[i], rule = PART[part], d = durations[i], next = [], fits = held.has(i) ? [held.get(i)] : choices(i).filter(c => !clash(c.p, c.start, d, i));
@@ -122,5 +125,5 @@ export function arrange({ scenes, files, durations, type = "marketing", width = 
     beam = next.sort((a, b) => b.score - a.score).slice(0, width);
   }
   const why = { hook: "mở đầu bắt mắt", set: "giới thiệu", body: "kể tiếp", peak: "để dành cho cao trào", end: "khép lại" };
-  return beam[0].picks.map((c, i) => c && ({ fileId: c.p.f.id, t: c.p.m.t, kind: c.p.m.kind || "", reason: [KEYS[c.p.m.kind]?.toLowerCase(), why[parts[i]]].filter(Boolean).join(", ") }));
+  return beam[0].picks.map((c, i) => c && ({ fileId: c.p.f.id, t: c.p.m.t, kind: c.p.m.kind || "", reason: [i === 0 && first ? "đoạn hút nhất" : "", KEYS[c.p.m.kind]?.toLowerCase(), why[parts[i]]].filter(Boolean).join(", ") }));
 }

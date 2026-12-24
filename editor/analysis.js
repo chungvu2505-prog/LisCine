@@ -35,6 +35,28 @@ export function sharpness(rgba, w, h) {
   }
   return Math.sqrt(sum / ((w - 2) * (h - 2)));
 }
+/* Bóng của khung lên hai trục: đủ để đo khung dịch bao nhiêu, chính xác tới phần nhỏ của điểm ảnh. */
+export function profiles(rgba, w, h) {
+  const col = new Float32Array(w), row = new Float32Array(h);
+  for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i += 4) { const v = 0.3 * rgba[i] + 0.59 * rgba[i + 1] + 0.11 * rgba[i + 2]; col[x] += v / h; row[y] += v / w; }
+  return { col, row };
+}
+function slide(a, b, reach) {
+  const n = a.length, cost = [];
+  let ma = 0, mb = 0;
+  for (let i = 0; i < n; i++) { ma += a[i] / n; mb += b[i] / n; }
+  for (let d = -reach; d <= reach; d++) { let s = 0, c = 0; for (let i = Math.max(0, -d); i < Math.min(n, n - d); i++, c++) { const e = a[i] - ma - (b[i + d] - mb); s += e * e; } cost.push(s / c); }
+  let k = cost.indexOf(Math.min(...cost));
+  if (k > 0 && k < cost.length - 1) { const l = cost[k - 1], m = cost[k], r = cost[k + 1], q = l - 2 * m + r; if (q > 1e-9) k += (l - r) / (2 * q); }
+  return k - reach;
+}
+/* Độ dịch của khung so với khung trước, tính theo phần trăm bề rộng. */
+export const frameShift = (a, b) => [slide(a.col, b.col, 14) / a.col.length * 100, slide(a.row, b.row, 14) / a.col.length * 100];
+/* Lia đều thì vận tốc gần như không đổi; rung tay thì vận tốc nhảy qua nhảy lại. Trả về 0 (rung) đến 1 (vững) cho từng khung. */
+export function steadiness(shifts, step) {
+  const jerk = shifts.map((v, i) => i ? Math.hypot(v[0] - shifts[i - 1][0], v[1] - shifts[i - 1][1]) / (step / 0.1) : 0), r = Math.max(2, Math.round(0.4 / step));
+  return shifts.map((_, i) => { const l = jerk.slice(Math.max(1, i - r), i + r + 1), m = l.length ? Math.sqrt(l.reduce((s, x) => s + x * x, 0) / l.length) : 0; return 1 / (1 + (m / 0.9) ** 1.5); });
+}
 const median = list => { const s = [...list].sort((a, b) => a - b); return s.length ? s[s.length >> 1] : 0; };
 
 /* Trả về các điểm cắt {left,right,type}: cảnh đổi giữa khung left và khung right. */

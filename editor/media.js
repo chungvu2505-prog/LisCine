@@ -1,5 +1,5 @@
 /* Đọc khung hình và âm thanh từ tệp trên thiết bị để phân tích. */
-import { FRAME_W, FRAME_H, frameFeature, pixelChange, frameDistance, sharpness, detectCuts, cutsToScenes, detectBeat, beatAlignment, loudness } from "./analysis.js";
+import { FRAME_W, FRAME_H, frameFeature, pixelChange, frameDistance, sharpness, profiles, frameShift, steadiness, detectCuts, cutsToScenes, detectBeat, beatAlignment, loudness } from "./analysis.js";
 import { globalShift, findMoments, guessRamp } from "./story.js";
 import { peopleFinder } from "./people.js";
 import { musicMap } from "./cuts.js";
@@ -46,6 +46,7 @@ function grabber(width, height) {
   sx.imageSmoothingQuality = "high";
   return {
     feature(source) { bx.drawImage(source, 0, 0, THUMB_W, h); sx.drawImage(big, 0, 0, FRAME_W, FRAME_H); return frameFeature(sx.getImageData(0, 0, FRAME_W, FRAME_H).data); },
+    profile: () => profiles(bx.getImageData(0, 0, THUMB_W, h).data, THUMB_W, h),
     sharp: () => sharpness(bx.getImageData(0, 0, THUMB_W, h).data, THUMB_W, h),
     picture: big,
     /* Độ nét quanh mặt so với cả khung: mặt mờ mà nền nét thì người đang ngoài vùng lấy nét. */
@@ -117,8 +118,33 @@ export async function analyzeSample(file, url, progress, signal) {
 function pop(rgb) { const v = []; for (let i = 0; i < rgb.length; i += 3) v.push(Math.max(rgb[i], rgb[i + 1], rgb[i + 2]) - Math.min(rgb[i], rgb[i + 1], rgb[i + 2])); v.sort((a, b) => b - a); const n = Math.ceil(v.length / 10); return v.slice(0, n).reduce((s, x) => s + x, 0) / n; }
 /* Dấu vân tay màu của khung: trung bình RGB ở 6 vùng. */
 function signature(rgb) { const s = new Array(18).fill(0); for (let y = 0; y < FRAME_H; y++) for (let x = 0; x < FRAME_W; x++) { const z = (Math.floor(y / 9) * 3 + Math.min(2, Math.floor(x / 11))) * 3; for (let k = 0; k < 3; k++) s[z + k] += rgb[(y * FRAME_W + x) * 3 + k] / 99; } return s.map(v => Math.round(v * 1000) / 1000); }
+/* Đọc khung theo thứ tự thời gian. Ưu tiên WebCodecs (giải mã liền mạch, nhanh); máy không hỗ trợ thì tua từng mốc. */
+async function* framesOf(url, blob, times, signal) {
+  let next = 0;
+  if (blob && window.VideoDecoder) {
+    let input = null;
+    try {
+      const mb = await import("../vendor/mediabunny.min.js");
+      input = new mb.Input({ formats: mb.ALL_FORMATS, source: new mb.BlobSource(blob) });
+      const track = await input.getPrimaryVideoTrack();
+      if (track && await track.canDecode()) {
+        const first = await track.getFirstTimestamp(), size = { width: track.displayWidth, height: track.displayHeight };
+        for await (const f of new mb.CanvasSink(track, { width: THUMB_W, poolSize: 2 }).canvasesAtTimestamps(times.map(t => t + first))) {
+          check(signal);
+          if (!f) break;
+          yield { t: times[next++], source: f.canvas, ...size };
+        }
+      }
+    } catch (e) { if (e instanceof Cancelled) throw e; console.warn("Đọc liền mạch không được, chuyển sang tua:", e.message); }
+    finally { try { input?.dispose?.(); } catch {} }
+  }
+  if (next >= times.length) return;
+  const v = await openVideo(url);
+  try { for (; next < times.length; next++) { check(signal); await v.seek(times[next]); yield { t: times[next], source: v.el, width: v.width, height: v.height }; } } finally { v.close(); }
+}
 /* quick: chỉ lấy vài ảnh thu nhỏ cho dòng thời gian; ngược lại chấm điểm từng khoảnh khắc. */
-export async function analyzeFootage(url, { quick = false, progress = () => {}, signal } = {}) {
+export async function analyzeFootage(url, { quick = false, blob = null, duration = 0, progress = () => {}, signal } = {}) {
+  if (!quick && blob && duration > 0) return analyzeDense(url, blob, duration, progress, signal);
   const v = await openVideo(url);
   try {
     const g = grabber(v.width, v.height), margin = Math.min(0.25, v.duration / 4), step = quick ? Math.max(0.5, v.duration / 5) : Math.max(0.2, v.duration / 130), list = [], thumbs = [];
@@ -137,6 +163,30 @@ export async function analyzeFootage(url, { quick = false, progress = () => {}, 
     const moments = findMoments(list, v.duration);
     return { thumbs, moments, seen: 5 };
   } finally { v.close(); }
+}
+/* Xem kỹ cả clip: 10 khung mỗi giây (clip dài thì thưa hơn), đo rung, nét, sáng, người. */
+async function analyzeDense(url, blob, duration, progress, signal) {
+  const margin = Math.min(0.1, duration / 6), step = Math.max(0.1, duration / 700), times = [], look = await peopleFinder();
+  for (let t = margin; t <= duration - margin + 1e-3; t += step) times.push(t);
+  const list = [], thumbs = [], shifts = [], history = [];
+  let g = null, last = null, face = null, seen = -9;
+  for await (const { t, source, width, height } of framesOf(url, blob, times, signal)) {
+    g ||= grabber(width, height);
+    const f = g.feature(source), p = g.profile(), i = list.length, before = history[0];
+    shifts.push(last ? frameShift(last, p) : [0, 0]);
+    last = p;
+    if (!thumbs.length || t - thumbs.at(-1).t >= Math.max(0.5, duration / 60) - 1e-6) thumbs.push({ t, url: g.thumb() });
+    if (look && t - seen >= 0.39) { face = await look(g.picture).catch(() => null); seen = t; if (face?.size) face.clear = g.faceClear(face); }
+    /* So với khung cách 0,2 giây để thang đo chuyển động giữ nguyên dù đọc dày hơn. */
+    const [dx, dy] = before ? globalShift(before.rgb, f.rgb, FRAME_W, FRAME_H) : [0, 0];
+    list.push({ t, sharp: g.sharp(), mean: f.mean, colour: f.colour, dx, dy, sig: signature(f.rgb), pop: pop(f.rgb), face, motion: before ? Math.min(1, pixelChange(before, f) / (0.03 + 0.18 * Math.min(0.5, step * 2))) : 0.3 });
+    history.push(f);
+    if (history.length > 2) history.shift();
+    if (i % 4 === 0) { progress(t / duration); await new Promise(r => setTimeout(r)); }
+  }
+  const steady = steadiness(shifts, step);
+  list.forEach((s, i) => { s.steady = steady[i]; });
+  return { thumbs, moments: findMoments(list.filter((_, i) => i % 2 === 0), duration), seen: 6 };
 }
 /* Soi từng khung quanh vài mốc của một clip. Trả về cho mỗi mốc danh sách {d, change, sharp}. */
 export async function closeLook(url, marks, signal, tick = () => {}) {
