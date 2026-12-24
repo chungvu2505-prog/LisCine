@@ -22,7 +22,7 @@ Mở ứng dụng: https://chungvu2505-prog.github.io/LisCine/
 ## 3D & VFX bằng lời (v89)
 
 - Gõ điều muốn có, ví dụ “khói bay lên từ tay” hay “chữ “An Yên” bằng vàng sau lưng người”. Máy đọc câu, tìm người trong cảnh, bám theo và dựng ngay trên thiết bị, 0đ.
-- 14 loại vật 3D, chữ 3D tiếng Việt, 24 hiệu ứng, 11 chất liệu; ảnh, logo và file `.glb` của bạn. Bật Gemini miễn phí thì tả vật bất kỳ.
+- 14 loại vật 3D, chữ 3D tiếng Việt, 25 hiệu ứng, 11 chất liệu; ảnh, logo và file `.glb` của bạn. Bật Gemini miễn phí thì tả vật bất kỳ.
 - Cách làm và giới hạn: [docs/3d-va-vfx.md](docs/3d-va-vfx.md).
 
 ## Chỉnh rồi bấm Áp dụng (v88)
