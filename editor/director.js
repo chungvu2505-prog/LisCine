@@ -127,7 +127,9 @@ export function cast(files, slots, { tell = 0.3, weights = {}, hints = [], pinne
   };
   const taken = [...pinned.values()].map(p => ({ id: p.fileId, from: p.sourceIn, to: p.sourceIn + (p.sourceOut - p.sourceIn || p.duration) })), top = slots.reduce((m, s, i) => (s.energy ?? 0) > (slots[m].energy ?? 0) ? i : m, 0), end = slots.length - 1;
   const options = slots.map((s, i) => {
-    const along = slots.length > 1 ? i / (slots.length - 1) : 0.5, hint = hints[i], every = windows(s.duration).map(w => {
+    /* Dựng theo kịch bản: phần này chỉ được lấy các clip thuộc cảnh đó. */
+    const open = windows(s.duration), own = s.only ? open.filter(w => s.only.has(w.f.id)) : open;
+    const along = slots.length > 1 ? i / (slots.length - 1) : 0.5, hint = hints[i], every = (own.length ? own : open).map(w => {
       const place = n > 1 ? order.get(w.f.id) / (n - 1) : 0.5;
       let v = rate(w.v, s, { place, along, tell, energetic, taste }) - (w.len < s.duration - 0.05 ? 0.6 * (1 - w.len / s.duration) : 0) - (w.f.duration > 3 && w.from + w.len > w.f.duration - 0.25 ? 0.2 : 0);
       if (hint && hint.fileId === w.f.id && hint.t >= w.from - 0.1 && hint.t <= w.from + w.len + 0.1) v += 1.1 - 0.5 * Math.abs((hint.t - w.from) / w.len - 0.45);

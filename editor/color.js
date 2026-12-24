@@ -127,6 +127,7 @@ export function gradeFunction(g) {
   /* Thích ứng ánh sáng gốc: độ sáng chỉ đi theo mẫu một phần và có giới hạn, nên không bị tối hay bệt. */
   const shift = styled ? clamp((ref.mean[0] - src.mean[0]) * 0.35, -7, 9) : 0;
   const wheels = Object.values(g.wheels).some(w => w.some(Boolean)) ? g.wheels : null;
+  const mix = g.mix ?? 1;
   return rgb => {
     let c = correct(rgb, g);
     if (styled || sat !== 1) {
@@ -143,7 +144,8 @@ export function gradeFunction(g) {
       const y = lum(...c), weight = { shadows: (1 - y) ** 2, mid: 4 * y * (1 - y) * 0.7, high: y * y };
       for (const zone in weight) { const [x, up, level] = wheels[zone], w = weight[zone]; if (!x && !up && !level) continue; const d = wheelRgb(x, up); c = c.map((v, i) => clamp(v + (d[i] * 0.22 + level * 0.18) * w)); }
     }
-    return c;
+    /* Độ đậm của lớp màu: pha giữa hình gốc và hình đã lên màu. */
+    return mix < 1 ? c.map((v, i) => rgb[i] + (v - rgb[i]) * mix) : c;
   };
 }
 /* Hướng trên vòng màu → độ lệch RGB có tổng độ sáng bằng 0. Phải là đỏ, xoay ngược chiều kim đồng hồ sang lục rồi lam. */
@@ -161,6 +163,13 @@ export function cubeText(lut, size, title) {
   const rows = [`TITLE "${title.replace(/["\r\n]/g, " ")}"`, "LUT_3D_SIZE " + size, "DOMAIN_MIN 0.0 0.0 0.0", "DOMAIN_MAX 1.0 1.0 1.0"];
   for (let i = 0; i < lut.length; i += 3) rows.push(lut[i].toFixed(6) + " " + lut[i + 1].toFixed(6) + " " + lut[i + 2].toFixed(6));
   return rows.join("\n") + "\n";
+}
+/* Gộp nhiều lớp màu thành một LUT: lớp sau nhận kết quả của lớp trước. */
+export function buildMerged(grades, size = 33) {
+  const list = grades.map(gradeFunction), out = new Float32Array(size ** 3 * 3), n = size - 1;
+  let i = 0;
+  for (let b = 0; b < size; b++) for (let gr = 0; gr < size; gr++) for (let r = 0; r < size; r++) { const c = list.reduce((x, f) => f(x), [r / n, gr / n, b / n]); for (let k = 0; k < 3; k++) out[i++] = clamp(c[k]); }
+  return out;
 }
 /* Hai cảnh "tương tự" khi thống kê màu gốc gần nhau. */
 export function similarity(a, b) {

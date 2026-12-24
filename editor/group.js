@@ -42,7 +42,7 @@ export function magnetise(old, clips, main, { link = true, keepOrder = false, fi
   const hosts = old.filter(c => c.trackId === main), moved = new Set();
   for (const c of clips) {
     const o = was.get(c.id);
-    if (c.trackId === main || fixed.has(c.trackId) || c.kind === "audio" && !c.sfx || !o || o.trackId !== c.trackId || Math.abs(o.start - c.start) > EPS) continue;
+    if (c.trackId === main || c.whole || fixed.has(c.trackId) || c.kind === "audio" && !c.sfx || !o || o.trackId !== c.trackId || Math.abs(o.start - c.start) > EPS) continue;
     const host = hosts.find(h => o.start >= h.start - EPS && o.start < endOf(h) - EPS), next = host && now.get(host.id);
     if (!next) continue;
     /* Cắt đầu cảnh thì phần hình bên dưới dịch sang trái, đoạn đi kèm dịch theo đúng hình đó. */

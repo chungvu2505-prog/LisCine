@@ -1,4 +1,4 @@
-import { test, expect, open, importFiles, clips, box, centre, near, light, toast, saved } from "./helpers.js";
+import { test, expect, open, importFiles, clips, box, centre, near, light, toast, saved, track } from "./helpers.js";
 const PX = 70, seconds = async (l, p) => (await l.evaluate((el, k) => parseFloat(el.style[k]), p)) / PX;
 const preview = page => page.evaluate(() => { const v = document.querySelector("video.editor-source[data-active]"); return v ? { src: v.src, time: v.currentTime } : { src: "", time: -1 }; });
 async function start(page, files) { await open(page); await importFiles(page, files); }
@@ -75,12 +75,12 @@ test("kéo thẳng xuống để đổi lớp, không nhầm loại lớp, khôn
   await start(page, ["clip-a.webm", "clip-b.webm"]);
   await page.locator("#editorAddTrack").click();
   const a = page.locator('[data-track="v1"] .clip'), b = page.locator('[data-track="v2"] .clip');
-  await drag(page, centre(await box(clips(page).nth(1))), 0, 59);
+  await drag(page, centre(await box(clips(page).nth(1))), 0, -50); // lớp hình phủ nằm trên lớp chính
   await expect(b).toHaveCount(1);
   near(await seconds(b, "left"), 4);
-  await drag(page, centre(await box(b)), 0, 59);
+  await drag(page, centre(await box(b)), 0, 100); // thả xuống lớp nhạc thì quay về chỗ cũ
   await expect(b).toHaveCount(1);
-  await drag(page, centre(await box(b)), -140, -59);
+  await drag(page, centre(await box(b)), -140, 50);
   await expect(a).toHaveCount(2);
   const spans = await a.evaluateAll(els => els.map(e => [parseFloat(e.style.left), parseFloat(e.style.left) + parseFloat(e.style.width)]).sort((x, y) => x[0] - y[0]));
   expect(spans[1][0]).toBeGreaterThanOrEqual(spans[0][1] - 0.5);
@@ -188,7 +188,7 @@ test.describe("cảm ứng", () => {
     await expect(second).toHaveClass(/selected/);
     const cdp = await page.context().newCDPSession(page), send = (type, x, y) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y }] });
     await send("touchStart", p.x, p.y);
-    for (let i = 1; i <= 6; i++) await send("touchMove", p.x, p.y + i * 10);
+    for (let i = 1; i <= 6; i++) await send("touchMove", p.x, p.y - i * 8);
     await send("touchEnd");
     await expect(page.locator('[data-track="v2"] .clip')).toHaveCount(1);
   });
@@ -303,15 +303,15 @@ test("thanh ký hiệu như CapCut: nam châm nối liền, chữ đi theo cản
   await page.locator("#editorAddText").click();
   await expect.poll(async () => (await row("t1"))[0]?.[0], { timeout: 8000 }).toBe(7);
   /* Xóa cảnh giữa: cảnh sau dồn lên, chữ đi theo. */
-  await clips(page).nth(1).click();
+  await track(page, "v1").nth(1).click();
   await page.locator("#editorDelete").click();
   await settled("v1", [[0, 4], [4, 6]]);
   expect((await row("t1"))[0][0]).toBe(5);
   /* Rút ngắn rồi kéo dài lại cảnh đầu. */
-  await drag(page, centre(await box(clips(page).first().locator(".right"))), -2 * PX);
+  await drag(page, centre(await box(track(page, "v1").first().locator(".right"))), -2 * PX);
   await settled("v1", [[0, 2], [2, 6]]);
-  await clips(page).first().click();
-  await drag(page, centre(await box(clips(page).first().locator(".right"))), 1.5 * PX);
+  await track(page, "v1").first().click();
+  await drag(page, centre(await box(track(page, "v1").first().locator(".right"))), 1.5 * PX);
   await settled("v1", [[0, 3.5], [3.5, 6]]);
   /* Cắt bỏ bên trái, bên phải đầu phát bằng nút. */
   await seekTo(page, 1);
@@ -346,7 +346,7 @@ test.describe("giữ tay", () => {
     const cdp = await page.context().newCDPSession(page), send = (type, x, y) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y }] });
     const finger = async (from, to, wait, mid = async () => {}) => { await send("touchStart", from.x, from.y); await page.waitForTimeout(wait); for (let i = 1; i <= 10 && to; i++) { await send("touchMove", from.x + (to.x - from.x) * i / 10, from.y + (to.y - from.y) * i / 10); await page.waitForTimeout(16); } await mid(); await send("touchEnd"); await page.waitForTimeout(120); };
     const starts = async () => ((await saved(page))?.clips || []).map(c => [c.name[5], Math.round(c.start * 10) / 10]).sort((a, b) => a[1] - b[1]), settled = v => expect.poll(starts, { timeout: 8000 }).toEqual(v), scroll = () => page.locator("#editorTimelineScroll").evaluate(e => e.scrollLeft), picked = page.locator(".clip.grouped"), menu = page.locator("#clipMenu");
-    const lane = await box(page.locator('[data-track="v1"] .lane')), empty = { x: lane.x + 7 * PX, y: lane.y + 50 * 3 + 20 };
+    const lane = await box(page.locator('[data-track="v1"] .lane')), empty = { x: lane.x + 7 * PX, y: lane.y + 50 + 20 };
     await settled([["a", 0], ["b", 4], ["c", 6]]);
     /* Giữ chỗ trống phía dưới rồi kéo lên: quét được hai cảnh, không cần bật chế độ nào. */
     await finger(empty, { x: lane.x + 5 * PX, y: lane.y + 25 }, 450, () => expect(page.locator(".sweep")).toBeVisible());

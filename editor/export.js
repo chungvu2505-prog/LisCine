@@ -5,7 +5,7 @@ import { ASPECTS } from "./preview.js";
 import { toWav } from "./music.js";
 import { meanRate, rateAt } from "./ramp.js";
 import { fontOf } from "./text.js";
-import { buildLut, cubeText } from "./color.js";
+import { buildLut, buildMerged, cubeText } from "./color.js";
 
 export function edl(clips, title, fps = 25) {
   const tc = t => { const f = Math.round(t * fps), s = Math.floor(f / fps); return [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60, f % fps].map(n => String(n).padStart(2, "0")).join(":"); };
@@ -32,6 +32,34 @@ export function initExport(api) {
   const keep = patch => { pick = { ...pick, ...patch }; try { localStorage.setItem(KEEP, JSON.stringify(pick)); } catch {} };
   const media = () => import("../vendor/mediabunny.min.js");
 
+  /* ---------- LUT ---------- */
+  let lutId = "";
+  const layersAt = t => state.tracks.filter(x => x.kind === "color" && !x.hidden).flatMap(x => state.clips.filter(c => c.trackId === x.id && c.grade && t >= c.start - 1e-3 && t < c.start + c.duration)), graded = () => visuals().filter(c => c.grade);
+  function lutChoices() {
+    const out = {}, c = api.getClip(state.selected), now = c && api.isVisual(c) ? c : api.topVisual(state.playhead);
+    for (const x of state.clips.filter(x => x.kind === "color" && x.grade).sort((a, b) => a.start - b.start)) out["layer:" + x.id] = "Lớp màu: " + x.name;
+    if (now?.grade) out["clip:" + now.id] = "Cảnh đang chọn: " + now.name;
+    if (now && layersAt(now.start + now.duration / 2).length && now.grade) out["final:" + now.id] = "Cảnh đang chọn, gộp cả lớp màu";
+    if (graded().length > 1) out.each = `Mỗi cảnh một LUT (${graded().length} file)`;
+    else if (graded().length && !out["clip:" + graded()[0].id]) out["clip:" + graded()[0].id] = "Cảnh: " + graded()[0].name;
+    return out;
+  }
+  const lutPick = () => { const all = lutChoices(); return all[lutId] ? lutId : Object.keys(all)[0] || ""; };
+  /* Tên file và tên bên trong bỏ dấu, để phần mềm nào cũng đọc được. */
+  const plain = t => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D");
+  function lutFiles(id, size = Number(pick.lutSize)) {
+    const [kind, key] = id.split(":"), make = (grades, label) => { const f = fileName(plain(label)); return new File([cubeText(buildMerged(grades, size), size, f)], `${f}.cube`, { type: "application/octet-stream" }); }, c = api.getClip(key), whole = x => [x.grade, ...layersAt(x.start + x.duration / 2).map(l => l.grade)];
+    if (kind === "each") return graded().map((x, i) => make(whole(x), `${name()} canh ${String(i + 1).padStart(2, "0")}`));
+    if (!c?.grade) return [];
+    return [make(kind === "final" ? whole(c) : [c.grade], `${name()} ${c.name.replace(/\.[^.]+$/, "")}`)];
+  }
+  async function saveLut(id) {
+    const files = id ? lutFiles(id) : [];
+    if (!files.length) { toast("Chưa có màu để lưu. Chọn một cảnh hoặc lớp màu đã chỉnh."); return; }
+    await store(files);
+    if (!onApple) toast(files.length > 1 ? `Đã lưu ${files.length} LUT.` : `Đã lưu ${files[0].name}.`);
+  }
+
   /* ---------- Hộp xuất ---------- */
   function render() {
     for (const u of urls) URL.revokeObjectURL(u);
@@ -47,10 +75,13 @@ export function initExport(api) {
       ${block("audio", "Âm thanh", select("sound", "Loại âm thanh", SOUNDS), none)}
       ${block("captions", "Phụ đề", select("caption", "Loại phụ đề", CAPTIONS) + `<p class="hint">${words} dòng chữ, mã UTF-8 nên không lỗi dấu tiếng Việt.</p>`, words ? "" : "Chưa có chữ trên dòng thời gian.")}
       ${block("still", "Ảnh khung hình đang xem", select("stillType", "Loại ảnh", { png: "PNG, nét nhất", jpg: "JPG, nhẹ" }), none)}
-      <details class="sub" id="exportMore"><summary>LUT, danh sách cắt, lịch quay</summary></details></div></div>
+      ${block("lut", "LUT màu (.cube) cho CapCut", row("Lấy màu của", `<select id="exportLut">${optionList(lutChoices(), lutPick())}</select>`) + select("lutSize", "Cỡ LUT", { 33: "33³, chuẩn", 17: "17³, nhẹ" }) + '<div class="row"><button type="button" class="btn" id="lutNow">Lưu riêng LUT</button></div><p class="hint">CapCut trên máy tính: Điều chỉnh → LUT → Nhập, chọn file .cube. Bản điện thoại và iPad thường chưa nhập được LUT.</p>', Object.keys(lutChoices()).length ? "" : "Chưa có màu nào. Chỉnh màu ở bước 3 hoặc thêm lớp màu trước.")}
+      <details class="sub" id="exportMore"><summary>LUT dạng khác, danh sách cắt, lịch quay</summary></details></div></div>
       <div class="ex-foot"><p id="exportSum" role="status"></p><button type="button" class="go" id="exportGo">Xuất</button></div>`;
     for (const s of body.querySelectorAll("select[data-key]")) s.addEventListener("change", () => { keep({ [s.dataset.key]: s.value }); if (s.dataset.key === "box" && !CONTAINERS[pick.box].codecs.includes(pick.codec)) keep({ codec: CONTAINERS[pick.box].codecs[0] }); check(); });
     for (const b of body.querySelectorAll("[data-on]")) b.addEventListener("change", () => { keep({ [b.dataset.on]: b.checked }); b.closest(".ex-block").querySelector(".ex-in").hidden = !b.checked; sum(); });
+    $("exportLut")?.addEventListener("change", e => { lutId = e.target.value; });
+    $("lutNow")?.addEventListener("click", () => saveLut(lutPick()));
     $("exportName").addEventListener("input", e => { title = e.target.value.trim(); sum(); });
     $("exportGo").addEventListener("click", run);
     $("exportGo").after(shut);
@@ -76,12 +107,12 @@ export function initExport(api) {
     menu.dataset.ok = good.length ? "1" : "";
     sum();
   }
-  const chosen = () => { const any = visuals().length > 0; return ["video", "gif", "audio", "captions", "still"].filter(k => pick[k] && (k === "captions" ? captions().length : any)); };
+  const chosen = () => { const any = visuals().length > 0; return ["video", "gif", "audio", "captions", "still", "lut"].filter(k => pick[k] && (k === "captions" ? captions().length : k === "lut" ? Object.keys(lutChoices()).length : any)); };
   function sum() {
     const list = chosen(), length = api.contentEnd(), { width, height, bitrate } = wantBits(), [gw, gh] = frameSize(scaleOf(pick.gifSize));
     const bytes = (list.includes("video") ? (bitrate + 192000) * length / 8 : 0) + (list.includes("gif") ? gw * gh * 0.32 * length * Number(pick.gifFps) : 0) + (list.includes("audio") ? length * { wav: 192000, mp3: 24000, m4a: 24000 }[pick.sound] : 0);
     if (!$("exportSum")) return;
-    const ext = { video: pick.box, gif: "gif", audio: pick.sound, captions: pick.caption, still: pick.stillType };
+    const ext = { video: pick.box, gif: "gif", audio: pick.sound, captions: pick.caption, still: pick.stillType, lut: "cube" };
     $("exportFile").textContent = list.length ? "Sẽ lưu thành: " + list.map(k => `${name()}.${ext[k]}`).join(", ") : "";
     $("exportSum").textContent = list.length ? `Thời lượng: ${lengthText(length)}${list.includes("video") ? ` | ${width}×${height}` : ""}${bytes ? ` | Khoảng ${megabytes(bytes)}` : ""}` : "Hãy chọn ít nhất một mục để xuất.";
     $("exportGo").disabled = !list.length;
@@ -192,7 +223,7 @@ export function initExport(api) {
   /* Giải mã thẳng từng file theo thứ tự thời gian, nhanh và chắc hơn nhiều so với tua thẻ video từng khung. */
   function reader(mb, times, most) {
     const inputs = new Map(), lanes = new Map(), wants = new Map();
-    for (const { t, c, old } of times) for (const x of [c, old]) if (x?.kind === "video") { if (!wants.has(x.id)) wants.set(x.id, []); wants.get(x.id).push(preview.sourceAt(x, t)); }
+    for (const { t, c, old, over } of times) for (const x of [c, old, ...over]) if (x?.kind === "video") { if (!wants.has(x.id)) wants.set(x.id, []); wants.get(x.id).push(preview.sourceAt(x, t)); }
     async function lane(c) {
       const file = api.getFile(c.fileId);
       if (!inputs.has(file.id)) inputs.set(file.id, (async () => {
@@ -206,8 +237,8 @@ export function initExport(api) {
       return { first, it: new mb.CanvasSink(track, { width: Math.max(2, Math.round(wide * k)), poolSize: 3 }).canvasesAtTimestamps(wants.get(c.id).map(s => s + first)) };
     }
     return {
-      async next(c, old) {
-        const now = [c, old].filter(x => x?.kind === "video");
+      async next(c, old, over) {
+        const now = [c, old, ...over].filter(x => x?.kind === "video");
         for (const [id, it] of lanes) if (!now.some(x => x.id === id)) { lanes.delete(id); preview.feed.delete(id); it?.it.return?.().catch?.(() => {}); }
         for (const x of now) {
           if (!lanes.has(x.id)) lanes.set(x.id, await lane(x).catch(() => null));
@@ -228,12 +259,12 @@ export function initExport(api) {
     preview.engine.view.limit = Math.max(1920, preview.canvas.width, preview.canvas.height);
     await Promise.all(captions().map(c => document.fonts.load(fontOf(c, 40), c.text).catch(() => {})));
     await begin();
-    const mb = await media(), total = Math.max(1, Math.round(api.contentEnd() * fps)), times = Array.from({ length: total }, (_, i) => { const t = i / fps, c = api.activeVisual(t); return { t, c, old: preview.leaving(c, t) }; }), read = reader(mb, times, Math.max(preview.canvas.width, preview.canvas.height) * 1.5), from = performance.now();
+    const mb = await media(), total = Math.max(1, Math.round(api.contentEnd() * fps)), times = Array.from({ length: total }, (_, i) => { const t = i / fps, c = api.activeVisual(t); return { t, c, old: preview.leaving(c, t), over: api.stackAt(t).slice(1) }; }), read = reader(mb, times, Math.max(preview.canvas.width, preview.canvas.height) * 1.5), from = performance.now();
     preview.jump();
     try {
-      for (const [i, { t, c, old }] of times.entries()) {
+      for (const [i, { t, c, old, over }] of times.entries()) {
         if (signal.aborted) throw new Error("Đã dừng");
-        if (!await read.next(c, old)) await preview.settle(c, t);
+        if (!await read.next(c, old, over)) await preview.settle(c, t);
         preview.draw(c, t, true);
         await take(t, i);
         if (i % 5 === 0) { const left = (performance.now() - from) / (i + 1) * (total - i) / 1000; bar(i / total); say(`${label} ${Math.round(i / total * 100)}%${i > 20 ? `, còn khoảng ${lengthText(left)}` : ""}`); await new Promise(r => setTimeout(r)); }
@@ -295,6 +326,7 @@ export function initExport(api) {
         let sound = null;
         if (jobs.includes("video") || jobs.includes("audio")) { say("Đang trộn âm thanh…"); sound = await mixAudio(api.contentEnd(), signal); }
         if (jobs.includes("still")) add(await stillFile(playhead), pick.stillType, pick.stillType === "png" ? "image/png" : "image/jpeg");
+        if (jobs.includes("lut")) { say("Đang tạo LUT…"); await new Promise(r => setTimeout(r)); made.push(...lutFiles(lutPick())); }
         if (jobs.includes("captions")) add(captionText(state.clips, pick.caption), pick.caption, CAPTIONS[pick.caption][1]);
         if (jobs.includes("audio")) { if (sound) { say("Đang ghi âm thanh…"); add(await soundFile(sound, pick.sound), pick.sound, SOUNDS[pick.sound][1]); } else problem = "Phim chưa có tiếng nên không có file âm thanh."; }
         if (jobs.includes("gif")) add(await gifFile(ui), "gif", "image/gif");
@@ -315,5 +347,5 @@ export function initExport(api) {
   $("exportOpen").addEventListener("click", () => { api.stopPlayback(); problem = ""; render(); dialog.showModal(); });
   shut.addEventListener("click", () => dialog.close());
   dialog.addEventListener("close", () => { for (const m of body.querySelectorAll("video, audio")) m.pause(); });
-  return { restore(files) { if (!results.length && files?.length) results = files; }, forget() { results = []; } };
+  return { saveLut, restore(files) { if (!results.length && files?.length) results = files; }, forget() { results = []; } };
 }

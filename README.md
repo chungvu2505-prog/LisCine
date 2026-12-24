@@ -19,6 +19,13 @@ Mở ứng dụng: https://chungvu2505-prog.github.io/LisCine/
 - iPad: nút lưu mở bảng Chia sẻ (Lưu vào Tệp, Lưu video). Máy tính: lưu về thư mục Tải về hoặc chọn nơi lưu. Bản vừa xuất được giữ lại trên máy cho tới lần xuất sau.
 - Bộ mã hóa AAC, MP3 và GIF chạy trong trình duyệt, giấy phép ở `vendor/`.
 
+## Các lớp và làm lại từng phần (v86)
+
+- Dòng thời gian xếp lớp: Chữ, Màu, Hiệu ứng, Hình, Nhạc, Tiếng động; chồng nhiều lớp cùng loại, có hình phủ.
+- Tự dựng: chọn phần cần làm rồi bấm Áp dụng. Có kịch bản thì video tự xếp theo cảnh.
+- Chép màu từ video mẫu riêng, vòng màu tới lui, xuất LUT `.cube` ngay trong hộp Xuất.
+- Cách làm: [docs/cac-lop-va-lam-lai-tung-phan.md](docs/cac-lop-va-lam-lai-tung-phan.md).
+
 ## Ổn định hình và nhạc phim (v85)
 
 - **Ổn định hình:** đo đường máy từng khung, làm mượt rồi crop vừa đủ để che mép. Ba mức ở thẻ Cảnh; dựng tự động có nút Chống rung.
