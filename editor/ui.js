@@ -9,7 +9,14 @@ const svg = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 export const ICONS = {
   lockOn: svg('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'), lockOff: svg('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.5-2"/>'),
   hideOff: svg('<path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/>'), hideOn: svg('<path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12ZM4 20 20 4"/>'),
-  muteOff: svg('<path d="M4 9v6h4l5 4V5L8 9H4ZM16 9a4 4 0 0 1 0 6"/>'), muteOn: svg('<path d="M4 9v6h4l5 4V5L8 9H4ZM16 9l5 6M21 9l-5 6"/>')
+  muteOff: svg('<path d="M4 9v6h4l5 4V5L8 9H4ZM16 9a4 4 0 0 1 0 6"/>'), muteOn: svg('<path d="M4 9v6h4l5 4V5L8 9H4ZM16 9l5 6M21 9l-5 6"/>'),
+  arrow: svg('<path d="M6 3l13 9.5-6 1.2L9.8 20Z"/>'), blade: svg('<circle cx="6" cy="6.5" r="2.7"/><circle cx="6" cy="17.5" r="2.7"/><path d="M8.3 8 20 17M8.3 16 20 7"/>'), sweep: svg('<rect x="3.5" y="3.5" width="17" height="17" rx="2" stroke-dasharray="3.2 2.8"/><path d="m8.5 12 2.6 2.6 4.6-5"/>'),
+  undo: svg('<path d="M8 4 4 8l4 4M4 8h10a5.5 5.5 0 0 1 0 11H8"/>'), redo: svg('<path d="m16 4 4 4-4 4M20 8H10a5.5 5.5 0 0 0 0 11h6"/>'),
+  split: svg('<path d="M4 5h4.5v14H4M20 5h-4.5v14H20M12 3v18"/>'), cutLeft: svg('<path d="M10 5H5v14h5" stroke-dasharray="2 2.6"/><path d="M20 5h-5v14h5M12.5 3v18"/>'), cutRight: svg('<path d="M14 5h5v14h-5" stroke-dasharray="2 2.6"/><path d="M4 5h5v14H4M11.5 3v18"/>'),
+  trash: svg('<path d="M4 6.5h16M9 6.5V4h6v2.5M6.5 6.5 7.5 20h9l1-13.5M10.5 10.5v5.5M13.5 10.5v5.5"/>'), ripple: svg('<path d="M3 6h5v12H3M21 6h-5v12h5M10 9l4 6M14 9l-4 6"/>'), copy: svg('<rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2"/><path d="M15.5 8.5V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7.5a2 2 0 0 0 2 2h2.5"/>'), flag: svg('<path d="M6 4h12v10.5L12 20l-6-5.5Z"/>'),
+  text: svg('<path d="M5 8V5h14v3M12 5v14M9 19h6"/>'), sound: svg('<path d="M3.5 10v4M7.7 6.5v11M12 3.5v17M16.3 7.5v9M20.5 10v4"/>'), layer: svg('<path d="m12 4 9 4.8-9 4.8-9-4.8ZM3 13.2 9 16.4M18 17.5h-6M15 14.5v6"/>'),
+  magnet: svg('<path d="M5 4h4.5v8a2.5 2.5 0 0 0 5 0V4H19v8a7 7 0 0 1-14 0ZM5 8h4.5M14.5 8H19"/>'), snap: svg('<path d="M12 3v18M3 12h5.5M6 9l3 3-3 3M21 12h-5.5M18 9l-3 3 3 3"/>'), link: svg('<path d="M10 8H7a4 4 0 0 0 0 8h3M14 8h3a4 4 0 0 1 0 8h-3M8.5 12h7"/>'),
+  fit: svg('<path d="M3 5v14M21 5v14M6.5 12h11M9.5 9l-3 3 3 3M14.5 9l3 3-3 3"/>'), minus: svg('<circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5M7.7 10.5h5.6"/>'), plus: svg('<circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5M7.7 10.5h5.6M10.5 7.7v5.6"/>')
 };
 let toastTimer = 0;
 export function toast(text) {

@@ -32,3 +32,31 @@ export function removeAndClose(clips, ids) {
   for (const c of clips) if (!ids.has(c.id)) out[c.id] = c.start - gone.filter(g => g.trackId === c.trackId && endOf(g) <= c.start + EPS).reduce((s, g) => s + g.duration, 0);
   return out;
 }
+/* Nam châm lớp chính: các cảnh của lớp chính luôn nối liền từ giây 0; chữ, tiếng động và hình phụ đi theo cảnh mà chúng nằm trên. Nhạc nền đứng yên.
+   old: các đoạn trước thao tác; keepOrder: giữ thứ tự cũ (khi kéo mép). Trả về {id: start} của những đoạn phải dời. */
+export function magnetise(old, clips, main, { link = true, keepOrder = false, fixed = new Set() } = {}) {
+  const was = new Map(old.map(c => [c.id, c])), at = c => keepOrder && was.get(c.id)?.trackId === main ? was.get(c.id).start : c.start, out = {}, now = new Map();
+  let t = 0;
+  for (const c of clips.filter(c => c.trackId === main).sort((a, b) => at(a) - at(b))) { now.set(c.id, { ...c, start: t }); if (Math.abs(c.start - t) > EPS) out[c.id] = t; t += c.duration; }
+  if (!link) return out;
+  const hosts = old.filter(c => c.trackId === main), moved = new Set();
+  for (const c of clips) {
+    const o = was.get(c.id);
+    if (c.trackId === main || fixed.has(c.trackId) || c.kind === "audio" && !c.sfx || !o || o.trackId !== c.trackId || Math.abs(o.start - c.start) > EPS) continue;
+    const host = hosts.find(h => o.start >= h.start - EPS && o.start < endOf(h) - EPS), next = host && now.get(host.id);
+    if (!next) continue;
+    /* Cắt đầu cảnh thì phần hình bên dưới dịch sang trái, đoạn đi kèm dịch theo đúng hình đó. */
+    const cut = ((next.sourceIn || 0) - (host.sourceIn || 0)) * host.duration / Math.max(EPS, (host.sourceOut || 0) - (host.sourceIn || 0) || host.duration);
+    const want = Math.max(next.start, Math.min(endOf(next) - 0.1, next.start + o.start - host.start - cut));
+    if (Math.abs(want - c.start) > EPS) { out[c.id] = want; moved.add(c.trackId); }
+  }
+  for (const id of moved) {
+    let end = 0;
+    for (const c of clips.filter(c => c.trackId === id).map(c => ({ id: c.id, was: c.start, start: out[c.id] ?? c.start, duration: c.duration })).sort((a, b) => a.start - b.start)) {
+      const start = Math.max(c.start, end - EPS > c.start ? end : c.start);
+      if (Math.abs(start - c.was) > EPS) out[c.id] = start; else delete out[c.id];
+      end = start + c.duration;
+    }
+  }
+  return out;
+}

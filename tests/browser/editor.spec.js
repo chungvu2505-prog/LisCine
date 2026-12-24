@@ -19,6 +19,7 @@ test("phát nối tiếp hai video kèm lớp âm thanh rồi dừng ở cuối"
 
 test("cắt đầu và cuối, mỗi lần chỉ một bước hoàn tác", async ({ page }) => {
   await start(page, ["clip-a.webm"]);
+  await page.locator("#magnetOn").click();
   const clip = clips(page).first();
   await drag(page, centre(await box(clip.locator(".right"))), -70);
   near(await seconds(clip, "width"), 3);
@@ -193,6 +194,7 @@ test.describe("cảm ứng", () => {
 test("quét chuột chọn nhiều cảnh, dời, nhân bản, xóa dồn, hoàn tác một bước", async ({ page }) => {
   await open(page);
   await importFiles(page, ["clip-a.webm", "clip-b.webm", "clip-c.webm"]); // 4s, 2s, 6s
+  await page.locator("#magnetOn").click();
   const lane = await box(page.locator('[data-track="v1"] .lane')), picked = page.locator(".clip.grouped"), starts = async () => (await saved(page)).clips.filter(c => c.kind === "video").map(c => Math.round(c.start * 10) / 10), settled = v => expect.poll(starts, { timeout: 8000 }).toEqual(v);
   const sweep = async (x1, x2) => { await page.mouse.move(lane.x + x1, lane.y + 57); await page.mouse.down(); await page.mouse.move(lane.x + (x1 + x2) / 2, lane.y + 30, { steps: 4 }); await page.mouse.move(lane.x + x2, lane.y + 20, { steps: 4 }); await expect(page.locator(".sweep")).toBeVisible(); await page.mouse.up(); await expect(page.locator(".sweep")).toHaveCount(0); };
   await sweep(300, 40);
@@ -288,4 +290,92 @@ test("chuột trên máy tính: dao cắt, menu chuột phải, lăn để phón
   await page.keyboard.down("Control"); await page.mouse.wheel(0, -100); await page.keyboard.up("Control");
   await expect.poll(async () => Number(await page.locator("#editorZoom").inputValue())).toBeGreaterThan(zoom);
   expect(Math.abs(await at() - x)).toBeLessThan(3);
+});
+
+test("thanh ký hiệu như CapCut: nam châm nối liền, chữ đi theo cảnh, kéo dài đẩy cảnh sau, cắt trái phải, dấu, tự hít", async ({ page }) => {
+  await start(page, ["clip-a.webm", "clip-b.webm", "clip-c.webm"]); // 4s, 2s, 6s
+  const row = async id => ((await saved(page))?.clips || []).filter(c => c.trackId === id).map(c => [Math.round(c.start * 10) / 10, Math.round(c.duration * 10) / 10]).sort((a, b) => a[0] - b[0]), settled = (id, v) => expect.poll(() => row(id), { timeout: 8000 }).toEqual(v);
+  /* Chỉ có ký hiệu, nhưng nút nào cũng có tên cho trình đọc màn hình. */
+  expect(await page.locator(".tl-tools button").evaluateAll(l => l.every(b => !b.textContent.trim() && b.querySelector("svg") && b.getAttribute("aria-label")))).toBe(true);
+  await seekTo(page, 7);
+  await page.locator("#editorAddText").click();
+  await expect.poll(async () => (await row("t1"))[0]?.[0], { timeout: 8000 }).toBe(7);
+  /* Xóa cảnh giữa: cảnh sau dồn lên, chữ đi theo. */
+  await clips(page).nth(1).click();
+  await page.locator("#editorDelete").click();
+  await settled("v1", [[0, 4], [4, 6]]);
+  expect((await row("t1"))[0][0]).toBe(5);
+  /* Rút ngắn rồi kéo dài lại cảnh đầu. */
+  await drag(page, centre(await box(clips(page).first().locator(".right"))), -2 * PX);
+  await settled("v1", [[0, 2], [2, 6]]);
+  await clips(page).first().click();
+  await drag(page, centre(await box(clips(page).first().locator(".right"))), 1.5 * PX);
+  await settled("v1", [[0, 3.5], [3.5, 6]]);
+  /* Cắt bỏ bên trái, bên phải đầu phát bằng nút. */
+  await seekTo(page, 1);
+  await page.locator("#cutLeft").click();
+  await settled("v1", [[0, 2.5], [2.5, 6]]);
+  await seekTo(page, 1.5);
+  await page.locator("#cutRight").click();
+  await settled("v1", [[0, 1.5], [1.5, 6]]);
+  await page.locator("#tlUndo").click();
+  await settled("v1", [[0, 2.5], [2.5, 6]]);
+  await page.locator("#tlRedo").click();
+  await settled("v1", [[0, 1.5], [1.5, 6]]);
+  /* Dấu: thêm, lưu, bỏ. */
+  await seekTo(page, 5);
+  await page.locator("#editorMark").click();
+  await expect(page.locator(".flag")).toHaveCount(1);
+  await expect.poll(async () => (await saved(page)).marks.length, { timeout: 8000 }).toBe(1);
+  await page.keyboard.press("m");
+  await expect(page.locator(".flag")).toHaveCount(0);
+  /* Công tắc được nhớ sau khi mở lại trang. */
+  await page.locator("#snapOn").click();
+  await expect(toast(page)).toContainText("Tự hít: tắt");
+  await page.reload();
+  await expect(page.locator("body[data-ready]")).toBeAttached();
+  await expect(page.locator("#snapOn")).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator("#magnetOn")).toHaveAttribute("aria-pressed", "true");
+});
+test.describe("giữ tay", () => {
+  test.use({ hasTouch: true });
+  test("cảm ứng như CapCut: vuốt là cuộn, giữ chỗ trống rồi kéo là quét, giữ cảnh rồi kéo là đổi chỗ, giữ rồi nhấc là bảng lệnh", async ({ page }) => {
+    await start(page, ["clip-a.webm", "clip-b.webm", "clip-c.webm"]); // 4s, 2s, 6s
+    const cdp = await page.context().newCDPSession(page), send = (type, x, y) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y }] });
+    const finger = async (from, to, wait, mid = async () => {}) => { await send("touchStart", from.x, from.y); await page.waitForTimeout(wait); for (let i = 1; i <= 10 && to; i++) { await send("touchMove", from.x + (to.x - from.x) * i / 10, from.y + (to.y - from.y) * i / 10); await page.waitForTimeout(16); } await mid(); await send("touchEnd"); await page.waitForTimeout(120); };
+    const starts = async () => ((await saved(page))?.clips || []).map(c => [c.name[5], Math.round(c.start * 10) / 10]).sort((a, b) => a[1] - b[1]), settled = v => expect.poll(starts, { timeout: 8000 }).toEqual(v), scroll = () => page.locator("#editorTimelineScroll").evaluate(e => e.scrollLeft), picked = page.locator(".clip.grouped"), menu = page.locator("#clipMenu");
+    const lane = await box(page.locator('[data-track="v1"] .lane')), empty = { x: lane.x + 7 * PX, y: lane.y + 59 * 3 + 25 };
+    await settled([["a", 0], ["b", 4], ["c", 6]]);
+    /* Giữ chỗ trống phía dưới rồi kéo lên: quét được hai cảnh, không cần bật chế độ nào. */
+    await finger(empty, { x: lane.x + 5 * PX, y: lane.y + 25 }, 450, () => expect(page.locator(".sweep")).toBeVisible());
+    await expect(picked).toHaveCount(2);
+    await expect(page.locator("#editorPick")).toHaveAttribute("aria-pressed", "false");
+    expect(await scroll()).toBe(0);
+    /* Nắm một cảnh trong nhóm, cả nhóm lên đầu phim. */
+    await finger({ x: lane.x + 5 * PX, y: lane.y + 30 }, { x: lane.x + 0.6 * PX, y: lane.y + 30 }, 30);
+    await settled([["b", 0], ["c", 2], ["a", 8]]);
+    await page.locator("#tlUndo").click();
+    await settled([["a", 0], ["b", 4], ["c", 6]]);
+    /* Chạm chỗ trống để bỏ chọn nhóm. */
+    await finger(empty, null, 30);
+    await expect(picked).toHaveCount(0);
+    /* Giữ cảnh chưa chọn rồi kéo: đổi chỗ ngay trong một lần chạm. */
+    await finger({ x: lane.x + 5 * PX, y: lane.y + 30 }, { x: lane.x + 0.7 * PX, y: lane.y + 30 }, 450);
+    await settled([["b", 0], ["a", 2], ["c", 6]]);
+    /* Giữ rồi nhấc: bảng lệnh; chọn nhiều cảnh. */
+    await finger({ x: lane.x + 9 * PX, y: lane.y + 30 }, null, 500);
+    await expect(menu).toBeVisible();
+    await menu.getByText("Chọn nhiều cảnh").tap();
+    await expect(page.locator("#editorPick")).toHaveAttribute("aria-pressed", "true");
+    await finger({ x: lane.x + 1 * PX, y: lane.y + 30 }, null, 30);
+    await expect(picked).toHaveCount(2);
+    await page.locator("#editorPick").tap();
+    /* Vuốt nhanh trên cảnh chưa chọn chỉ cuộn, không dời gì. */
+    await finger(empty, null, 30);
+    const before = await starts();
+    await page.locator("#editorZoom").evaluate(e => { e.value = 200; e.dispatchEvent(new Event("input", { bubbles: true })); });
+    await finger({ x: lane.x + 700, y: lane.y + 30 }, { x: lane.x + 200, y: lane.y + 30 }, 20);
+    expect(await scroll()).toBeGreaterThan(100);
+    expect(await starts()).toEqual(before);
+  });
 });
