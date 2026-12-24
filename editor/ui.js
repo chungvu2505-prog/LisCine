@@ -81,13 +81,36 @@ export function pickFiles(accept, multiple, onFiles) {
   input.onchange = () => { const files = [...input.files]; input.value = ""; if (files.length) onFiles(files); };
   input.click();
 }
-export function download(blob, name) {
+/* iPad, iPhone: Safari không cho trang web ghi thẳng vào máy, phải qua bảng Chia sẻ (có “Lưu vào Tệp”, “Lưu video”). */
+export const onApple = /iP(ad|hone|od)/.test(navigator.userAgent) || /Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1;
+export function dropFile(blob, name) {
   const a = document.createElement("a"), url = URL.createObjectURL(blob);
   a.href = url;
   a.download = name;
   document.body.append(a);
   a.click();
   a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 60000);
+  setTimeout(() => URL.revokeObjectURL(url), 600000);
+}
+const canShare = files => { try { return !!navigator.canShare?.({ files }); } catch { return false; } };
+/* Trả về "shared", "cancelled" hoặc "unable". */
+export async function shareFiles(files) {
+  if (!canShare(files)) return "unable";
+  try { await navigator.share({ files }); return "shared"; } catch (e) { return e.name === "AbortError" ? "cancelled" : "unable"; }
+}
+/* Lưu một tệp về máy theo cách hợp với thiết bị. */
+export async function download(blob, name) {
+  if (onApple) { const done = await shareFiles([new File([blob], name, { type: blob.type || "application/octet-stream" })]); if (done !== "unable") return; }
+  dropFile(blob, name);
+}
+/* Máy tính dùng Chrome, Edge: chọn đúng thư mục và tên tệp. */
+export const canPick = typeof window !== "undefined" && "showSaveFilePicker" in window;
+export async function saveAs(blob, name) {
+  let handle;
+  try { handle = await window.showSaveFilePicker({ suggestedName: name }); } catch (e) { if (e.name === "AbortError") return false; dropFile(blob, name); return true; }
+  const out = await handle.createWritable();
+  await out.write(blob);
+  await out.close();
+  return true;
 }
 export const fileName = s => (s || "LisCine").replace(/[^\p{L}\p{N} ._-]/gu, "").trim().slice(0, 60) || "LisCine";

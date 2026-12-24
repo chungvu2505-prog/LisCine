@@ -13,7 +13,7 @@ export function createPreview({ canvas, holder, state, getFile, getUrl, getTrack
   const out = canvas.getContext("2d"), ctx = layer.getContext("2d"), sx = snap.getContext("2d"), bx = below.getContext("2d"), ax = above.getContext("2d"), tx = tiny.getContext("2d");
   let active = null, under = null, clock = 0, shown = null, snapFor = null, scale = 1, aspect = "16:9";
   /* before: vị trí vạch Trước/Sau (0–1); null là tắt. raw: xem bản chưa chỉnh màu. */
-  const engine = createColorEngine(), view = { before: null, raw: false };
+  const engine = createColorEngine(), view = { before: null, raw: false }, feed = new Map();
   const pool = Array.from({ length: 4 }, () => {
     const el = document.createElement("video"), e = { el, fileId: null, clipId: null, pending: null, used: 0, primed: false };
     Object.assign(el, { playsInline: true, preload: "auto", muted: true });
@@ -136,9 +136,9 @@ export function createPreview({ canvas, holder, state, getFile, getUrl, getTrack
     return { zoom: 1 };
   }
   function fit(target, c, t) {
-    const video = c.kind !== "image", source = video ? (active?.clipId === c.id ? active.el : under?.clipId === c.id ? under.el : null) : image(c);
+    const video = c.kind !== "image", fed = feed.get(c.id), source = fed || (video ? (active?.clipId === c.id ? active.el : under?.clipId === c.id ? under.el : null) : image(c));
     if (!source) return false;
-    const w = video ? source.videoWidth : source.naturalWidth, h = video ? source.videoHeight : source.naturalHeight;
+    const w = fed ? fed.width : video ? source.videoWidth : source.naturalWidth, h = fed ? fed.height : video ? source.videoHeight : source.naturalHeight;
     if (!w) return false;
     const W = canvas.width, H = canvas.height, m = motion(c, t), pose = poseAt(c, t - c.start), k = (c.fit === "cover" ? Math.max : Math.min)(W / w, H / h) * m.zoom * pose.zoom;
     const at = [-w * k / 2, -h * k / 2, w * k, h * k], lut = view.raw ? null : lutOf(c), split = view.before !== null && lut;
@@ -262,7 +262,8 @@ export function createPreview({ canvas, holder, state, getFile, getUrl, getTrack
     shown = snapFor = null;
   }
   return {
-    show, draw, preload, setAspect, view, engine, canvas, layer, active: () => active, scaleTo: by => setAspect(aspect, by),
+    /* feed: khung hình giải mã sẵn khi xuất video, thay cho thẻ video. */
+    feed, leaving, sourceAt, show, draw, preload, setAspect, view, engine, canvas, layer, active: () => active, scaleTo: by => setAspect(aspect, by),
     /* Chờ đúng khung hình tại t sẵn sàng, dùng khi xuất video hoặc lấy mẫu màu. */
     async settle(c, t, limit = 8000) {
       const until = performance.now() + limit;
