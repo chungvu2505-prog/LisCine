@@ -38,9 +38,7 @@ export function initSongs(api) {
     for (const [id, key] of [["musicSpace", "space"], ["musicTight", "tight"]]) { const r = $(id), paint = () => r.style.setProperty("--fill", r.value + "%"); paint(); r.addEventListener("input", () => { paint(); set({ [key]: Number(r.value) }); }); }
     $("musicMake").addEventListener("click", make);
     renderTakes();
-    paintButton();
   }
-  function paintButton() { const b = $("autoSongStyle"); if (b) { const c = conf(); b.textContent = "♪ " + (GENRES[c.genre] ? (c.style || GENRES[c.genre].name) : "Chọn thể loại và phong cách nhạc"); } }
   function renderTakes() {
     const host = $("musicTakes");
     if (!host) return;
@@ -121,5 +119,5 @@ export function initSongs(api) {
   dialog.addEventListener("close", () => { work?.abort(); clear(); });
   $("musicClose").addEventListener("click", () => dialog.close());
   $("editorSong").addEventListener("click", open);
-  return { open, conf, produce, entry, paintButton, guess };
+  return { open, conf, choose: set, produce, entry, guess };
 }

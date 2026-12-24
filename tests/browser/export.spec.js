@@ -15,11 +15,13 @@ test("xuất nhiều định dạng cùng lúc, đúng loại file, còn lại s
   await page.locator('[data-key="gifSize"]').selectOption("240");
   await page.locator('[data-key="sound"]').selectOption("mp3");
   await expect(page.locator("#exportSum")).toContainText("Khoảng");
+  await page.locator("#exportName").fill("Tram huong / ban 2");
+  await expect(page.locator("#exportFile")).toContainText("Tram huong  ban 2.webm");
   await page.locator("#exportGo").click();
   await expect(page.locator(".ex-file")).toHaveCount(5, { timeout: 120000 });
   await expect(page.locator("#exportResults .notice-inline")).toHaveCount(0);
   const heads = {};
-  for (let i = 0; i < 5; i++) { const item = page.locator(".ex-file").nth(i), [d] = await Promise.all([page.waitForEvent("download"), item.locator(".go").click()]); heads[d.suggestedFilename().split(".").pop()] = fs.readFileSync(await d.path()); }
+  for (let i = 0; i < 5; i++) { const item = page.locator(".ex-file").nth(i), [d] = await Promise.all([page.waitForEvent("download"), item.locator(".go").click()]); expect(d.suggestedFilename()).toMatch(/^Tram huong +ban 2\./); heads[d.suggestedFilename().split(".").pop()] = fs.readFileSync(await d.path()); }
   expect(Object.keys(heads).sort()).toEqual(["gif", "mp3", "png", "srt", "webm"]);
   expect(heads.webm.subarray(0, 4).toString("hex")).toBe("1a45dfa3");
   expect(heads.gif.subarray(0, 6).toString()).toBe("GIF89a");

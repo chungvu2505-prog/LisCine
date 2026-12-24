@@ -48,6 +48,7 @@ const SCHEMA = {
   type: "OBJECT",
   properties: {
     style: { type: "OBJECT", properties: { name: str, summary: str, mood: pick(Object.keys(MOODS)) }, required: ["name", "summary", "mood"] },
+    story: { type: "OBJECT", properties: { logline: str, parts: { type: "ARRAY", items: { type: "OBJECT", properties: { name: str, idea: str }, required: ["name", "idea"] } } }, required: ["logline", "parts"] },
     sampleTransitions: { type: "ARRAY", items: { type: "OBJECT", properties: { cut: int, type: pick(Object.keys(TRANSITIONS)) }, required: ["cut", "type"] } },
     sampleEffects: { type: "ARRAY", items: { type: "OBJECT", properties: { scene: int, type: pick(Object.keys(EFFECTS)) }, required: ["scene", "type"] } },
     footageLabels: { type: "ARRAY", items: { type: "OBJECT", properties: { clip: int, labels: { type: "ARRAY", items: str } }, required: ["clip", "labels"] } },
@@ -55,7 +56,7 @@ const SCHEMA = {
     texts: { type: "ARRAY", items: { type: "OBJECT", properties: { from: int, to: int, text: str, role: pick(ROLES), position: pick(["top", "center", "bottom"]) }, required: ["from", "to", "text", "role", "position"] } },
     feelings: { type: "ARRAY", items: { type: "OBJECT", properties: { frame: str, feel: num, keep: { type: "BOOLEAN" }, why: str }, required: ["frame", "feel", "keep"] } }
   },
-  required: ["style", "sampleTransitions", "sampleEffects", "footageLabels", "slots", "texts", "feelings"]
+  required: ["style", "story", "sampleTransitions", "sampleEffects", "footageLabels", "slots", "texts", "feelings"]
 };
 function instructions({ scenes, bpm, slotCount, frames, note, type, sample, wantText, lines, ramp, sfx, recipe }) {
   const style = STYLES[type], goal = {
@@ -71,6 +72,7 @@ ${recipe ? `PHONG CÁCH CẮT phải theo: ${recipe}\n` : ""}${wantText ? "Chữ
 ${note ? "Yêu cầu của người dùng: " + note + "\n" : ""}Hãy trả về JSON:
 - style: tên phong cách ngắn, tóm tắt 1–2 câu tiếng Việt về cách dựng, và không khí nhạc hợp nhất.
 - sampleTransitions, sampleEffects: ${sample ? "chuyển cảnh (cut là số cảnh, từ 2) và hiệu ứng (zoom = phóng chậm, out = thu chậm, pulse = giật theo nhịp, shake = rung máy, rgb = tách màu, grain = hạt phim) nhìn thấy rõ ở mẫu. Không chắc thì ghi none." : "đề xuất cho các ô, chỉ ở chỗ thật sự giúp cảm xúc hoặc chuyển ý."}
+- story: kịch bản tự viết từ những gì thật sự có trong hình. logline là một câu kể câu chuyện. parts giữ nguyên tên và thứ tự các phần của khung dự kiến, idea nói cụ thể người xem thấy gì và cảm gì ở phần đó.
 - footageLabels: mỗi clip của người dùng 2 đến 5 nhãn tiếng Việt ngắn về người, vật, bối cảnh, cỡ cảnh.
 - feelings: chấm từng khung của người dùng: feel từ 0 đến 10 theo sức gợi cảm xúc (nét mặt, hành động, ánh sáng, bố cục); keep = false khi khung thừa: lặp ý, không có gì diễn ra, chuẩn bị máy, người chưa sẵn sàng, mờ hỏng. why nói ngắn gọn lý do.
 - slots: đúng ${slotCount} mục, slot từ 1. Người dùng chưa có kịch bản nên bạn tự quyết cảnh nào trước, cảnh nào sau, không theo thứ tự clip: mở bằng khung bắt mắt nhất, giới thiệu người và nơi chốn, xen người với chi tiết họ đang nhìn hoặc đang làm, để dành khung đắt nhất cho cao trào, kết bằng khung lắng lại như ánh mắt nhìn vào ống kính. Chọn frame hợp vai trò của ô và thành một câu chuyện liền mạch theo nội dung thật. Không lặp khung khi còn khung khác, không dùng khung keep = false. factor 0.5 đến 2 để giữ lâu hơn hoặc ngắn hơn. ramp là uốn tốc độ (${RAMP_KEYS.map(k => `${k} = ${RAMPS[k][0]}`).join(", ")}): ${ramp ? "chỉ dùng khi có hành động rõ và frame là đúng đỉnh hành động đó" : "luôn ghi none"}. sfx là tiếng động vào đúng đầu ô (${SFX_KEYS.map(k => k === "none" ? k : `${k} = ${SFX[k]}`).join(", ")}): ${sfx ? "tiết chế, chỉ khi có lý do" : "luôn ghi none"}. reason: vì sao cảnh này đúng cảm xúc ở đây.
@@ -101,6 +103,7 @@ export function sanitize(raw, { sceneCount, slotCount, frames }) {
   }
   return {
     style: { name: clean(raw?.style?.name, 60), summary: clean(raw?.style?.summary, 300), mood: raw?.style?.mood in MOODS ? raw.style.mood : "" },
+    story: { logline: clean(raw?.story?.logline, 240), parts: list(raw?.story?.parts).map(p => ({ name: clean(p?.name, 60), idea: clean(p?.idea, 200) })).filter(p => p.name && p.idea).slice(0, 8) },
     order, factors, transitions, effects, labels, texts, ramps, sounds, feelings: [...feelings.values()]
   };
 }

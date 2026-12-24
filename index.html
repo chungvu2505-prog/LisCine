@@ -74,7 +74,7 @@
   <label class="field"><span>Mã API Gemini (chỉ lưu trên thiết bị này)</span><input type="password" id="aiKey" autocomplete="off" placeholder="Dán mã vào đây"></label>
   <div class="row"><a class="btn" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Lấy mã miễn phí ↗</a><button type="button" class="btn" id="aiTest">Thử kết nối</button><button class="go">Xong</button></div><p id="aiState" role="status"></p></form></dialog>
 <dialog id="musicDialog"><h2>♪ Nhạc nền theo bản dựng</h2><div id="musicBody"></div><div class="row end"><button type="button" class="btn" id="musicClose">Đóng</button></div></dialog>
-<dialog id="exportDialog"><h2>Xuất dự án</h2><div id="exportBody"></div><div class="row end"><button type="button" class="btn" id="exportClose">Đóng</button></div></dialog>
+<dialog id="exportDialog"><h2 tabindex="-1" autofocus>Xuất dự án</h2><div id="exportBody"></div><div class="row end"><button type="button" class="btn" id="exportClose">Đóng</button></div></dialog>
 <script type="module" src="editor-workspace.js"></script>
 <script>if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});</script>
 </body></html>

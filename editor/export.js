@@ -21,7 +21,8 @@ export function edl(clips, title, fps = 25) {
 }
 const KEEP = "liscine-export", labels = map => Object.fromEntries(Object.entries(map).map(([k, v]) => [k, Array.isArray(v) ? v[0] : v.name || v]));
 export function initExport(api) {
-  const { state, grade, prep, preview } = api, dialog = $("exportDialog"), body = $("exportBody"), shut = $("exportClose"), name = () => fileName($("projectName").value);
+  const { state, grade, prep, preview } = api, dialog = $("exportDialog"), body = $("exportBody"), shut = $("exportClose"), name = () => fileName(title || $("projectName").value);
+  let title = "";
   const visuals = () => state.clips.filter(api.isVisual).sort((a, b) => a.start - b.start), captions = () => state.clips.filter(c => c.kind === "text" && c.text?.trim());
   let pick = cleanChoice((() => { try { return JSON.parse(localStorage.getItem(KEEP)); } catch { return null; } })()), results = [], problem = "", urls = [], checking = 0;
   const button = (text, fn, cls = "btn", off = false) => { const b = el(`<button type="button" class="${cls}">${esc(text)}</button>`); b.disabled = off; b.addEventListener("click", fn); return b; };
@@ -40,6 +41,7 @@ export function initExport(api) {
     const block = (key, title, inner, off = "") => `<section class="ex-block"><label class="check"><input type="checkbox" data-on="${key}"${pick[key] && !off ? " checked" : ""}${off ? " disabled" : ""}><b>${title}</b></label>${off ? `<p class="hint">${off}</p>` : `<div class="ex-in"${pick[key] ? "" : " hidden"}>${inner}</div>`}</section>`;
     const none = any ? "" : "Chưa có cảnh trên dòng thời gian.";
     body.innerHTML = `<div id="exportResults"></div><div class="ex"><div class="ex-look"><canvas id="exportLook" width="2" height="2" aria-label="Khung hình đang xem"></canvas></div><div class="ex-list">
+      <label class="ex-row ex-title"><span>Tên file</span><input id="exportName" type="text" maxlength="60" autocomplete="off" spellcheck="false" value="${esc(name())}"></label><p class="hint" id="exportFile"></p>
       ${block("video", "Video", select("size", "Độ phân giải", SIZES) + select("quality", "Tốc độ bit", QUALITY) + select("codec", "Bộ mã hóa", CODECS) + select("box", "Định dạng", CONTAINERS) + select("fps", "Số khung hình", { 24: "24fps", 25: "25fps", 30: "30fps", 50: "50fps", 60: "60fps" }) + '<p class="hint" id="exportFit"></p>' + row("Không gian màu", "<output>Rec. 709 SDR</output>"), none)}
       ${block("gif", "Ảnh động GIF", select("gifSize", "Cỡ GIF", { 240: "240P", 320: "320P", 480: "480P" }) + select("gifFps", "Khung GIF", { 8: "8fps", 12: "12fps", 15: "15fps" }) + '<p class="hint">GIF không có tiếng và nặng hơn video, hợp với đoạn dưới 10 giây.</p>', none)}
       ${block("audio", "Âm thanh", select("sound", "Loại âm thanh", SOUNDS), none)}
@@ -49,6 +51,7 @@ export function initExport(api) {
       <div class="ex-foot"><p id="exportSum" role="status"></p><button type="button" class="go" id="exportGo">Xuất</button></div>`;
     for (const s of body.querySelectorAll("select[data-key]")) s.addEventListener("change", () => { keep({ [s.dataset.key]: s.value }); if (s.dataset.key === "box" && !CONTAINERS[pick.box].codecs.includes(pick.codec)) keep({ codec: CONTAINERS[pick.box].codecs[0] }); check(); });
     for (const b of body.querySelectorAll("[data-on]")) b.addEventListener("change", () => { keep({ [b.dataset.on]: b.checked }); b.closest(".ex-block").querySelector(".ex-in").hidden = !b.checked; sum(); });
+    $("exportName").addEventListener("input", e => { title = e.target.value.trim(); sum(); });
     $("exportGo").addEventListener("click", run);
     $("exportGo").after(shut);
     const look = $("exportLook"), src = preview.canvas;
@@ -78,6 +81,8 @@ export function initExport(api) {
     const list = chosen(), length = api.contentEnd(), { width, height, bitrate } = wantBits(), [gw, gh] = frameSize(scaleOf(pick.gifSize));
     const bytes = (list.includes("video") ? (bitrate + 192000) * length / 8 : 0) + (list.includes("gif") ? gw * gh * 0.32 * length * Number(pick.gifFps) : 0) + (list.includes("audio") ? length * { wav: 192000, mp3: 24000, m4a: 24000 }[pick.sound] : 0);
     if (!$("exportSum")) return;
+    const ext = { video: pick.box, gif: "gif", audio: pick.sound, captions: pick.caption, still: pick.stillType };
+    $("exportFile").textContent = list.length ? "Sẽ lưu thành: " + list.map(k => `${name()}.${ext[k]}`).join(", ") : "";
     $("exportSum").textContent = list.length ? `Thời lượng: ${lengthText(length)}${list.includes("video") ? ` | ${width}×${height}` : ""}${bytes ? ` | Khoảng ${megabytes(bytes)}` : ""}` : "Hãy chọn ít nhất một mục để xuất.";
     $("exportGo").disabled = !list.length;
   }
@@ -278,7 +283,7 @@ export function initExport(api) {
     return new Promise((ok, no) => preview.canvas.toBlob(b => b ? ok(b) : no(new Error("Không tạo được ảnh.")), pick.stillType === "png" ? "image/png" : "image/jpeg", 0.93));
   }
   async function run() {
-    const jobs = chosen(), playhead = state.playhead, title = name(), made = [], add = (data, ext, type) => made.push(new File([data], `${title}.${ext}`, { type }));
+    const jobs = chosen(), playhead = state.playhead, called = name(), made = [], add = (data, ext, type) => made.push(new File([data], `${called}.${ext}`, { type }));
     if (!jobs.length || state.busy) return;
     problem = "";
     dialog.close();

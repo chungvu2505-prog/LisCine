@@ -31,11 +31,12 @@ export function findMoments(samples, duration) {
     const near = samples.slice(Math.max(0, i - 2), i + 3);
     let flips = 0;
     for (let k = 1; k < near.length; k++) if (near[k].dx * near[k - 1].dx < 0 || near[k].dy * near[k - 1].dy < 0) flips++;
-    const edge = Math.min(s.t, duration - s.t) < 0.45 && duration > 2.5 && s.motion > Math.max(0.35, move * 1.8);
-    const bad = s.mean < 0.05 ? "quá tối" : s.mean > 0.95 ? "cháy sáng" : sharp > 3 && s.sharp < sharp * 0.42 ? "mờ, mất nét" : step < 0.6 && flips >= 3 ? "rung máy" : edge ? "đầu cuối thừa" : still > 3 ? "đứng yên kéo dài" : "";
+    /* Cú máy có chủ ý không bị coi là rung hay là đoạn thừa, dù khung hình đổi nhiều. */
+    const moving = ["left", "right", "up", "down", "in", "out"].includes(s.cam), edge = !moving && Math.min(s.t, duration - s.t) < 0.45 && duration > 2.5 && s.motion > Math.max(0.35, move * 1.8), shaky = s.cam ? s.cam === "shake" : step < 0.6 && flips >= 3;
+    const bad = s.mean < 0.05 ? "quá tối" : s.mean > 0.95 ? "cháy sáng" : sharp > 3 && s.sharp < sharp * 0.42 ? "mờ, mất nét" : shaky ? "rung máy" : edge ? "đầu cuối thừa" : still > 3 ? "đứng yên kéo dài" : "";
     const prev = samples[i - 1]?.motion ?? s.motion, next = samples[i + 1]?.motion ?? s.motion, peak = s.motion > prev && s.motion >= next && s.motion > move * 1.25;
     const score = clamp(0.42 * s.sharp / top + 0.22 * Math.max(0, 1 - Math.abs(s.mean - 0.45) * 1.8) + 0.12 * Math.min(1, s.colour * 2) + 0.14 * s.motion + (peak ? 0.1 : 0), 0, 1);
-    return { t: s.t, motion: s.motion, score, rise: samples[i - 1] && samples[i - 1].mean < 0.05 ? 0 : Math.max(0, s.motion - prev), dir: s.dx || 0, sig: s.sig, crisp: Math.round(clamp(s.sharp / Math.max(1, sharp), 0, 1) * 100) / 100, ...(s.pop !== undefined && { pop: Math.round(s.pop * 100) / 100 }), ...(s.steady !== undefined && { steady: Math.round(s.steady * 100) / 100, light: Math.round(s.mean * 100) / 100, sharp: Math.round(s.sharp * 10) / 10 }), ...(s.face && { face: s.face }), ...(peak && { peak: true }), ...(bad && { bad }) };
+    return { t: s.t, motion: s.motion, score, rise: samples[i - 1] && samples[i - 1].mean < 0.05 ? 0 : Math.max(0, s.motion - prev), dir: s.dx || 0, sig: s.sig, crisp: Math.round(clamp(s.sharp / Math.max(1, sharp), 0, 1) * 100) / 100, ...(s.pop !== undefined && { pop: Math.round(s.pop * 100) / 100 }), ...(s.steady !== undefined && { steady: Math.round(s.steady * 100) / 100, light: Math.round(s.mean * 100) / 100, ...(s.spread !== undefined && { spread: Math.round(s.spread * 100) / 100 }), ...(s.cam && { cam: s.cam, go: Math.round(s.go) }), sharp: Math.round(s.sharp * 10) / 10 }), ...(s.face && { face: s.face }), ...(peak && { peak: true }), ...(bad && { bad }) };
   });
 }
 /* Tổng kết phần thừa để báo cho người dùng. */
