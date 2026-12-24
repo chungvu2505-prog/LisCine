@@ -19,6 +19,7 @@ test("phát nối tiếp hai video kèm lớp âm thanh rồi dừng ở cuối"
 
 test("cắt đầu và cuối, mỗi lần chỉ một bước hoàn tác", async ({ page }) => {
   await start(page, ["clip-a.webm"]);
+  await page.locator("#magnetOn").click();
   const clip = clips(page).first();
   await drag(page, centre(await box(clip.locator(".right"))), -70);
   near(await seconds(clip, "width"), 3);
@@ -193,6 +194,7 @@ test.describe("cảm ứng", () => {
 test("quét chuột chọn nhiều cảnh, dời, nhân bản, xóa dồn, hoàn tác một bước", async ({ page }) => {
   await open(page);
   await importFiles(page, ["clip-a.webm", "clip-b.webm", "clip-c.webm"]); // 4s, 2s, 6s
+  await page.locator("#magnetOn").click();
   const lane = await box(page.locator('[data-track="v1"] .lane')), picked = page.locator(".clip.grouped"), starts = async () => (await saved(page)).clips.filter(c => c.kind === "video").map(c => Math.round(c.start * 10) / 10), settled = v => expect.poll(starts, { timeout: 8000 }).toEqual(v);
   const sweep = async (x1, x2) => { await page.mouse.move(lane.x + x1, lane.y + 57); await page.mouse.down(); await page.mouse.move(lane.x + (x1 + x2) / 2, lane.y + 30, { steps: 4 }); await page.mouse.move(lane.x + x2, lane.y + 20, { steps: 4 }); await expect(page.locator(".sweep")).toBeVisible(); await page.mouse.up(); await expect(page.locator(".sweep")).toHaveCount(0); };
   await sweep(300, 40);
@@ -288,4 +290,50 @@ test("chuột trên máy tính: dao cắt, menu chuột phải, lăn để phón
   await page.keyboard.down("Control"); await page.mouse.wheel(0, -100); await page.keyboard.up("Control");
   await expect.poll(async () => Number(await page.locator("#editorZoom").inputValue())).toBeGreaterThan(zoom);
   expect(Math.abs(await at() - x)).toBeLessThan(3);
+});
+
+test("thanh ký hiệu như CapCut: nam châm nối liền, chữ đi theo cảnh, kéo dài đẩy cảnh sau, cắt trái phải, dấu, tự hít", async ({ page }) => {
+  await start(page, ["clip-a.webm", "clip-b.webm", "clip-c.webm"]); // 4s, 2s, 6s
+  const row = async id => ((await saved(page))?.clips || []).filter(c => c.trackId === id).map(c => [Math.round(c.start * 10) / 10, Math.round(c.duration * 10) / 10]).sort((a, b) => a[0] - b[0]), settled = (id, v) => expect.poll(() => row(id), { timeout: 8000 }).toEqual(v);
+  /* Chỉ có ký hiệu, nhưng nút nào cũng có tên cho trình đọc màn hình. */
+  expect(await page.locator(".tl-tools button").evaluateAll(l => l.every(b => !b.textContent.trim() && b.querySelector("svg") && b.getAttribute("aria-label")))).toBe(true);
+  await seekTo(page, 7);
+  await page.locator("#editorAddText").click();
+  await expect.poll(async () => (await row("t1"))[0]?.[0], { timeout: 8000 }).toBe(7);
+  /* Xóa cảnh giữa: cảnh sau dồn lên, chữ đi theo. */
+  await clips(page).nth(1).click();
+  await page.locator("#editorDelete").click();
+  await settled("v1", [[0, 4], [4, 6]]);
+  expect((await row("t1"))[0][0]).toBe(5);
+  /* Rút ngắn rồi kéo dài lại cảnh đầu. */
+  await drag(page, centre(await box(clips(page).first().locator(".right"))), -2 * PX);
+  await settled("v1", [[0, 2], [2, 6]]);
+  await clips(page).first().click();
+  await drag(page, centre(await box(clips(page).first().locator(".right"))), 1.5 * PX);
+  await settled("v1", [[0, 3.5], [3.5, 6]]);
+  /* Cắt bỏ bên trái, bên phải đầu phát bằng nút. */
+  await seekTo(page, 1);
+  await page.locator("#cutLeft").click();
+  await settled("v1", [[0, 2.5], [2.5, 6]]);
+  await seekTo(page, 1.5);
+  await page.locator("#cutRight").click();
+  await settled("v1", [[0, 1.5], [1.5, 6]]);
+  await page.locator("#tlUndo").click();
+  await settled("v1", [[0, 2.5], [2.5, 6]]);
+  await page.locator("#tlRedo").click();
+  await settled("v1", [[0, 1.5], [1.5, 6]]);
+  /* Dấu: thêm, lưu, bỏ. */
+  await seekTo(page, 5);
+  await page.locator("#editorMark").click();
+  await expect(page.locator(".flag")).toHaveCount(1);
+  await expect.poll(async () => (await saved(page)).marks.length, { timeout: 8000 }).toBe(1);
+  await page.keyboard.press("m");
+  await expect(page.locator(".flag")).toHaveCount(0);
+  /* Công tắc được nhớ sau khi mở lại trang. */
+  await page.locator("#snapOn").click();
+  await expect(toast(page)).toContainText("Tự hít: tắt");
+  await page.reload();
+  await expect(page.locator("body[data-ready]")).toBeAttached();
+  await expect(page.locator("#snapOn")).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator("#magnetOn")).toHaveAttribute("aria-pressed", "true");
 });

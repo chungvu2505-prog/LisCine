@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { bestParts, hookOf, keepBest } from "../editor/best.js";
 import { describe } from "../editor/scenes.js";
 import { frameShift, steadiness } from "../editor/analysis.js";
-import { touched, fitShift, insertGroup, removeAndClose } from "../editor/group.js";
+import { touched, fitShift, insertGroup, removeAndClose, magnetise } from "../editor/group.js";
 const clip = (id, seconds, f, tone = 0.3) => ({ id, duration: seconds, moments: Array.from({ length: Math.floor((seconds - 0.2) / 0.2) }, (_, i) => { const t = 0.1 + i * 0.2; return { t, motion: 0.4, score: 0.6, crisp: 1, steady: 0.8, light: 0.4, pop: 0.3, dir: 0, sig: Array(18).fill(tone), face: { v: 0.1 }, ...f(t) }; }) });
 const inside = (r, t) => r.parts.some(p => t > p.from && t < p.to);
 
@@ -56,4 +56,18 @@ test("dời, chèn và xóa dồn cả nhóm không đè nhau", () => {
   assert.deepEqual(n, { d: 0, e: 6, a: 3, b: 5 });
   const gone = removeAndClose(row, new Set(["b", "e"]));
   assert.deepEqual(gone, { a: 0, d: 2, m: 0 });
+});
+
+test("nam châm: lớp chính luôn nối liền, chữ và tiếng động đi theo cảnh, nhạc đứng yên", () => {
+  const c = (id, trackId, start, duration, extra = {}) => ({ id, trackId, start, duration, kind: "video", sourceIn: 0, sourceOut: duration, ...extra });
+  const old = [c("a", "v", 0, 4), c("b", "v", 4, 2), c("d", "v", 6, 6), c("chu", "t", 7, 2, { kind: "text" }), c("tieng", "s", 4.5, 0.5, { kind: "audio", sfx: "whoosh" }), c("nhac", "m", 0, 12, { kind: "audio" })];
+  assert.deepEqual(magnetise(old, old.filter(x => x.id !== "a"), "v"), { b: 0, d: 2, chu: 3, tieng: 0.5 });
+  assert.deepEqual(magnetise(old, old.filter(x => x.id !== "a"), "v", { link: false }), { b: 0, d: 2 });
+  assert.deepEqual(magnetise(old, old.filter(x => x.id !== "a"), "v", { fixed: new Set(["t"]) }), { b: 0, d: 2, tieng: 0.5 });
+  /* Kéo dài cảnh giữa sang trái quá cả cảnh đầu vẫn giữ thứ tự. */
+  const longer = old.map(x => x.id === "b" ? { ...x, start: -2, duration: 8 } : x);
+  assert.deepEqual(magnetise(old, longer, "v", { keepOrder: true, link: false }), { b: 4, d: 12 });
+  /* Cắt 1 giây đầu của cảnh cuối: chữ vẫn nằm đúng trên hình cũ. */
+  const cut = old.map(x => x.id === "d" ? { ...x, start: 7, duration: 5, sourceIn: 1 } : x);
+  assert.deepEqual(magnetise(old, cut, "v", { keepOrder: true }), { d: 6, chu: 6 });
 });
