@@ -418,12 +418,46 @@ function setPicking(on) {
   $("editorPick").setAttribute("aria-pressed", String(on));
   if (!on && group().length) pick(state.selected ? [state.selected] : []); else if (on && !group().length) pick([]); else paintPicks();
 }
-/* Kéo một khung chữ nhật từ chỗ trống (chuột) hoặc từ bất cứ đâu khi bật “Chọn nhiều”. */
-function startSweep(e) {
+/* Cảm ứng: giữ yên một nhịp rồi mới kéo, để vuốt thường vẫn cuộn dòng thời gian. */
+const HOLD = 320;
+let pressing = false;
+function hold(e, run, tap = () => {}) {
+  const all = ["pointermove", "pointerup", "pointercancel", "pointerdown"];
+  const stop = () => { clearTimeout(timer); for (const t of all) window.removeEventListener(t, watch, true); };
+  const watch = ev => {
+    if (ev.type === "pointerdown") { if (ev.pointerId !== e.pointerId) stop(); return; }
+    if (ev.pointerId !== e.pointerId || ev.type === "pointermove" && Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < 9) return;
+    stop();
+    if (ev.type === "pointerup") tap();
+  };
+  const timer = setTimeout(() => { stop(); if (state.busy) return; grip(e); run(); }, HOLD);
+  for (const t of all) window.addEventListener(t, watch, true);
+}
+/* Khi đã giữ, chặn trình duyệt cuộn trang cho tới lúc nhấc tay. */
+function grip(e) {
+  pressing = true;
+  const free = ev => { if (ev.pointerId !== e.pointerId) return; pressing = false; for (const t of ["pointerup", "pointercancel"]) window.removeEventListener(t, free); };
+  for (const t of ["pointerup", "pointercancel"]) window.addEventListener(t, free);
+}
+/* Đang kéo mà rê sát mép thì dòng thời gian tự cuộn theo. */
+function edgeScroll(again) {
+  const scroll = $("editorTimelineScroll");
+  let last = null;
+  const timer = setInterval(() => {
+    if (!last) return;
+    const b = scroll.getBoundingClientRect(), dx = last.clientX > b.right - 36 ? 14 : last.clientX < b.left + LABEL_W + 20 ? -14 : 0, was = scroll.scrollLeft;
+    if (!dx) return;
+    scroll.scrollLeft += dx;
+    if (scroll.scrollLeft !== was) again(last);
+  }, 30);
+  return { at: ev => { last = ev; }, stop: () => clearInterval(timer) };
+}
+/* Kéo một khung chữ nhật: chuột kéo từ chỗ trống, ngón tay giữ chỗ trống rồi kéo, hoặc từ bất cứ đâu khi bật “Chọn nhiều”. */
+function startSweep(e, held = false) {
   const scroll = $("editorTimelineScroll"), clip = e.target.closest(".clip");
   if (e.button !== 0 || state.busy || e.target.closest(".track-head, .ruler-row, .trim")) return;
   if (state.tool === "blade" || clip && !e.altKey && (!state.picking || inGroup(getClip(clip.dataset.clip) || {}))) return;
-  if (e.pointerType === "touch" && !state.picking) return;
+  if (e.pointerType === "touch" && !state.picking && held !== true) { if (!clip) hold(e, () => startSweep(e, true), () => { if (group().length) pick([]); }); return; }
   const bounds = scroll.getBoundingClientRect();
   if (e.clientX > bounds.left + scroll.clientWidth || e.clientY > bounds.top + scroll.clientHeight) return;
   const place = ev => { const b = scroll.getBoundingClientRect(); return { x: Math.max(LABEL_W, ev.clientX - b.left + scroll.scrollLeft), y: ev.clientY - b.top + scroll.scrollTop }; };
@@ -441,11 +475,14 @@ function startSweep(e) {
   /* Rê sát mép thì dòng thời gian tự cuộn theo. */
   const edge = () => { const b = scroll.getBoundingClientRect(), dx = last.clientX > b.right - 36 ? 14 : last.clientX < b.left + LABEL_W + 20 ? -14 : 0, dy = last.clientY > b.bottom - 18 ? 8 : last.clientY < b.top + 30 ? -8 : 0; if (dx || dy) { scroll.scrollLeft += dx; scroll.scrollTop += dy; update(); } };
   if (e.pointerType === "mouse") e.preventDefault();
+  /* Vòng tròn dưới ngón tay báo đã giữ đủ, kéo được rồi. */
+  const ring = held === true && el('<i class="ring"></i>');
+  if (ring) { Object.assign(ring.style, { left: from.x + "px", top: from.y + "px" }); scroll.append(ring); }
   /* Nghe trên window thay vì giữ con trỏ, để một cú bấm thường vẫn tới đúng chỗ đã bấm. */
   const move = ev => {
     if (ev.pointerId !== e.pointerId) return;
     if (!live && Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < 6) return;
-    if (!live) { live = true; stopPlayback(); scroll.append(box); timer = setInterval(edge, 30); }
+    if (!live) { live = true; if (ring) ring.remove(); stopPlayback(); scroll.append(box); timer = setInterval(edge, 30); }
     last = ev;
     update();
   }, end = ev => {
@@ -454,6 +491,8 @@ function startSweep(e) {
     for (const [t, f] of [["pointermove", move], ["pointerup", end], ["pointercancel", end]]) window.removeEventListener(t, f);
     clearInterval(timer);
     box.remove();
+    if (ring) ring.remove();
+    if (held === true && !live && !cancelled) { openMenu(ev, e.target); return; }
     if (live) {
       /* Cú nhả chuột sau khi quét không được tính là bấm vào chỗ trống. */
       const quiet = x => { x.stopPropagation(); x.preventDefault(); };
@@ -468,17 +507,19 @@ function startSweep(e) {
 function startGroupMove(e, node, c, px) {
   const list = group();
   if (list.some(isLocked)) { toast("Trong nhóm có lớp đang khóa."); return; }
-  const ids = new Set(list.map(x => x.id)), sx = e.clientX, before = snap(), first = Math.min(...list.map(x => x.start)), last = Math.max(...list.map(endOf)), nodes = [...$("editorTracks").querySelectorAll(".clip")].filter(n => ids.has(n.dataset.clip));
+  const scroll = $("editorTimelineScroll"), from = scroll.scrollLeft, ids = new Set(list.map(x => x.id)), sx = e.clientX, before = snap(), first = Math.min(...list.map(x => x.start)), last = Math.max(...list.map(endOf)), nodes = [...$("editorTracks").querySelectorAll(".clip")].filter(n => ids.has(n.dataset.clip));
   const points = switches.snap ? [0, state.playhead, ...state.marks, ...state.clips.filter(x => !ids.has(x.id)).flatMap(x => [x.start, endOf(x)])] : [];
-  const shift = ev => { let dt = Math.max(-first, (ev.clientX - sx) / px), best = 10 / px, out = dt; for (const p of points) for (const edge of [first, last]) { const d = p - edge - dt; if (Math.abs(d) < best && dt + d >= -first) { best = Math.abs(d); out = dt + d; } } return out; };
+  const shift = ev => { let dt = Math.max(-first, (ev.clientX - sx + scroll.scrollLeft - from) / px), best = 10 / px, out = dt; for (const p of points) for (const edge of [first, last]) { const d = p - edge - dt; if (Math.abs(d) < best && dt + d >= -first) { best = Math.abs(d); out = dt + d; } } return out; };
   let moved = false;
+  const show = ev => { const dt = shift(ev); for (const n of nodes) { n.classList.add("dragging"); n.style.left = (getClip(n.dataset.clip).start + dt) * px + "px"; } }, edge = edgeScroll(show), lift = touchLift(e, nodes);
   trackPointer(node, e, ev => {
     if (!moved && Math.abs(ev.clientX - sx) < 5) return;
     moved = true;
-    const dt = shift(ev);
-    for (const n of nodes) { n.classList.add("dragging"); n.style.left = (getClip(n.dataset.clip).start + dt) * px + "px"; }
+    edge.at(ev);
+    show(ev);
   }, (ev, cancelled) => {
-    if (!moved) return;
+    edge.stop();
+    if (lift(ev, moved, cancelled) || !moved) return;
     node.dataset.dragged = "1";
     if (!cancelled) {
       const want = shift(ev), dt = fitShift(state.clips, ids, want), hit = Math.abs(dt - want) > 0.05 && list.every(isVisual) && new Set(list.map(x => x.trackId)).size === 1;
@@ -512,16 +553,32 @@ function duplicateChosen() { copyChosen(true); if (clipboard.length) pasteClips(
 
 /* ---------- Kéo và cắt đoạn ---------- */
 const rowAt = y => [...$("editorTracks").children].find(r => { const b = r.getBoundingClientRect(); return y >= b.top && y < b.bottom; });
-function startMove(e, node, c, px) {
+/* Phản hồi khi giữ ngón tay trên cảnh: cảnh nổi lên; nhấc tay mà chưa kéo thì mở bảng lệnh tại chỗ. */
+function touchLift(e, nodes, held = false) {
+  if (e.pointerType !== "touch") return () => false;
+  let up = false;
+  const rise = () => { up = true; for (const n of nodes) n.classList.add("lifted"); }, timer = setTimeout(rise, held ? 0 : HOLD);
+  return (ev, moved, cancelled) => {
+    clearTimeout(timer);
+    for (const n of nodes) n.classList.remove("lifted");
+    if (!up || moved || cancelled) return false;
+    const node = ev.target.closest(".clip") || nodes[0];
+    node.dataset.dragged = "1";
+    setTimeout(() => delete node.dataset.dragged, 80);
+    openMenu(ev, node);
+    return true;
+  };
+}
+function startMove(e, node, c, px, held = false) {
   if (e.button !== 0 || e.altKey || state.tool === "blade") return;
-  /* Cảm ứng: chạm để chọn trước, sau đó mới kéo, để vuốt cuộn dòng thời gian không làm lệch đoạn. */
-  if (e.pointerType === "touch" && state.selected !== c.id && !inGroup(c)) { holdToPick(e, node, c); return; }
+  /* Cảm ứng: giữ cảnh một nhịp là nhấc lên kéo được ngay; vuốt nhanh thì vẫn là cuộn. */
+  if (e.pointerType === "touch" && !state.picking && state.selected !== c.id && !inGroup(c)) { hold(e, () => { stopPlayback(); pick([c.id]); startMove(e, node, c, px, true); }); return; }
   if (e.shiftKey || e.metaKey || e.ctrlKey) return;
   if (inGroup(c)) { startGroupMove(e, node, c, px); return; }
   if (state.picking || isLocked(c)) return;
-  const sx = e.clientX, sy = e.clientY, base = c.start, before = snap();
+  const scroll = $("editorTimelineScroll"), from = scroll.scrollLeft, sx = e.clientX, sy = e.clientY, base = c.start, before = snap(), lift = touchLift(e, [node], held);
   let moved = false;
-  const at = ev => Math.max(0, base + (ev.clientX - sx) / px), line = el('<i class="insert"></i>');
+  const at = ev => Math.max(0, base + (ev.clientX - sx + scroll.scrollLeft - from) / px), line = el('<i class="insert"></i>');
   /* Thả lên cảnh khác cùng lớp thì chèn vào giữa và đẩy các cảnh sau, như CapCut. */
   const insertion = ev => {
     const over = rowAt(ev.clientY)?.dataset.track;
@@ -530,17 +587,22 @@ function startMove(e, node, c, px) {
     if (Math.abs(freeStart(c.trackId, want, c.duration, c.id) - want) < 0.05) return null;
     return insertGroup(state.clips, new Set([c.id]), c.trackId, want);
   };
-  trackPointer(node, e, ev => {
-    if (!moved && Math.hypot(ev.clientX - sx, ev.clientY - sy) < 5) return;
-    moved = true;
+  const show = ev => {
     node.classList.add("dragging");
     node.style.left = snapMove(at(ev), c.duration, c.id) * px + "px";
     node.style.transform = "translateY(" + (ev.clientY - sy) + "px)";
     const next = insertion(ev);
     if (next) { line.style.left = (next[c.id] + (next[c.id] > c.start + 1e-3 ? c.duration : 0)) * px + "px"; node.parentNode.append(line); } else line.remove();
+  }, edge = edgeScroll(show);
+  trackPointer(node, e, ev => {
+    if (!moved && Math.hypot(ev.clientX - sx, ev.clientY - sy) < (e.pointerType === "touch" ? 8 : 5)) return;
+    moved = true;
+    edge.at(ev);
+    show(ev);
   }, (ev, cancelled) => {
+    edge.stop();
     line.remove();
-    if (!moved) return;
+    if (lift(ev, moved, cancelled) || !moved) return;
     node.dataset.dragged = "1";
     const next = cancelled ? null : insertion(ev);
     if (next) {
@@ -552,12 +614,6 @@ function startMove(e, node, c, px) {
     }
     refresh();
   });
-}
-/* iPad: giữ nửa giây trên một cảnh để vào chế độ chọn nhiều. */
-function holdToPick(e, node, c) {
-  const stop = () => { clearTimeout(timer); for (const t of ["pointermove", "pointerup", "pointercancel"]) node.removeEventListener(t, watch); }, watch = ev => { if (ev.type !== "pointermove" || Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) > 8) stop(); };
-  const timer = setTimeout(() => { stop(); node.dataset.dragged = "1"; window.addEventListener("pointerup", () => setTimeout(() => delete node.dataset.dragged, 60), { once: true }); setPicking(true); togglePick(c); }, 480);
-  for (const t of ["pointermove", "pointerup", "pointercancel"]) node.addEventListener(t, watch);
 }
 function startTrim(e, handle, node, c, px) {
   e.preventDefault();
@@ -1074,22 +1130,25 @@ function closeAllGaps() {
   refresh();
 }
 const closeMenu = () => $("clipMenu")?.remove();
-function openMenu(e) {
-  if (e.pointerType === "touch" || e.target.closest(".track-head, .ruler-row")) return;
+function openMenu(e, held = null) {
+  if (e.target.closest?.(".track-head, .ruler-row")) return;
   e.preventDefault();
+  /* Trên cảm ứng bảng lệnh do thao tác giữ mở, bỏ qua sự kiện chuột phải trình duyệt tự sinh. */
+  if (!held && (pressing || e.pointerType === "touch")) return;
   closeMenu();
   if (state.busy) return;
-  const node = e.target.closest(".clip"), c = node && getClip(node.dataset.clip), t = Math.max(0, timeAt(e));
+  const node = (held || e.target).closest(".clip"), c = node && getClip(node.dataset.clip), t = Math.max(0, timeAt(e));
   if (c && !inGroup(c)) selectClip(c);
   const list = c ? chosenClips() : [], many = list.length > 1, pictures = list.filter(isVisual), quiet = pictures.length && pictures.every(x => x.muted), after = c && state.clips.filter(x => x.trackId === c.trackId && x.start >= c.start - 1e-3), before = c && state.clips.filter(x => x.trackId === c.trackId && x.start <= c.start + 1e-3), n = many ? ` ${list.length} cảnh` : "";
+  const more = held && !state.picking && state.clips.length > 1 && ["Chọn nhiều cảnh", "", () => { const ids = list.map(x => x.id); setPicking(true); pick(ids); }], here = held ? "chỗ chạm" : "con trỏ";
   const items = c ? [
-    !many && ["Tách tại con trỏ", "", () => splitAt(c, t)], !many && ["Tách tại đầu phát", "⌘B", splitSelected], 0,
-    ["Sao chép" + n, "⌘C", () => copyChosen()], ["Nhân bản" + n, "⌘D", duplicateChosen], clipboard.length && ["Dán tại con trỏ", "", () => pasteClips(t)], 0,
+    more, !many && ["Tách tại " + here, "", () => splitAt(c, t)], !many && ["Tách tại đầu phát", "⌘B", splitSelected], 0,
+    ["Sao chép" + n, "⌘C", () => copyChosen()], ["Nhân bản" + n, "⌘D", duplicateChosen], clipboard.length && ["Dán tại " + here, "", () => pasteClips(t)], 0,
     pictures.length && [quiet ? "Bật tiếng" : "Tắt tiếng", "", () => { if (pictures.some(lockedNotice)) return; checkpoint(); for (const x of pictures) x.muted = !quiet; refresh(); }],
     after.length > 1 && ["Chọn từ đây về sau", "", () => pick(after.map(x => x.id), c.id)], before.length > 1 && ["Chọn từ đầu tới đây", "", () => pick(before.map(x => x.id), c.id)], 0,
     ["Xóa" + n, "⌫", () => deleteSelected()], pictures.length && ["Xóa và dồn lại", "⇧⌫", () => deleteSelected(true)]
-  ] : [clipboard.length && ["Dán vào đây", "", () => pasteClips(t)], state.clips.length && ["Chọn tất cả", "⌘A", () => pick(state.clips.filter(x => !isLocked(x)).map(x => x.id))], state.clips.length && ["Dồn hết khoảng trống", "", closeAllGaps], state.marks.length && [`Xóa hết ${state.marks.length} dấu`, "", () => { checkpoint(); state.marks = []; renderTimeline(); }], state.clips.length && ["Vừa khung", "", fitZoom]];
-  const menu = el('<div class="menu" id="clipMenu" role="menu"></div>');
+  ] : [more, clipboard.length && ["Dán vào đây", "", () => pasteClips(t)], state.clips.length && ["Chọn tất cả", "⌘A", () => pick(state.clips.filter(x => !isLocked(x)).map(x => x.id))], state.clips.length && ["Dồn hết khoảng trống", "", closeAllGaps], state.marks.length && [`Xóa hết ${state.marks.length} dấu`, "", () => { checkpoint(); state.marks = []; renderTimeline(); }], state.clips.length && ["Vừa khung", "", fitZoom]];
+  const menu = el(`<div class="menu${held ? " touch" : ""}" id="clipMenu" role="menu"></div>`);
   for (const x of items) {
     if (x === 0) { if (menu.lastChild?.tagName === "BUTTON") menu.append(document.createElement("hr")); continue; }
     if (!x) continue;
@@ -1100,7 +1159,7 @@ function openMenu(e) {
   if (!menu.children.length) return;
   document.body.append(menu);
   menu.style.left = clamp(e.clientX, 4, innerWidth - menu.offsetWidth - 4) + "px";
-  menu.style.top = clamp(e.clientY, 4, Math.max(4, innerHeight - menu.offsetHeight - 4)) + "px";
+  menu.style.top = clamp(held ? e.clientY - menu.offsetHeight - 24 : e.clientY, 4, Math.max(4, innerHeight - menu.offsetHeight - 4)) + "px";
 }
 function addTrack() {
   const kind = getTrack(getClip(state.selected)?.trackId)?.kind === "audio" ? "audio" : "video", same = state.tracks.filter(t => t.kind === kind), n = same.length + 1;
@@ -1281,7 +1340,8 @@ on("editorDelete", () => deleteSelected());
 on("editorRipple", () => deleteSelected(true));
 on("editorCopy", duplicateChosen);
 on("editorPick", () => setPicking(!state.picking));
-on("editorTimelineScroll", startSweep, "pointerdown");
+on("editorTimelineScroll", e => startSweep(e), "pointerdown");
+$("editorTimelineScroll").addEventListener("touchmove", e => { if (pressing && e.cancelable) e.preventDefault(); }, { passive: false });
 for (const b of document.querySelectorAll("[data-icon]")) b.innerHTML = ICONS[b.dataset.icon];
 on("tlUndo", undo);
 on("tlRedo", redo);
@@ -1299,7 +1359,7 @@ $("editorTimelineScroll").addEventListener("wheel", e => { if (!e.ctrlKey && !e.
 /* Safari báo chụm hai ngón bằng sự kiện riêng. */
 let pinch = 1;
 $("editorTimelineScroll").addEventListener("gesturestart", e => { e.preventDefault(); pinch = 1; });
-$("editorTimelineScroll").addEventListener("gesturechange", e => { e.preventDefault(); zoomAt(e, e.scale / pinch); pinch = e.scale; });
+$("editorTimelineScroll").addEventListener("gesturechange", e => { e.preventDefault(); if (pressing) return; zoomAt(e, e.scale / pinch); pinch = e.scale; });
 document.addEventListener("pointerdown", e => { if (!e.target.closest?.("#clipMenu")) closeMenu(); }, true);
 window.addEventListener("blur", closeMenu);
 $("editorTimelineScroll").addEventListener("scroll", closeMenu);

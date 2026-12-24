@@ -337,3 +337,45 @@ test("thanh ký hiệu như CapCut: nam châm nối liền, chữ đi theo cản
   await expect(page.locator("#snapOn")).toHaveAttribute("aria-pressed", "false");
   await expect(page.locator("#magnetOn")).toHaveAttribute("aria-pressed", "true");
 });
+test.describe("giữ tay", () => {
+  test.use({ hasTouch: true });
+  test("cảm ứng như CapCut: vuốt là cuộn, giữ chỗ trống rồi kéo là quét, giữ cảnh rồi kéo là đổi chỗ, giữ rồi nhấc là bảng lệnh", async ({ page }) => {
+    await start(page, ["clip-a.webm", "clip-b.webm", "clip-c.webm"]); // 4s, 2s, 6s
+    const cdp = await page.context().newCDPSession(page), send = (type, x, y) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y }] });
+    const finger = async (from, to, wait, mid = async () => {}) => { await send("touchStart", from.x, from.y); await page.waitForTimeout(wait); for (let i = 1; i <= 10 && to; i++) { await send("touchMove", from.x + (to.x - from.x) * i / 10, from.y + (to.y - from.y) * i / 10); await page.waitForTimeout(16); } await mid(); await send("touchEnd"); await page.waitForTimeout(120); };
+    const starts = async () => ((await saved(page))?.clips || []).map(c => [c.name[5], Math.round(c.start * 10) / 10]).sort((a, b) => a[1] - b[1]), settled = v => expect.poll(starts, { timeout: 8000 }).toEqual(v), scroll = () => page.locator("#editorTimelineScroll").evaluate(e => e.scrollLeft), picked = page.locator(".clip.grouped"), menu = page.locator("#clipMenu");
+    const lane = await box(page.locator('[data-track="v1"] .lane')), empty = { x: lane.x + 7 * PX, y: lane.y + 59 * 3 + 25 };
+    await settled([["a", 0], ["b", 4], ["c", 6]]);
+    /* Giữ chỗ trống phía dưới rồi kéo lên: quét được hai cảnh, không cần bật chế độ nào. */
+    await finger(empty, { x: lane.x + 5 * PX, y: lane.y + 25 }, 450, () => expect(page.locator(".sweep")).toBeVisible());
+    await expect(picked).toHaveCount(2);
+    await expect(page.locator("#editorPick")).toHaveAttribute("aria-pressed", "false");
+    expect(await scroll()).toBe(0);
+    /* Nắm một cảnh trong nhóm, cả nhóm lên đầu phim. */
+    await finger({ x: lane.x + 5 * PX, y: lane.y + 30 }, { x: lane.x + 0.6 * PX, y: lane.y + 30 }, 30);
+    await settled([["b", 0], ["c", 2], ["a", 8]]);
+    await page.locator("#tlUndo").click();
+    await settled([["a", 0], ["b", 4], ["c", 6]]);
+    /* Chạm chỗ trống để bỏ chọn nhóm. */
+    await finger(empty, null, 30);
+    await expect(picked).toHaveCount(0);
+    /* Giữ cảnh chưa chọn rồi kéo: đổi chỗ ngay trong một lần chạm. */
+    await finger({ x: lane.x + 5 * PX, y: lane.y + 30 }, { x: lane.x + 0.7 * PX, y: lane.y + 30 }, 450);
+    await settled([["b", 0], ["a", 2], ["c", 6]]);
+    /* Giữ rồi nhấc: bảng lệnh; chọn nhiều cảnh. */
+    await finger({ x: lane.x + 9 * PX, y: lane.y + 30 }, null, 500);
+    await expect(menu).toBeVisible();
+    await menu.getByText("Chọn nhiều cảnh").tap();
+    await expect(page.locator("#editorPick")).toHaveAttribute("aria-pressed", "true");
+    await finger({ x: lane.x + 1 * PX, y: lane.y + 30 }, null, 30);
+    await expect(picked).toHaveCount(2);
+    await page.locator("#editorPick").tap();
+    /* Vuốt nhanh trên cảnh chưa chọn chỉ cuộn, không dời gì. */
+    await finger(empty, null, 30);
+    const before = await starts();
+    await page.locator("#editorZoom").evaluate(e => { e.value = 200; e.dispatchEvent(new Event("input", { bubbles: true })); });
+    await finger({ x: lane.x + 700, y: lane.y + 30 }, { x: lane.x + 200, y: lane.y + 30 }, 20);
+    expect(await scroll()).toBeGreaterThan(100);
+    expect(await starts()).toEqual(before);
+  });
+});
