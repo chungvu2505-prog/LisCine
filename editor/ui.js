@@ -30,6 +30,15 @@ export const ICONS = {
 let toastTimer = 0;
 /* Ô bấm có biểu tượng và một chữ ngắn bên dưới; tên đầy đủ nằm ở nhãn trợ năng và chú thích. */
 export const tile = (id, icon, short, full, more = "") => `<button type="button" class="tile" id="${id}" title="${esc(full)}" aria-label="${esc(full)}"${more}>${ICONS[icon]}<span>${esc(short)}</span></button>`;
+/* Thanh Áp dụng ở cuối mọi bảng: chọn phạm vi, Hủy để trả lại như lúc mở, Áp dụng để đưa vào clip. */
+export function applyBar({ id, scopes = null, scope = "", label = "Áp dụng", onScope = () => {}, onApply, onCancel = null }) {
+  const bar = el(`<div class="apply" id="${id}">${scopes ? `<div class="seg scope" role="group" aria-label="Áp dụng vào">${Object.entries(scopes).map(([k, v]) => `<button type="button" data-scope="${k}" aria-pressed="${k === scope}">${esc(v)}</button>`).join("")}</div>` : ""}<div class="apply-row">${onCancel ? '<button type="button" class="btn" data-cancel>Hủy</button>' : ""}<button type="button" class="go" data-apply>${esc(label)}</button></div></div>`);
+  let now = scope;
+  for (const b of bar.querySelectorAll("[data-scope]")) b.addEventListener("click", () => { now = b.dataset.scope; for (const x of bar.querySelectorAll("[data-scope]")) x.setAttribute("aria-pressed", String(x === b)); onScope(now); });
+  bar.querySelector("[data-cancel]")?.addEventListener("click", onCancel);
+  bar.querySelector("[data-apply]").addEventListener("click", () => onApply(now));
+  return bar;
+}
 export const flip = (id, icon, short, full, on = false) => `<label class="tile flip" title="${esc(full)}"><input type="checkbox" id="${id}" aria-label="${esc(full)}"${on ? " checked" : ""}>${ICONS[icon]}<span>${esc(short)}</span></label>`;
 export function toast(text) {
   const t = $("toast");

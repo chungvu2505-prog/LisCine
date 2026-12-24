@@ -25,7 +25,7 @@ import { SPEEDS, speedFor } from "./pace.js";
 import { beatsFrom, matchScript } from "./follow.js";
 import { parseScript } from "./script.js";
 import { HAND_BREATH, handLevel, handShare, handWeights, markHand, tuneHand } from "./handheld.js";
-import { TURNS, fitCuts, onBeat as beatShare } from "./musicmap.js";
+import { TURNS, fitCuts, musicPoints, onBeat as beatShare } from "./musicmap.js";
 import { magnetise } from "./group.js";
 import { meanRate } from "./ramp.js";
 import { activeRules, audit, keepPauses, soundEdits, rulesText } from "./rules.js";
@@ -83,8 +83,6 @@ export function initAuto(api) {
   $("autoHand").addEventListener("change", e => { try { localStorage.setItem("liscine-hand", e.target.checked ? "1" : "0"); } catch {} });
   const partBox = k => $(k === "steady" ? "autoSteady" : "part-" + k);
   for (const k in PARTS) partBox(k).addEventListener("change", e => { parts[k] = e.target.checked; try { localStorage.setItem(KEEP, JSON.stringify(parts)); } catch {} paintParts(); });
-  /* Mở đúng nhóm lựa chọn của một phần; các phần khác giữ nguyên. */
-  function pickPart(k) { parts[k] = partBox(k).checked = true; api.showPane("auto"); paintParts(); }
   $("autoLook").addEventListener("click", () => pickFiles("video/*,image/*", false, async l => { await api.grade.setLook(l); if (state.look) $("autoTone").value = "look"; render(); }));
   for (const [key, label] of [["match", "Khớp nhịp cắt"], ["rate", "Chuyển cảnh"], ["vfx", "Hiệu ứng"], ["ramp", "Uốn tốc độ"], ["sfx", "Tiếng động"]]) {
     bars[key] = slider({ id: "auto-" + key, label, min: 0, max: 100, unit: "%", base: cfg[key], onInput: v => { cfg[key] = v; if (key !== "match" && smart) { smart = false; $("autoSmart").checked = false; } } });
@@ -572,12 +570,12 @@ export function initAuto(api) {
     for (const s of plan) { delete s.c.restab; if (s.stab) s.c.stab = s.stab; }
     return n;
   }
-  async function remusic(clips, say, signal) {
-    const pick = $("autoMusic").value, length = api.contentEnd() && clips.at(-1).start + clips.at(-1).duration, old = state.clips.filter(c => c.kind === "audio" && !c.sfx), track = state.tracks.find(t => t.kind === "audio" && t.id !== "s1");
+  async function remusic(clips, say, signal, wish = {}) {
+    const pick = wish.pick || $("autoMusic").value, length = api.contentEnd() && clips.at(-1).start + clips.at(-1).duration, old = state.clips.filter(c => c.kind === "audio" && !c.sfx), track = state.tracks.find(t => t.kind === "audio" && t.id !== "s1");
     let file = null, from = 0, beat = null;
     if (pick === "make") {
       say("Đang viết bài nhạc khác…");
-      const conf = api.songs.conf(), genre = GENRES[conf.genre] ? conf.genre : genreOf() || state.auto?.guess || "film", seed = 1 + Math.floor(Math.random() * 900), style = GENRES[genre].styles.includes(conf.style) ? conf.style : pickStyle(genre, GENRES[genre].styles, seed), [lo, hi] = SCORES[style]?.tempo || GENRES[genre].bpm, now = state.auto?.beat?.bpm || (lo + hi) / 2, take = await api.songs.produce({ genre, style, feel: state.auto?.feel?.points || [], duration: length, cuts: clips.slice(1).map(c => c.start), climax: state.auto?.report?.lift || state.auto?.feel?.climax || null, bpm: Math.round(Math.max(lo, Math.min(hi, now))), seed }, signal);
+      const conf = api.songs.conf(), genre = GENRES[conf.genre] ? conf.genre : genreOf() || state.auto?.guess || "film", seed = 1 + Math.floor(Math.random() * 900), style = GENRES[genre].styles.includes(conf.style) ? conf.style : pickStyle(genre, GENRES[genre].styles, seed), [lo, hi] = SCORES[style]?.tempo || GENRES[genre].bpm, now = { slow: lo, mid: (lo + hi) / 2, fast: hi }[wish.pace] || state.auto?.beat?.bpm || (lo + hi) / 2, take = await api.songs.produce({ genre, style, feel: state.auto?.feel?.points || [], duration: length, cuts: clips.slice(1).map(c => c.start), climax: state.auto?.report?.lift || state.auto?.feel?.climax || null, bpm: Math.round(Math.max(lo, Math.min(hi, now))), seed }, signal);
       if (!take) throw new Cancelled();
       file = api.songs.entry(take);
       state.files.push(file);
@@ -585,75 +583,86 @@ export function initAuto(api) {
     } else if (pick === "mine") { file = mySong(); if (!file) throw new Error("Bạn chưa chọn tệp nhạc."); say("Đang nghe nhạc của bạn…"); file.beat ||= await beatOf(file.blob); from = file.duration > length + 1 ? file.beat.map ? Math.max(0, Math.min(file.duration - length, file.beat.map.phase + songStart(file.beat.map, length) * file.beat.map.period)) : file.beat.phase : 0; beat = { bpm: file.beat.bpm, offset: file.beat.bpm ? (file.beat.phase - from) % (60 / file.beat.bpm) : 0 }; }
     else if (pick === "sample") { file = sampleFile(); if (!file) throw new Error("Hãy chọn lại video mẫu để lấy tiếng."); }
     state.clips = state.clips.filter(c => !old.includes(c));
-    for (const c of clips) if (c.kind === "video") c.muted = !!file;
+    for (const c of clips) if (c.kind === "video") { c.muted = !!file; if (!file) delete c.volume; }
     if (file) { const duration = Math.min(length, file.duration - from); track.hidden = track.muted = false; state.clips.push({ id: api.uid(), fileId: file.id, name: file.name, trackId: track.id, start: 0, duration, sourceIn: from, sourceOut: from + duration, kind: "audio" }); }
     if (beat) state.auto = { ...(state.auto || {}), beat };
   }
   /* Lớp màu, lớp hiệu ứng mở thêm mà nay trống thì gỡ khỏi dòng thời gian. */
   const tidy = () => { state.tracks = state.tracks.filter(t => !["color", "fx"].includes(t.kind) || ["c1", "e1"].includes(t.id) || t.locked || state.clips.some(c => c.trackId === t.id)); };
   /* ---------- Nhạc: đổi nguồn và khớp hình vào nhạc ---------- */
-  async function setMusic({ pick, fileId = "" }) {
-    if (state.busy) { toast("Đang xử lý việc khác, chờ một chút."); return; }
-    $("autoMusic").value = pick;
-    if (fileId) state.auto = { beat: null, ...(state.auto || {}), songId: fileId };
-    const track = state.tracks.find(t => t.kind === "audio" && t.id !== "s1");
-    if (track?.locked) { toast("Lớp nhạc đang khóa. Mở khóa rồi thử lại."); return; }
-    if (sceneClips().length) await redo(["music"]);
-    else if (pick === "mine" || pick === "none") {
-      /* Chưa có hình: đặt trọn bài lên trước, dựng hình theo sau. */
-      const f = pick === "mine" && mySong();
-      api.checkpoint();
-      state.clips = state.clips.filter(c => c.kind !== "audio" || c.sfx);
-      if (f) state.clips.push({ id: api.uid(), fileId: f.id, name: f.name, trackId: track.id, start: 0, duration: f.duration, sourceIn: 0, sourceOut: f.duration, kind: "audio" });
-      api.recalcDuration();
-      api.renderAll();
-    } else { toast("Thêm cảnh trước để nhạc dài đúng bằng phim."); return; }
-    const now = backing();
-    if (now) state.selected = now.id;
-    api.openMusic(false);
-  }
   const mapOf = c => api.getFile(c.fileId)?.beat?.map;
-  async function fitToSong(c) {
+  /* Dời nhát cắt đang có vào phách của bài c. */
+  async function fitCore(c, say, bar, signal) {
     const map = mapOf(c), list = sceneClips();
-    if (!map || list.length < 2) return;
-    if (list.some(x => api.getTrack(x.trackId)?.locked)) { toast("Lớp hình đang khóa."); return; }
+    if (!map || list.length < 2) return null;
     const start = c.sourceIn - c.start, share = () => beatShare(sceneClips().slice(1).map(x => x.start), map, start), was = share();
+    say("Đang khớp nhát cắt vào nhạc…");
+    const old = state.clips.map(x => ({ ...x })), main = api.mainTrack().id, need = fitCuts(list.map(x => ({ duration: x.duration, max: x.kind === "video" ? ((api.getFile(x.fileId)?.duration || 1e9) - x.sourceIn) / meanRate(x) : Infinity })), map, start);
+    list.forEach((x, i) => {
+      const before = { start: x.start, duration: x.duration };
+      if (Math.abs(need[i] - x.duration) < 1e-3) return;
+      x.duration = need[i];
+      x.sourceOut = x.sourceIn + x.duration * meanRate(x);
+      /* Hiệu ứng hay màu phủ đúng một cảnh thì dài ngắn theo cảnh đó. */
+      for (const y of state.clips) if (["fx", "color"].includes(y.kind) && !y.whole && Math.abs(y.start - before.start) < 0.02 && Math.abs(y.duration - before.duration) < 0.02) { y.duration = x.duration; y.sourceOut = y.duration; }
+      if (x.stab && api.speedOut(x)) { x.restab = x.stab.level; delete x.stab; }
+    });
+    const next = magnetise(old, state.clips, main, { keepOrder: true, fixed: new Set(state.tracks.filter(t => t.locked).map(t => t.id)) });
+    for (const x of state.clips) if (next[x.id] !== undefined) x.start = next[x.id];
+    const end = list.at(-1).start + list.at(-1).duration, file = api.getFile(c.fileId);
+    c.duration = Math.min(end - c.start, file.duration - c.sourceIn);
+    c.sourceOut = c.sourceIn + c.duration;
+    if (list.some(x => x.restab)) { await lookAt(footage().filter(f => list.some(x => x.restab && x.fileId === f.id)), say, bar, signal); await resteady(list, say, bar, signal, true); }
+    return [was, share()];
+  }
+  /* Đặt chuyển cảnh ở nhát cắt gần chỗ nhạc đổi đoạn nhất. */
+  function turnCore(c) {
+    const list = sceneClips(), done = [], film = t => t - c.sourceIn + c.start;
+    for (const x of musicPoints(mapOf(c), c.sourceIn, c.duration).turns) { const t = film(x.t), s = list.slice(1).filter(y => !done.includes(y)).reduce((a, b) => !a || Math.abs(b.start - t) < Math.abs(a.start - t) ? b : a, null); if (s && Math.abs(s.start - t) < 0.6) { s.transition = TURNS[x.kind][1]; done.push(s); } }
+    return done.length;
+  }
+  /* Bảng Nhạc bấm Áp dụng: làm đúng theo mọi lựa chọn, gộp thành một bước hoàn tác. */
+  async function applyMusic(w) {
+    if (state.busy) { toast("Đang xử lý việc khác, chờ một chút."); return false; }
+    const track = state.tracks.find(t => t.kind === "audio" && t.id !== "s1"), scenes = sceneClips(), said = [];
+    if (track.locked) { toast("Lớp nhạc đang khóa. Mở khóa rồi thử lại."); return false; }
+    if ((w.fit || w.turn || w.rebuild) && scenes.some(x => api.getTrack(x.trackId)?.locked)) { toast("Lớp hình đang khóa. Mở khóa để khớp hình vào nhạc."); return false; }
+    if (!scenes.length && w.src !== "mine" && w.src !== "none") { toast("Thêm cảnh trước để nhạc dài đúng bằng phim."); return false; }
+    $("autoMusic").value = w.src;
+    if (w.src === "make") api.songs.choose({ genre: w.genre, style: w.style, space: w.space, tight: w.tight, arc: w.arc });
     const ok = await api.job((say, bar, signal) => once(async () => {
-      say("Đang khớp nhát cắt vào nhạc…");
-      const old = state.clips.map(x => ({ ...x })), main = api.mainTrack().id, need = fitCuts(list.map(x => ({ duration: x.duration, max: x.kind === "video" ? ((api.getFile(x.fileId)?.duration || 1e9) - x.sourceIn) / meanRate(x) : Infinity })), map, start);
-      list.forEach((x, i) => {
-        const before = { start: x.start, duration: x.duration };
-        if (Math.abs(need[i] - x.duration) < 1e-3) return;
-        x.duration = need[i];
-        x.sourceOut = x.sourceIn + x.duration * meanRate(x);
-        /* Hiệu ứng hay màu phủ đúng một cảnh thì dài ngắn theo cảnh đó. */
-        for (const y of state.clips) if (["fx", "color"].includes(y.kind) && !y.whole && Math.abs(y.start - before.start) < 0.02 && Math.abs(y.duration - before.duration) < 0.02) { y.duration = x.duration; y.sourceOut = y.duration; }
-        if (x.stab && api.speedOut(x)) { x.restab = x.stab.level; delete x.stab; }
-      });
-      const next = magnetise(old, state.clips, main, { keepOrder: true, fixed: new Set(state.tracks.filter(t => t.locked).map(t => t.id)) });
-      for (const x of state.clips) if (next[x.id] !== undefined) x.start = next[x.id];
-      const end = list.at(-1).start + list.at(-1).duration, file = api.getFile(c.fileId);
-      c.duration = Math.min(end - c.start, file.duration - c.sourceIn);
-      c.sourceOut = c.sourceIn + c.duration;
-      if (list.some(x => x.restab)) { await lookAt(footage().filter(f => list.some(x => x.restab && x.fileId === f.id)), say, bar, signal); await resteady(list, say, bar, signal, true); }
+      if (w.src === "mine") state.auto = { beat: null, ...(state.auto || {}), songId: w.fileId };
+      if (w.change) {
+        if (scenes.length) await remusic(scenes, say, signal, { pick: w.src, pace: w.pace });
+        else { const f = w.src === "mine" && mySong(); state.clips = state.clips.filter(c => c.kind !== "audio" || c.sfx); if (f) state.clips.push({ id: api.uid(), fileId: f.id, name: f.name, trackId: track.id, start: 0, duration: f.duration, sourceIn: 0, sourceOut: f.duration, kind: "audio" }); }
+        said.push(w.src === "none" ? "đã bỏ nhạc" : "đã đặt nhạc");
+      }
+      let song = backing();
+      if (!song) return;
+      const file = api.getFile(song.fileId);
+      if (w.from !== null) { song.sourceIn = Math.max(0, Math.min(file.duration - song.duration, w.from)); song.sourceOut = song.sourceIn + song.duration; }
+      if ((w.fit || w.turn || w.rebuild) && !file.beat) { say("Đang nghe bài nhạc…"); file.beat = await beatOf(file.blob); }
+      if (w.rebuild) { await build(say, bar, signal, false, file); song = backing(); said.push("dựng lại hình theo nhạc"); }
+      if (w.fit || w.rebuild) { const r = await fitCore(song, say, bar, signal); said.push(r ? `${Math.round(r[1] * 100)}% nhát cắt đúng phách` : "bài không rõ nhịp nên giữ nguyên nhát cắt"); }
+      if (w.turn && mapOf(song)) { const n = turnCore(song); said.push(n ? `${n} chỗ chuyển cảnh theo nhạc` : "không có nhát cắt nào gần chỗ đổi đoạn"); }
+      Object.assign(song, { volume: w.volume, fadeIn: w.fadeIn, fadeOut: w.fadeOut });
+      for (const c of sceneClips()) if (c.kind === "video") { c.muted = w.original === "off"; if (w.original === "low") c.volume = 0.25; else delete c.volume; }
+      state.selected = song.id;
     }));
     api.recalcDuration();
     api.renderAll();
-    if (ok) toast(`Nhát cắt đúng phách: từ ${Math.round(was * 100)}% lên ${Math.round(share() * 100)}%.`);
+    if (ok) { api.openMusic(false); toast(said.length ? said.join(", ").replace(/^./, x => x.toUpperCase()) + "." : "Đã áp dụng tùy chỉnh nhạc."); }
+    return ok;
   }
-  function turnsToSong(c, points) {
-    const list = sceneClips(), done = [];
-    if (!points || list.length < 2) return;
-    if (list.some(x => api.getTrack(x.trackId)?.locked)) { toast("Lớp hình đang khóa."); return; }
-    api.checkpoint();
-    for (const x of points.turns) { const s = list.slice(1).filter(y => !done.includes(y)).reduce((a, b) => !a || Math.abs(b.start - x.t) < Math.abs(a.start - x.t) ? b : a, null); if (s && Math.abs(s.start - x.t) < 0.6) { s.transition = TURNS[x.kind][1]; done.push(s); } }
-    if (!done.length) state.history.pop();
-    api.refresh();
-    toast(done.length ? `Đã đặt chuyển cảnh ở ${done.length} chỗ nhạc đổi đoạn. Bấm ↶ để bỏ.` : "Chưa có nhát cắt nào gần chỗ nhạc đổi đoạn. Bấm “Khớp cắt” trước.");
+  /* Lớp Hình bấm Áp dụng có chọn "dựng lại": chỉ thay phần hình, các lớp khác giữ nguyên. */
+  async function recut({ speed, steady }) {
+    const was = { ...parts }, how = $("autoSpeed").value;
+    Object.assign(parts, { cut: true, speed: speed !== "keep", steady, color: false, fx: false, text: false, music: false });
+    if (speed !== "keep") $("autoSpeed").value = speed;
+    try { await api.job((say, bar, signal) => build(say, bar, signal)); } finally { Object.assign(parts, was); $("autoSpeed").value = how; paintParts(); }
   }
-  function buildToSong(c) { const f = api.getFile(c.fileId); return api.job((say, bar, signal) => build(say, bar, signal, false, f)); }
   let turn = 0;
-  async function redo(list, { clips = null, mode: how = null } = {}) {
+  async function redo(list, { clips = null, mode: how = null, fx: wishFx = null } = {}) {
     if (list.includes("cut")) return api.job((say, bar, signal) => build(say, bar, signal));
     const mine = clips || sceneClips();
     if (!mine.length) { toast("Chưa có cảnh nào. Bật “Cắt cảnh” rồi áp dụng trước."); return; }
@@ -668,7 +677,7 @@ export function initAuto(api) {
       if (list.includes("steady") || now().some(c => c.restab)) { const n = await resteady(now(), say, bar, signal, !list.includes("steady")); if (list.includes("steady")) said.push(n ? `ổn định ${n} cảnh` : "không có cảnh nào cần ổn định thêm"); }
       if (list.includes("color")) { await api.grade.autoLayer(toneNow(), say, bar, signal); said.push("màu"); }
       if (list.includes("fx")) {
-        const see = seeing(mine), shots = now().map(c => { const v = see(c); return { start: c.start, duration: c.duration, motion: v?.motion, wow: v?.top?.wow }; }), made = planFx(shots, { amount: cfg.vfx, energetic: isEnergetic(genreOf() || state.auto?.guess || "film"), turn, length });
+        const see = seeing(mine), shots = now().map(c => { const v = see(c); return { start: c.start, duration: c.duration, motion: v?.motion, wow: v?.top?.wow }; }), made = wishFx?.type ? { shots: [], whole: { start: 0, duration: length, type: wishFx.type, amount: wishFx.amount } } : planFx(shots, { amount: wishFx?.amount ?? cfg.vfx, energetic: isEnergetic(genreOf() || state.auto?.guess || "film"), turn, length });
         state.clips = state.clips.filter(c => !(c.kind === "fx" && c.auto));
         for (const c of now()) if (c.fx && !c.pinned) c.fx = { type: "none", amount: 50 };
         for (const x of made.shots || []) api.placeAdjust("fx", { ...x, auto: true });
@@ -784,5 +793,5 @@ export function initAuto(api) {
   $("autoText").addEventListener("change", render);
   $("autoSong").addEventListener("click", () => pickFiles("audio/*", false, async list => { const [f] = await api.readFiles(list); if (f && api.kindOf(f.type) === "audio") state.auto = { beat: null, ...(state.auto || {}), songId: f.id }; render(); }));
   brain = initBrain(api, { rebuild: () => api.job(build), factsOf: () => [$("autoNote").value, $("autoLines").value, state.pre?.brief].filter(Boolean).join(". ").trim() });
-  return { render, redo, pickPart, setMusic, fitToSong, turnsToSong, buildToSong, sceneClips, learn: () => brain.harvest() };
+  return { render, redo, recut, applyMusic, sceneClips, learn: () => brain.harvest() };
 }

@@ -186,8 +186,8 @@ export function initExport(api) {
       if (c.ramp?.points) node.playbackRate.setValueCurveAtTime(Float32Array.from({ length: 128 }, (_, i) => rateAt(c, c.duration * i / 127)), c.start, c.duration);
       else node.playbackRate.value = c.speed || 1;
       /* Vào ra mềm để không có tiếng lụp bụp ở nhát cắt; nhạc còn dài hơn phim thì hạ dần ở cuối. */
-      const g = ctx.createGain(), end = c.start + c.duration, soft = c.transition && c.transition !== "none" ? Math.min(0.3, c.duration / 3) : 0.012, out = c.kind === "audio" && !c.sfx && !c.split && buffer.duration > c.sourceIn + c.duration + 0.2 ? Math.min(0.6, c.duration / 3) : 0.012;
-      if (!c.sfx) { g.gain.setValueAtTime(0, c.start); g.gain.linearRampToValueAtTime(1, c.start + soft); g.gain.setValueAtTime(1, Math.max(c.start + soft, end - out)); g.gain.linearRampToValueAtTime(0, end); }
+      const g = ctx.createGain(), end = c.start + c.duration, soft = c.transition && c.transition !== "none" ? Math.min(0.3, c.duration / 3) : 0.012, loud = Math.max(0, Math.min(1, c.volume ?? 1)), into = Math.max(soft, Math.min(c.fadeIn || 0, c.duration / 2)), out = c.fadeOut ? Math.min(c.fadeOut, c.duration / 2) : c.kind === "audio" && !c.sfx && !c.split && buffer.duration > c.sourceIn + c.duration + 0.2 ? Math.min(0.6, c.duration / 3) : 0.012;
+      if (!c.sfx) { g.gain.setValueAtTime(0, c.start); g.gain.linearRampToValueAtTime(loud, c.start + into); g.gain.setValueAtTime(loud, Math.max(c.start + into, end - out)); g.gain.linearRampToValueAtTime(0, end); }
       node.connect(g);
       g.connect(ctx.destination);
       node.start(c.start, Math.min(c.sourceIn, buffer.duration));

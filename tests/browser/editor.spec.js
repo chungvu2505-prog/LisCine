@@ -203,6 +203,8 @@ test("quét chuột chọn nhiều cảnh, dời, nhân bản, xóa dồn, hoàn
   await expect(picked).toHaveCount(2);
   await expect(page.locator("#tlHint")).toContainText("Đã chọn 2 · 6.0 giây");
   await page.locator("#groupTransition").selectOption("dissolve");
+  await expect(page.locator(".badges b[title]")).toHaveCount(0);
+  await page.locator("#groupApply [data-apply]").click();
   await expect.poll(async () => ((await saved(page))?.clips || []).filter(c => c.transition === "dissolve").length, { timeout: 8000 }).toBe(2);
   /* Kéo nhóm qua sau clip thứ ba: chèn vào và dồn khoảng trống. */
   const a = centre(await box(page.locator(".clip").first()));
