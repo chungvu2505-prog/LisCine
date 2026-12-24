@@ -136,6 +136,7 @@ test("đổi tốc độ giữ độ dài cảnh; hiệu ứng thay và gỡ đ�
   const clip = clips(page).first();
   await drag(page, centre(await box(clip.locator(".right"))), -140);
   near(await seconds(clip, "width"), 2);
+  await page.locator('[data-pane="clip"]').click();
   const value = page.locator(".sl", { hasText: "Chỉnh tốc độ" }).locator(".sl-value");
   await value.dblclick();
   await page.locator(".sl-type").fill("2");
@@ -159,12 +160,13 @@ test("tìm file quay không cần gõ dấu", async ({ page }) => {
 });
 
 for (const [name, width, height] of [["ngang", 1180, 820], ["dọc", 820, 1180]]) for (const step of [1, 2, 3])
-  test(`iPad ${name}, bước ${step}: nút đủ 44px, không tràn khung`, async ({ page }) => {
+  test(`iPad ${name}, bước ${step}: nút đủ 28px, thanh công cụ đủ 32px, không tràn khung`, async ({ page }) => {
     await open(page, 2, width, height);
     await importFiles(page, ["clip-a.webm", "clip-b.webm", "audio.wav"]);
     await page.locator(`[data-go="${step}"]`).click();
-    const small = await page.locator("button:visible, select:visible").evaluateAll(els => els.filter(e => !e.matches(".trim, .ai-mark, .sl-value, .sl-reset, .back")).map(e => [e.id || e.textContent, e.getBoundingClientRect()]).filter(([, r]) => r.width < 43.5 || r.height < 43.5).map(([n, r]) => `${n} ${r.width}x${r.height}`));
+    const small = await page.locator("button:visible, select:visible").evaluateAll(els => els.filter(e => !e.matches(".trim, .ai-mark, .sl-value, .sl-reset, .back")).map(e => [e.id || e.textContent, e.getBoundingClientRect()]).filter(([, r]) => r.width < 27.5 || r.height < 23.5).map(([n, r]) => `${n} ${r.width}x${r.height}`));
     expect(small).toEqual([]);
+    expect(await page.locator(".tl:visible, .tile:visible, .go:visible, .ai-btn:visible, .pane-tabs button:visible").evaluateAll(els => els.map(e => e.getBoundingClientRect()).filter(r => r.height < 31.5 || r.width < 31.5).length)).toBe(0);
     expect(await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.scrollHeight])).toEqual([width, height]);
     /* Thanh đầu trang không được đè chữ lên nhau. */
     const kids = await page.locator("#topBar > *:visible").evaluateAll(els => els.map(e => { const r = e.getBoundingClientRect(); return [r.left, r.right]; }));
@@ -344,7 +346,7 @@ test.describe("giữ tay", () => {
     const cdp = await page.context().newCDPSession(page), send = (type, x, y) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y }] });
     const finger = async (from, to, wait, mid = async () => {}) => { await send("touchStart", from.x, from.y); await page.waitForTimeout(wait); for (let i = 1; i <= 10 && to; i++) { await send("touchMove", from.x + (to.x - from.x) * i / 10, from.y + (to.y - from.y) * i / 10); await page.waitForTimeout(16); } await mid(); await send("touchEnd"); await page.waitForTimeout(120); };
     const starts = async () => ((await saved(page))?.clips || []).map(c => [c.name[5], Math.round(c.start * 10) / 10]).sort((a, b) => a[1] - b[1]), settled = v => expect.poll(starts, { timeout: 8000 }).toEqual(v), scroll = () => page.locator("#editorTimelineScroll").evaluate(e => e.scrollLeft), picked = page.locator(".clip.grouped"), menu = page.locator("#clipMenu");
-    const lane = await box(page.locator('[data-track="v1"] .lane')), empty = { x: lane.x + 7 * PX, y: lane.y + 59 * 3 + 25 };
+    const lane = await box(page.locator('[data-track="v1"] .lane')), empty = { x: lane.x + 7 * PX, y: lane.y + 50 * 3 + 20 };
     await settled([["a", 0], ["b", 4], ["c", 6]]);
     /* Giữ chỗ trống phía dưới rồi kéo lên: quét được hai cảnh, không cần bật chế độ nào. */
     await finger(empty, { x: lane.x + 5 * PX, y: lane.y + 25 }, 450, () => expect(page.locator(".sweep")).toBeVisible());

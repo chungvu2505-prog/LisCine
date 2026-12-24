@@ -1,5 +1,6 @@
 /* LisCine · trạng thái dự án, dòng thời gian, phát và điều hướng 3 bước. */
-import { $, el, esc, uid, ICONS, optionList, slider, toast, trackPointer, dropZone, pickFiles } from "./editor/ui.js";
+import { GRADES } from "./editor/segments.js";
+import { $, el, esc, uid, ICONS, tile, flip as flipTile, optionList, slider, toast, trackPointer, dropZone, pickFiles } from "./editor/ui.js";
 import { createPreview, nearestAspect } from "./editor/preview.js";
 import { RAMPS, POINTS, makeRamp, meanRate, sourceOffset, timelineOffset, splitRamp, slowest } from "./editor/ramp.js";
 import { SFX, SFX_LENGTH, renderSfx } from "./editor/sfx.js";
@@ -16,7 +17,7 @@ import { initExport } from "./editor/export.js";
 import { initSongs } from "./editor/songs.js";
 import { MOVES, EASES, makeMove, poseAt, keyNear, withKey, withoutKey, shiftKeys } from "./editor/motion.js";
 
-const LABEL_W = 148, MIN_CLIP = 0.15, STALL_LIMIT = 5, clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const LABEL_W = 84, MIN_CLIP = 0.15, STALL_LIMIT = 5, clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const TRACK_NAMES = { v1: "Hình ảnh chính", t1: "Lớp hiệu ứng & Chữ", a1: "Âm thanh & Nhạc nền" };
 const newTrack = (id, name, kind) => ({ id, name, kind, locked: false, hidden: false, muted: false });
 const freshTracks = () => [newTrack("v1", TRACK_NAMES.v1, "video"), newTrack("t1", TRACK_NAMES.t1, "text"), newTrack("a1", TRACK_NAMES.a1, "audio")];
@@ -268,7 +269,7 @@ function renderMedia() {
   if (!found.length) list.innerHTML = '<p class="hint">Không có file khớp từ khóa.</p>';
   for (const file of found) {
     const kind = kindOf(file.type), thumb = thumbAt(file, (file.duration || 0) / 2);
-    const row = el(`<div class="media-row"><button type="button" class="media-item" data-file="${file.id}" title="Thêm vào cuối dòng thời gian"><span class="thumb"${thumb ? ` style="background-image:url(${thumb})"` : ""}>${thumb ? "" : { audio: "♫", image: "▧", video: "▶" }[kind]}</span><span class="media-text"><strong>${esc(file.name)}</strong><small class="mono">${file.duration ? fmt(file.duration) : "Ảnh"}</small><small>${labelsOf(file).slice(0, 4).map(esc).join(" · ")}</small></span></button><button type="button" class="icon" data-swap title="Đổi sang file khác" aria-label="Đổi ${esc(file.name)} sang file khác">⇄</button><button type="button" class="icon" data-drop title="Bỏ file này" aria-label="Bỏ ${esc(file.name)}">×</button></div>`);
+    const row = el(`<div class="media-row"><button type="button" class="media-item" data-file="${file.id}" title="Thêm vào cuối dòng thời gian"><span class="thumb"${thumb ? ` style="background-image:url(${thumb})"` : ""}>${thumb ? "" : { audio: "♫", image: "▧", video: "▶" }[kind]}</span><span class="media-text"><strong>${esc(file.name)}</strong><small>${file.grade ? `<b class="g-${file.grade.kind}" title="${esc(file.grade.why)}">${GRADES[file.grade.kind]}</b> ` : ""}${file.duration ? file.duration.toFixed(1).replace(".", ",") + "s" : "Ảnh"} ${labelsOf(file).slice(0, 3).map(esc).join(" · ")}</small></span></button><button type="button" class="icon" data-swap title="Đổi sang file khác" aria-label="Đổi ${esc(file.name)} sang file khác">${ICONS.swap}</button><button type="button" class="icon" data-drop title="Bỏ file này" aria-label="Bỏ ${esc(file.name)}">${ICONS.trash}</button></div>`);
     /* Vạch đoạn đẹp: xanh là phần máy giữ, sao là đoạn hút nhất. */
     if (file.best && file.duration) row.querySelector(".media-text").append(el(`<span class="best" title="${file.best.dropped ? "Bỏ cả clip: " + esc(file.best.dropped) : "Phần xanh là đoạn đẹp được giữ"}">${file.best.parts.map(p => `<i style="left:${p.from / file.duration * 100}%;width:${(p.to - p.from) / file.duration * 100}%"></i>`).join("")}${file.best.hook !== undefined ? `<b style="left:${file.best.hook / file.duration * 100}%">★</b>` : ""}</span>`));
     row.querySelector("[data-swap]").addEventListener("click", () => swapFile(file));
@@ -688,6 +689,7 @@ function selectClip(c) {
 }
 
 /* ---------- Vẽ dòng thời gian ---------- */
+const SHORT = { video: "Hình", text: "Chữ", audio: "Tiếng" };
 const TRACK_ACTIONS = [["lock", "locked", "Khóa lớp"], ["hide", "hidden", "Ẩn lớp"], ["mute", "muted", "Tắt tiếng"]];
 function renderRuler(px, width) {
   const ruler = $("editorRuler"), beat = state.auto?.beat;
@@ -709,12 +711,12 @@ function renderRuler(px, width) {
   }
 }
 function renderTimeline() {
-  const tracks = $("editorTracks"), px = state.zoom, width = Math.max(600, state.duration * px);
+  const tracks = $("editorTracks"), px = state.zoom, width = Math.max(600, state.duration * px + $("editorTimelineScroll").clientWidth * 0.3);
   renderRuler(px, width);
   tracks.replaceChildren();
   tracks.style.width = LABEL_W + width + "px";
   for (const track of state.tracks) {
-    const row = el(`<div class="track${track.muted ? " muted" : ""}${track.hidden ? " hid" : ""}${track.locked ? " locked" : ""}" data-track="${track.id}"><div class="track-head"><span>${esc(track.name)}</span>${TRACK_ACTIONS.map(([act, key, label]) => `<button type="button" data-act="${act}" aria-label="${label}" aria-pressed="${track[key]}">${ICONS[act + (track[key] ? "On" : "Off")]}</button>`).join("")}</div><div class="lane" style="width:${width}px;--second:${px}px"></div></div>`), lane = row.lastChild;
+    const row = el(`<div class="track${track.muted ? " muted" : ""}${track.hidden ? " hid" : ""}${track.locked ? " locked" : ""}" data-track="${track.id}"><div class="track-head" title="${esc(track.name)}"><span><i>${ICONS[{ video: "film", text: "text", audio: "note" }[track.kind]]}</i>${esc(SHORT[track.kind])}</span>${TRACK_ACTIONS.map(([act, key, label]) => `<button type="button" data-act="${act}" aria-label="${label}" aria-pressed="${track[key]}">${ICONS[act + (track[key] ? "On" : "Off")]}</button>`).join("")}</div><div class="lane" style="width:${width}px;--second:${px}px"></div></div>`), lane = row.lastChild;
     for (const [act, key] of TRACK_ACTIONS) row.querySelector(`[data-act="${act}"]`).addEventListener("click", () => { checkpoint(); track[key] = !track[key]; refresh(); });
     lane.addEventListener("click", e => { if (e.target === lane) setPlayhead((e.clientX - lane.getBoundingClientRect().left) / px); });
     const clips = state.clips.filter(c => c.trackId === track.id);
@@ -728,13 +730,14 @@ function renderTimeline() {
 
 /* ---------- Chỉnh tay cảnh đang chọn ---------- */
 const field = (label, control) => `<label class="field"><span>${label}</span>${control}</label>`;
-const numberField = (id, label, value) => field(label, `<input id="${id}" type="number" inputmode="decimal" min="0" step="0.1" value="${value.toFixed(2)}">`);
+const numberField = (id, label, value) => field(label, `<input id="${id}" type="number" inputmode="decimal" min="0" step="any" value="${value.toFixed(2)}">`);
 const selectField = (id, label, options, value) => field(label, `<select id="${id}">${optionList(options, value)}</select>`);
 const TEXT_POSITIONS = { top: "Trên", center: "Giữa", bottom: "Dưới" }, TEXT_LOOKS = { outline: "Đậm viền đen", box: "Nền đen", plain: "Đậm đổ bóng", elegant: "Thanh lịch" };
 /* Cảnh do AI dựng nhớ lại giá trị ban đầu để biết chỗ nào đã chỉnh tay và khôi phục được. */
 const AI_KEYS = ["fileId", "name", "kind", "sourceIn", "sourceOut", "transition", "fx", "speed", "ramp"];
 const handEdited = c => !!c.aiBase && AI_KEYS.some(k => JSON.stringify(c[k] ?? null) !== JSON.stringify(c.aiBase[k] ?? null));
 /* Nhiều cảnh cùng lúc: đổi chuyển cảnh, hiệu ứng, tắt tiếng cho cả nhóm. */
+let lastGroup = 0;
 function renderGroupInspector(list, body) {
   const pictures = list.filter(isVisual), same = get => { const v = new Set(pictures.map(get)); return v.size === 1 ? [...v][0] : ""; }, mixed = map => ({ "": "Đang khác nhau", ...map });
   body.innerHTML = `<h4>Đã chọn ${list.length} cảnh</h4><p class="hint mono">${fmt(list.reduce((s, c) => s + c.duration, 0))}</p>` + (pictures.length ? selectField("groupTransition", "Chuyển cảnh cho cả nhóm", mixed(TRANSITIONS), same(c => c.transition || "none")) + selectField("groupFx", "Hiệu ứng cho cả nhóm", mixed(EFFECTS), same(c => c.fx?.type || "none")) + selectField("groupFit", "Khung hình", mixed({ contain: "Hiện đủ hình", cover: "Lấp đầy khung" }), same(c => c.fit || "contain")) + '<div class="row"><button type="button" class="btn" id="groupMute">Tắt tiếng nhóm</button><button type="button" class="btn" id="groupSound">Bật tiếng nhóm</button></div>' : "") + '<p class="hint">Kéo một cảnh trong nhóm để dời cả nhóm.</p>';
@@ -747,25 +750,23 @@ function renderGroupInspector(list, body) {
 }
 function renderInspector() {
   const c = getClip(state.selected), body = $("editorInspectorContent"), many = group();
+  if (many.length !== lastGroup) { if (many.length > 1) showPane("clip"); lastGroup = many.length; }
   if (many.length) { renderGroupInspector(many, body); return; }
-  if (!c) { body.innerHTML = '<p class="hint">Chọn một cảnh trên dòng thời gian để thay hiệu ứng, tách cảnh, đổi tốc độ hoặc thay clip.</p>'; return; }
+  if (!c) { body.innerHTML = '<p class="hint">Chạm một cảnh trên dòng thời gian để chỉnh.</p>'; return; }
   const reach = sourceLength(c) - spanOf(c), file = getFile(c.fileId);
   let html = `<h4>${c.kind === "text" ? "Chữ" : esc(c.name)}</h4><p class="hint mono">${fmt(c.duration)}</p>`;
-  if (handEdited(c)) html += '<div class="hand"><span class="badge">Đã chỉnh tay</span><button type="button" class="btn" id="clipRestore">Khôi phục bản AI</button></div>';
+  if (handEdited(c)) html += '<div class="hand"><span class="badge">Đã chỉnh tay</span><button type="button" class="btn" id="clipRestore" title="Khôi phục bản AI">↺ Bản AI</button></div>';
   if (c.why) html += `<p class="why">◆ ${esc(c.why)}</p>`;
   if (isVisual(c)) {
-    if (c.slot !== undefined) html += `<button class="btn wide" id="clipPin" type="button" aria-pressed="${!!c.pinned}">${c.pinned ? "🔒 Đã khóa cảnh, chạm để mở" : "Khóa cảnh này khi dựng lại"}</button>`;
-    html += '<div class="row"><button class="btn" id="clipReplace" type="button">Thay clip</button>' + (c.kind === "video" ? '<button class="btn" id="clipOther" type="button">Đổi đoạn khác</button>' : "") + '</div><div id="clipChoices" class="choices" hidden></div>';
-    if (c.kind === "video" && reach > 0.05) html += field("Khoảnh khắc trong file gốc", `<input id="clipMoment" type="range" min="0" max="${reach.toFixed(2)}" step="0.04" value="${c.sourceIn.toFixed(2)}">`);
-    html += selectField("clipFx", "Thay hiệu ứng khác", EFFECTS, c.fx?.type || "none") + '<div id="fxAmount"></div><button class="btn wide" id="clipFxOff" type="button"' + (c.fx && c.fx.type !== "none" ? "" : " disabled") + ">Gỡ bỏ hiệu ứng</button>";
-    if (c.kind === "video") html += selectField("clipRamp", "Uốn tốc độ (speed ramp)", rampNames(c), c.ramp?.type || "none") + '<div id="rampBox"></div><div id="clipSpeed"></div><p class="hint">Đổi tốc độ giữ nguyên độ dài cảnh để không lệch nhịp nhạc.</p>';
-    html += selectField("clipTransition", "Chuyển cảnh vào cảnh này", TRANSITIONS, c.transition || "none") + selectField("clipFit", "Khung hình", { contain: "Hiện đủ hình", cover: "Lấp đầy khung" }, c.fit || "contain");
-    html += '<div id="poseBox"></div><button class="btn wide" id="clipSplit" type="button">Tách cảnh tại đầu phát</button>';
-    if (c.kind === "video") html += `<label class="check"><input id="clipMuted" type="checkbox"${c.muted ? " checked" : ""}><span>Tắt tiếng cảnh này</span></label>`;
+    html += '<div class="tiles">' + (c.slot !== undefined ? tile("clipPin", c.pinned ? "lockOn" : "lockOff", c.pinned ? "Đã khóa" : "Khóa", c.pinned ? "Đã khóa cảnh, chạm để mở" : "Khóa cảnh này khi dựng lại", ` aria-pressed="${!!c.pinned}"`) : "") + tile("clipReplace", "swap", "Thay", "Thay bằng clip khác") + (c.kind === "video" ? tile("clipOther", "dice", "Đoạn khác", "Đổi sang đoạn khác trong tư liệu") : "") + tile("clipSplit", "split", "Tách", "Tách cảnh tại đầu phát") + tile("clipFxOff", "fxOff", "Gỡ FX", "Gỡ bỏ hiệu ứng", c.fx && c.fx.type !== "none" ? "" : " disabled") + (c.kind === "video" ? flipTile("clipMuted", c.muted ? "muteOn" : "muteOff", "Tắt tiếng", "Tắt tiếng cảnh này", c.muted) : "") + '</div><div id="clipChoices" class="choices" hidden></div>';
+    if (c.kind === "video" && reach > 0.05) html += field("Đoạn lấy trong file gốc", `<input id="clipMoment" type="range" min="0" max="${reach.toFixed(2)}" step="0.04" value="${c.sourceIn.toFixed(2)}">`);
+    html += '<div class="two">' + selectField("clipFx", "Hiệu ứng", EFFECTS, c.fx?.type || "none") + selectField("clipTransition", "Chuyển cảnh vào", TRANSITIONS, c.transition || "none") + (c.kind === "video" ? selectField("clipRamp", "Uốn tốc độ", rampNames(c), c.ramp?.type || "none") : "") + selectField("clipFit", "Khung hình", { contain: "Hiện đủ hình", cover: "Lấp đầy khung" }, c.fit || "contain") + '</div><div id="fxAmount"></div>';
+    if (c.kind === "video") html += '<div id="rampBox"></div><div id="clipSpeed"></div>';
+    html += '<div id="poseBox"></div>';
   } else if (c.kind === "text") {
-    html += field("Nội dung", `<textarea id="textBody" rows="3" maxlength="200">${esc(c.text)}</textarea>`) + selectField("textPosition", "Vị trí", TEXT_POSITIONS, c.position) + selectField("textFont", "Phông chữ", Object.fromEntries(Object.entries(FONTS).map(([k, v]) => [k, v[0]])), c.font || (c.look === "elegant" ? "classic" : "ui")) + selectField("textLook", "Kiểu chữ", TEXT_LOOKS, c.look) + selectField("textAnim", "Cách xuất hiện", ANIMS, c.anim || "pop") + '<div id="textSize"></div>' + field("Màu chữ", `<input id="textColor" type="color" value="${esc(c.color)}">`);
+    html += field("Nội dung", `<textarea id="textBody" rows="3" maxlength="200">${esc(c.text)}</textarea>`) + '<div class="two">' + selectField("textPosition", "Vị trí", TEXT_POSITIONS, c.position) + selectField("textFont", "Phông chữ", Object.fromEntries(Object.entries(FONTS).map(([k, v]) => [k, v[0]])), c.font || (c.look === "elegant" ? "classic" : "ui")) + selectField("textLook", "Kiểu chữ", TEXT_LOOKS, c.look) + selectField("textAnim", "Cách xuất hiện", ANIMS, c.anim || "pop") + '</div><div id="textSize"></div>' + field("Màu chữ", `<input id="textColor" type="color" value="${esc(c.color)}">`);
   } else if (c.sfx) html += selectField("clipSfx", "Đổi tiếng động", SFX, c.sfx) + '<button class="btn wide" id="sfxPlay" type="button">Nghe thử</button>';
-  html += "<details class='sub'><summary>Thời gian chính xác</summary>" + numberField("clipStart", "Vị trí trên dòng thời gian (giây)", c.start) + numberField("clipIn", "Điểm đầu nguồn (giây)", c.sourceIn) + numberField("clipOut", "Điểm cuối nguồn (giây)", c.sourceOut) + '<button class="btn wide" id="applyClipTiming" type="button">Áp dụng thời gian</button></details>';
+  html += "<details class='sub'><summary>Thời gian chính xác</summary><div class='three'>" + numberField("clipStart", "Vị trí (s)", c.start) + numberField("clipIn", "Đầu nguồn", c.sourceIn) + numberField("clipOut", "Cuối nguồn", c.sourceOut) + '</div><button class="btn wide" id="applyClipTiming" type="button">Áp dụng thời gian</button></details>';
   body.innerHTML = html;
   const listen = (id, type, fn) => $(id)?.addEventListener(type, e => { if (!lockedNotice(c)) fn(e.target); });
   /* Kéo thanh trượt hay gõ chữ liên tục chỉ tạo một bước hoàn tác. */
@@ -1404,6 +1405,13 @@ on("editorPick", () => setPicking(!state.picking));
 on("editorTimelineScroll", e => startSweep(e), "pointerdown");
 $("editorTimelineScroll").addEventListener("touchmove", e => { if (pressing && e.cancelable) e.preventDefault(); }, { passive: false });
 for (const b of document.querySelectorAll("[data-icon]")) b.innerHTML = ICONS[b.dataset.icon];
+/* Cột phải chia thẻ: tự dựng, kịch bản, đánh giá, chỉnh cảnh. Chạm một cảnh thì mở thẻ chỉnh cảnh. */
+function showPane(name) { for (const b of document.querySelectorAll("[data-pane]")) b.setAttribute("aria-selected", String(b.dataset.pane === name)); for (const p of document.querySelectorAll("[data-body]")) p.hidden = p.dataset.body !== name; }
+for (const b of document.querySelectorAll("[data-pane]")) b.addEventListener("click", () => showPane(b.dataset.pane));
+$("editorTracks").addEventListener("click", e => { if (state.tool === "arrow" && !state.picking && e.target.closest(".clip")) showPane("clip"); });
+showPane("auto");
+for (const id of ["editorAddText", "editorAddSfx"]) $(id).addEventListener("click", () => showPane("clip"));
+$("scorePill").addEventListener("click", () => { showPane("why"); document.body.classList.add("open-right"); });
 on("tlUndo", undo);
 on("tlRedo", redo);
 on("cutLeft", () => trimToPlayhead(true));
@@ -1451,9 +1459,9 @@ const ruler = $("editorRuler");
 ruler.addEventListener("pointerdown", e => { const scrub = ev => setPlayhead((ev.clientX - ruler.getBoundingClientRect().left) / state.zoom); stopPlayback(); scrub(e); trackPointer(ruler, e, scrub); });
 const studio = $("studio");
 function bindSplitter(id, apply) { $(id).addEventListener("pointerdown", e => { e.preventDefault(); trackPointer($(id), e, ev => apply(ev, studio.getBoundingClientRect())); }); }
-bindSplitter("mediaSplitter", (ev, box) => studio.style.setProperty("--left", clamp(ev.clientX - box.left, 220, Math.min(420, box.width * 0.4)) + "px"));
-bindSplitter("inspectSplitter", (ev, box) => studio.style.setProperty("--right", clamp(box.right - ev.clientX, 240, Math.min(440, box.width * 0.4)) + "px"));
-bindSplitter("timelineSplitter", (ev, box) => studio.style.setProperty("--bottom", clamp(box.bottom - ev.clientY, 150, Math.max(150, box.height - 260)) + "px"));
+bindSplitter("mediaSplitter", (ev, box) => studio.style.setProperty("--left", clamp(ev.clientX - box.left, 170, Math.min(420, box.width * 0.4)) + "px"));
+bindSplitter("inspectSplitter", (ev, box) => studio.style.setProperty("--right", clamp(box.right - ev.clientX, 220, Math.min(440, box.width * 0.4)) + "px"));
+bindSplitter("timelineSplitter", (ev, box) => studio.style.setProperty("--bottom", clamp(box.bottom - ev.clientY, 130, Math.max(150, box.height - 260)) + "px"));
 document.addEventListener("keydown", e => {
   if ((/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && e.target.type !== "range") || document.querySelector("dialog[open]")) return;
   const cmd = e.metaKey || e.ctrlKey, key = e.key.toLowerCase(), edit = state.step !== 1;

@@ -10,7 +10,7 @@ export function readPose(d, { left = 0, top = 0, w = 1, h = 1 } = {}) {
   const ear = Math.abs(la.x - ra.x) * w, a = Math.abs(nose.x - la.x), b = Math.abs(nose.x - ra.x), between = (nose.x - la.x) * (nose.x - ra.x) < 0;
   const neck = Math.max(0, (ls.y + rs.y) / 2 - nose.y);
   const r = n => Math.round(n * 100) / 100;
-  return { v: r(v), front: between && nose.x > 0.1 && nose.x < 0.9 && ear > 0.02 && la.x > ra.x && Math.min(nose.v, le.v, re.v) > 0.4 ? r(Math.min(a, b) / Math.max(a, b, 1e-6)) : 0, size: r(clamp(neck * 1.3, 0.05, 1)), x: r(nose.x), y: r(nose.y), ...(between && ear > 0.02 && la.x < ra.x && { back: true }) };
+  return { v: r(v), front: between && nose.x > 0.1 && nose.x < 0.9 && ear > 0.02 && la.x > ra.x && Math.min(nose.v, le.v, re.v) > 0.4 ? r(Math.min(a, b) / Math.max(a, b, 1e-6)) : 0, size: r(clamp(neck * 1.3, 0.05, 1)), x: r(nose.x), y: r(nose.y), turn: r(clamp((nose.x - (la.x + ra.x) / 2) * w / Math.max(ear / 2, 0.03), -1, 1)), ...(between && ear > 0.02 && la.x < ra.x && { back: true }) };
 }
 /* Khung có thể nét ở hậu cảnh mà mặt người lại mờ: tính theo chỗ mờ hơn. */
 const sharpOf = m => Math.min(m.crisp ?? 1, hasFace(m) ? m.face.clear ?? 1 : 1);
@@ -20,7 +20,9 @@ const soft = (f, a, b) => { const l = f.moments.filter(m => m.t >= a - 0.1 && m.
 const stray = (f, a, b) => { const l = f.moments.filter(m => m.t >= a - 0.1 && m.t <= b + 0.1), drift = l.length > 1 && l[0].sig ? alike(l[0].sig, l.at(-1).sig) : 0; const away = l.some(m => m.face?.back) ? 0.35 : 0; return away + (f.duration > 3 && b > f.duration - 0.35 ? 0.35 : 0) + Math.max(0, drift - 0.09) * 2.5; };
 const hasFace = m => (m.face?.v || 0) >= 0.45;
 /* Thêm sức hút "wow" (0–1) và loại khoảnh khắc cho từng mốc, so sánh trên toàn bộ tư liệu chứ không chỉ trong một clip. */
-export function describe(files) {
+export function describe(list) {
+  /* Máy dò nét giữa chừng: so với lúc nét nhất của chính clip đó mà tụt quá nửa thì là hình hỏng, không phải phong cách. */
+  const files = list.map(f => { const sharp = f.moments.map(m => m.sharp || 0).sort((a, b) => a - b), top = sharp[Math.floor(sharp.length * 0.85)] || 0; return top > 6 ? { ...f, moments: f.moments.map(m => !m.bad && !m.held && m.sharp !== undefined && !["whip", "left", "right", "up", "down"].includes(m.cam) && m.sharp / top < 0.43 ? { ...m, bad: "mờ, mất nét" } : m) } : f; });
   const all = files.flatMap(f => f.moments.filter(m => m.sig && !m.bad)), middle = all[0]?.sig.map((_, i) => median(all.map(m => m.sig[i])));
   const far = m => middle && m.sig ? alike(m.sig, middle) : 0, spread = Math.max(0.02, ...all.map(far)), typical = median(all.map(m => m.motion));
   const nit = Math.max(0.01, ...all.map(m => m.pop || 0));

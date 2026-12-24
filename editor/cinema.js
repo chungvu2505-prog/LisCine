@@ -3,28 +3,32 @@
 import { SIZES } from "./director.js";
 import { CAMERA } from "./analysis.js";
 import { riskyWords } from "./recipes.js";
+import { activeRules } from "./rules.js";
 import { generate, jpegPart, clean } from "./gemini.js";
 const r1 = v => Math.round(v * 10) / 10, clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 /* Tốc độ đọc, tính bằng tiếng mỗi giây. Tiếng Việt mỗi tiếng là một âm tiết nên đếm được ngay. Các mức này do LisCine chọn cho giọng dẫn, chậm hơn lúc nói chuyện thường. */
 export const PACE = { slow: 3.2, normal: 3.9, fast: 4.6 };
 export const paceOf = (energetic, energy) => energetic ? energy > 0.75 ? PACE.fast : PACE.normal : energy > 0.75 ? PACE.normal : PACE.slow;
-const DIGITS = ["không", "một", "hai", "ba", "bốn", "năm", "sáu", "bảy", "tám", "chín"];
+/* Thẻ cho máy nhắc chữ, ví dụ [BEAT]. Thẻ không được đọc lên nên không tính vào số tiếng. */
+const bare = t => String(t).replace(/\[[A-Z_]+\]/g, " ");
 /* Đếm tiếng. Số viết bằng chữ số được tính theo cách đọc: 25 là "hai mươi lăm", ba tiếng. */
 export function syllables(text) {
-  return (String(text).replace(/\*/g, "").match(/[\p{L}\p{M}]+|\d+/gu) || []).reduce((s, w) => s + (/\d/.test(w) ? w.length === 1 ? 1 : w.length === 2 ? (w[1] === "0" ? 2 : w[0] === "1" ? 2 : 3) : w.length * 2 - 1 : 1), 0);
+  return (bare(text).replace(/\*/g, "").match(/[\p{L}\p{M}]+|\d+/gu) || []).reduce((s, w) => s + (/\d/.test(w) ? w.length === 1 ? 1 : w.length === 2 ? (w[1] === "0" ? 2 : w[0] === "1" ? 2 : 3) : w.length * 2 - 1 : 1), 0);
 }
-export function speakTime(text, pace) { const t = String(text).replace(/\*/g, "").trim(), n = syllables(t); return n ? n / pace + 0.22 * (t.match(/[,;:–]/g) || []).length + 0.45 * (t.match(/[.!?…](?=\s+\S)/g) || []).length : 0; }
+export function speakTime(text, pace) { const t = bare(text).replace(/\*/g, "").trim(), n = syllables(t); return n ? n / pace + 0.22 * (t.match(/[,;:–]/g) || []).length + 0.45 * (t.match(/[.!?…](?=\s+\S)/g) || []).length : 0; }
 const TONE = e => e > 0.8 ? "dồn lên, chắc giọng" : e > 0.55 ? "ấm, có đà" : e > 0.3 ? "tự nhiên như kể chuyện" : "chậm, thả nhẹ cuối câu";
 /* plan từ direct(); script có beats {name, idea, energy}. old: các câu cũ để giữ lời người dùng đã viết. */
-export function makeCues(plan, script, { energetic = false, old = [], labelsOf = () => [] } = {}) {
+export function makeCues(plan, script, { energetic = false, old = [], labelsOf = () => [], rules = activeRules() } = {}) {
   const groups = [], spare = [...old];
   plan.forEach((s, i) => { const g = groups.at(-1); if (g && g.role === s.role) g.shots.push([s, i]); else groups.push({ role: s.role, shots: [[s, i]] }); });
+  /* Chỗ nghỉ nằm trong khoảng mà bộ luật cho phép. */
+  const [lo, hi] = rules.constraints.preserve_dramatic_pauses_sec, rest = v => hi > 0 ? clamp(v, lo, hi) : v;
   const top = Math.max(...groups.map(g => script.beats.find(b => b.name === g.role)?.energy ?? 0.5));
   return groups.map((g, k) => {
-    const beat = script.beats.find(b => b.name === g.role) || { energy: 0.5, idea: "" }, start = g.shots[0][0].start, last = g.shots.at(-1)[0], end = last.start + last.duration, seconds = end - start, long = g.shots.reduce((a, b) => b[0].duration > a[0].duration ? b : a)[0], v = long.see, before = clamp(k === 0 ? 0.4 : beat.energy === top ? 0.7 : 0.3, 0, seconds * 0.25), after = clamp(k === groups.length - 1 ? 0.9 : beat.energy === top ? 0.6 : 0.3, 0, seconds * 0.25), pace = paceOf(energetic, beat.energy), at = spare.findIndex(x => x.role === g.role), was = at >= 0 ? spare.splice(at, 1)[0] : null;
+    const beat = script.beats.find(b => b.name === g.role) || { energy: 0.5, idea: "" }, start = g.shots[0][0].start, last = g.shots.at(-1)[0], end = last.start + last.duration, seconds = end - start, long = g.shots.reduce((a, b) => b[0].duration > a[0].duration ? b : a)[0], v = long.see, before = clamp(rest(k === 0 ? 0.4 : beat.energy === top ? 0.7 : 0.3), 0, seconds * 0.25), after = clamp(rest(k === groups.length - 1 ? 0.9 : beat.energy === top ? 0.6 : 0.3), 0, seconds * 0.25), pace = paceOf(energetic, beat.energy), at = spare.findIndex(x => x.role === g.role), was = at >= 0 ? spare.splice(at, 1)[0] : null;
     return {
       id: "L" + (k + 1), role: g.role, idea: beat.idea || "", shots: g.shots.map(([, i]) => "S" + (i + 1)), start: r1(start), end: r1(end), seconds: r1(seconds), pause_before: r1(before), pause_after: r1(after), pace,
-      budget: Math.max(0, Math.floor((seconds - before - after) * pace)), size: v ? SIZES[v.size] : "ảnh tĩnh", camera: v?.cam && !["shake", "hand"].includes(v.cam) ? CAMERA[v.cam] || "máy đứng yên" : v?.cam ? "máy cầm tay" : "", angle: was?.angle || "", tone: was?.tone || TONE(beat.energy), labels: [...new Set(g.shots.flatMap(([s]) => labelsOf(s.fileId)))].slice(0, 5), text: was?.text || "", by: was?.by || ""
+      budget: Math.max(0, Math.floor((seconds - before - after) * pace)), size: v ? SIZES[v.size] : "ảnh tĩnh", camera: v?.cam && !["shake", "hand"].includes(v.cam) ? CAMERA[v.cam] || "máy đứng yên" : v?.cam ? "máy cầm tay" : "", angle: was?.angle || "", tone: was?.tone || TONE(beat.energy), low: beat.energy <= 0.3, last: k === groups.length - 1, labels: [...new Set(g.shots.flatMap(([s]) => labelsOf(s.fileId)))].slice(0, 5), text: was?.text || "", by: was?.by || ""
     };
   });
 }
@@ -78,6 +82,13 @@ export async function narrate(cues, { sheets, signal, facts, ...info }) {
   const { model, data } = await generate({ parts: [{ text: narrationPrompt(cues, { facts, ...info }) }, ...sheets.map(jpegPart)], schema: SCHEMA, signal }), by = cleanLines(data, cues, facts);
   return { model, title: clean(data?.title, 80).replace(TIMES, ""), cues: cues.map(c => { const l = by.get(c.id); return l ? { ...c, text: l.text, sees: l.sees, tone: l.tone || c.tone, angle: l.angle || c.angle, by: "ai" } : c; }) };
 }
-const plain = t => t.replace(/\*/g, ""), stamp = t => { const ms = Math.round(t * 1000), p = (n, w = 2) => String(n).padStart(w, "0"); return `${p(Math.floor(ms / 3600000))}:${p(Math.floor(ms / 60000) % 60)}:${p(Math.floor(ms / 1000) % 60)},${p(ms % 1000, 3)}`; };
-export const cuesText = (cues, title = "") => [title.toUpperCase(), ...cues.map(c => { const k = checkCue(c); return `${c.id} · ${c.role} · ${c.start.toFixed(1)}–${c.end.toFixed(1)} giây (${c.shots.join(", ")})\nHình: ${[c.size, c.angle, c.camera].filter(Boolean).join(", ")}\nGiọng: ${c.tone}\n(nghỉ ${c.pause_before.toFixed(1)}s) ${c.text ? c.text.replace(/\*([^*]+)\*/g, (_, w) => w.toUpperCase()) : "[để hình và nhạc nói]"} (nghỉ ${c.pause_after.toFixed(1)}s)${c.text ? `\nĐọc khoảng ${k.spoken.toFixed(1)} giây` : ""}`; })].filter(Boolean).join("\n\n") + "\n";
+/* Bản cho máy nhắc chữ: thẻ nào bộ luật không dùng thì bỏ. */
+export function prompter(cue, tags = activeRules().constraints.teleprompter_tags) {
+  const has = t => tags.includes(t), body = cue.text.trim();
+  if (!body) return has("HOLD_EYE") && cue.last ? "[HOLD_EYE]" : has("BEAT") ? "[BEAT]" : "";
+  const text = body.replace(/\*([^*]+)\*/g, (_, w) => has("EMPHASIS") ? `[EMPHASIS] ${w}` : w).replace(/([.!?…])\s+(?=\S)/g, has("BEAT") ? "$1 [BEAT] " : "$1 ");
+  return [has("BEAT") && cue.pause_before >= 0.35 && "[BEAT]", has("LOWER") && cue.low && "[LOWER]", text, has("HOLD_EYE") && cue.last && "[HOLD_EYE]"].filter(Boolean).join(" ").replace(/(\[[A-Z_]+\]) \1/g, "$1");
+}
+const plain = t => bare(t).replace(/\*/g, "").replace(/\s+/g, " ").trim(), stamp = t => { const ms = Math.round(t * 1000), p = (n, w = 2) => String(n).padStart(w, "0"); return `${p(Math.floor(ms / 3600000))}:${p(Math.floor(ms / 60000) % 60)}:${p(Math.floor(ms / 1000) % 60)},${p(ms % 1000, 3)}`; };
+export const cuesText = (cues, title = "") => [title.toUpperCase(), ...cues.map(c => { const k = checkCue(c); return `${c.id} · ${c.role} · ${c.start.toFixed(1)}–${c.end.toFixed(1)} giây (${c.shots.join(", ")})\nHình: ${[c.size, c.angle, c.camera].filter(Boolean).join(", ")}\nGiọng: ${c.tone}\nNghỉ ${c.pause_before.toFixed(1)}s trước, ${c.pause_after.toFixed(1)}s sau\n${c.text ? prompter(c) : "(để hình và nhạc nói)"}${c.text ? `\nĐọc khoảng ${k.spoken.toFixed(1)} giây` : ""}`; })].filter(Boolean).join("\n\n") + "\n";
 export const cuesSrt = cues => cues.filter(c => c.text.trim()).map((c, i) => { const from = c.start + c.pause_before; return `${i + 1}\n${stamp(from)} --> ${stamp(Math.min(c.end, from + Math.max(0.8, speakTime(c.text, c.pace))))}\n${plain(c.text)}\n`; }).join("\n");

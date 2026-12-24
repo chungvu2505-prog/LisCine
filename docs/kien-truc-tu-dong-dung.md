@@ -1,4 +1,4 @@
-# Kiến trúc tự động dựng của LisCine (v83, 24/12/2026)
+# Kiến trúc tự động dựng của LisCine (v84, 24/12/2026)
 
 LisCine chạy hoàn toàn trên trình duyệt: JavaScript thuần, WebCodecs, MoveNet, IndexedDB, và Gemini bằng mã riêng của người dùng (không bắt buộc). Không có máy chủ, Next.js, Python, FFmpeg hay Whisper, nên bốn năng lực dưới đây được làm bằng hàm thuần trong `editor/`.
 
@@ -15,7 +15,7 @@ Mốc (moments) ── scenes.js      sức hút, loại khoảnh khắc
   ├─► director.js               kịch bản 5 phần → chọn đoạn (beam search) → độ dài → điểm cắt
   │        ▲       │
   │        │       ▼
-  │        │   critic.js        18 bản thử → chấm 8 tiêu chí → sửa từng bước → giữ bản cao nhất
+  │        │   critic.js        18 bản thử → chấm 6 tiêu chí theo bộ luật → sửa từng bước → giữ bản cao nhất
   │        │       │
   │        │       ▼
   │        │   Dòng thời gian ──► người dùng sửa, 👍, 👎
@@ -37,20 +37,47 @@ schema.js                       kiểm rồi xuất JSON: SegmentAnalysis, EditD
 - `P(giữ) < 0,5` là BỎ. Còn lại, `P(đắt) ≥ 0,5` là ĐẮT, không thì GIỮ.
 - Độ chắc: BỎ là `1 − P(giữ)`; ĐẮT và GIỮ là số nhỏ hơn giữa `P(giữ)` và khả năng của nhãn. Đây là mức chắc của công thức, chưa được hiệu chỉnh bằng số liệu lớn. Tỷ lệ đúng thật hiện ở mục “AI học từ bạn”.
 
+### Chấm từng video (`segments.js`)
+
+`Điểm = 0,50·chất lượng + 0,35·sức hút + 0,15·tỷ lệ dùng được`, tính trên tám mốc tốt nhất của clip. Từ 0,68 là Hay, dưới 0,52 là Dở. Hai mốc này chọn theo 20 clip quay thật, có thể cần chỉnh khi gặp kiểu tư liệu khác.
+
+### Bộ luật (`rules.js`, `rules/cinema_v1_anti_slop.json`)
+
+Bộ luật “Cinema Standard (Anti-Slop)” do người dùng soạn là bộ mặc định. Dán hoặc mở JSON khác ở thẻ Đánh giá là máy đổi cách chấm. Mục lạ được báo lại, không lặng lẽ bỏ qua.
+
+| Mục trong JSON | Máy làm gì | Mức |
+|---|---|---|
+| `weights` | Trọng số sáu tiêu chí của giám khảo | Tính điểm |
+| `require_new_info_per_cut` | Cảnh sau phải khác chủ thể, cỡ cảnh, bối cảnh hoặc có hành động mới | Trừ 0,03 mỗi chỗ |
+| `preserve_dramatic_pauses_sec` | Chừa ít nhất 0,35 giây sau đỉnh cảm xúc bằng cách lùi điểm vào; chỗ nghỉ của lời dẫn nằm trong 0,35–1,2 giây | Tự sửa, còn thiếu thì trừ 0,03 |
+| `prefer_j_l_cuts` | Tách tiếng gốc, cho đổi sớm (J) hoặc muộn (L) tới 0,4 giây | Chỉ khi chọn “Không nhạc, giữ tiếng gốc” |
+| `forbid_periodic_autocut` | Bắt các cảnh dài gần bằng nhau, hoặc ba cảnh liền bằng nhau | Trừ 0,03–0,06 |
+| `min_angle_or_scale_delta_deg` | Cùng chủ thể thì khung phải đổi đủ | Trừ 0,02 |
+| `axis_180_policy` | So hướng mặt và hướng lia giữa hai cảnh cùng phần | Cảnh báo; `forbid` thì trừ 0,05 |
+| `hook_requires_payoff` | Chủ thể mở đầu phải trở lại ở nửa sau với hình đủ mạnh | Trừ 0,05 |
+| `teleprompter_tags` | Bản đọc có thẻ BEAT, EMPHASIS, LOWER, HOLD_EYE | Xuất ở thẻ Kịch bản |
+| `reject_ungrounded_timestamps` | Cảnh lấy hình ngoài tệp nguồn thì loại cả bản dựng, không tắt được | Cổng chặn |
+| `max_consecutive_talking_head_sec` | Người nói liền quá 25 giây thì loại bản dựng | Cổng chặn |
+
+Mức trừ điểm do LisCine đặt, vì bộ luật không ghi. Hai chỗ chỉ là ước lượng từ hình:
+
+- **30 độ:** máy không đo được góc quay. Nó coi thay đổi cỡ chủ thể khoảng 1,3 lần, hoặc bố cục đổi rõ, là tương đương 30 độ.
+- **Trục 180:** máy suy từ hướng mặt và hướng lia, không biết hai mặt có phải cùng một người. Vì vậy mặc định chỉ cảnh báo.
+
 ### Giám khảo (`critic.js`)
 
-`Điểm = Σ trọng số × tiêu chí`, mỗi tiêu chí từ 0 đến 1. Trọng số chia theo Quy tắc số sáu của Walter Murch.
+`Điểm = Σ trọng số × tiêu chí − lỗi nền − điểm phạm luật`, mỗi tiêu chí từ 0 đến 1.
 
 | Tiêu chí | Trọng số | Đo bằng |
 |---|---|---|
-| Cảm xúc | 24% | Hình đắt tính theo giây, cộng hình ở đúng cao trào |
-| Mở đầu | 14% | Hình đắt, nét ngay khung đầu, có ánh mắt, hành động hoặc cú máy trong 3 giây |
-| Giữ người xem | 13% | `R(t)` bên dưới |
+| Cảm xúc | 51% | 47% hình chạm người xem, 27% mở đầu trong 3 giây, 26% giữ người xem |
 | Câu chuyện | 23% | Đúng loại cảnh từng phần cần, và độ mạnh của hình tương quan với năng lượng kịch bản |
-| Nhịp | 10% | Độ dài cảnh có biến thiên quanh 0,34; chỗ dồn thì ngắn; phạt ba cảnh dài bằng nhau |
-| Nối cảnh | 7% | Bảng nối cỡ cảnh và hướng máy |
-| Kỹ thuật | 5% | Vững, nét, không dính đoạn hỏng |
-| Đa dạng | 4% | Số clip khác nhau, đủ cỡ cảnh |
+| Nhịp | 10% | Độ dài cảnh có biến thiên quanh 0,34; chỗ dồn thì ngắn |
+| Hướng mắt | 7% | Khoảng cách từ mặt người cuối cảnh trước tới mặt người đầu cảnh sau |
+| Bố cục 2D | 5% | Hướng nhìn, hướng máy và độ sáng nối vào nhau |
+| Không gian 3D | 4% | Bảng nối cỡ cảnh |
+
+Lỗi nền: trừ tới 0,12 khi hình rung, mờ, và tới 0,05 khi lặp clip.
 
 Đường giữ người xem, tính mỗi 0,1 giây:
 
@@ -115,6 +142,7 @@ Tốc độ đọc mặc định là 3,2, 3,9 hoặc 4,6 tiếng mỗi giây tù
 | Phần | Tệp | Bài thử |
 |---|---|---|
 | Nhãn đoạn | `segments.js`, `best.js` | Kín clip, không chồng, nhãn người dùng thắng máy |
+| Bộ luật | `rules.js` | Từng luật nhắc đúng chỗ, cổng chặn loại hẳn, luật hỏng bị từ chối, tiếng J/L không chồng |
 | Giám khảo | `critic.js`, `director.js`, `auto.js` | Bản tốt hơn điểm cao hơn, sửa chỉ tăng điểm, cảnh khóa đứng yên |
 | Lời dẫn | `cinema.js` | Chặn mốc giờ, mã lạ, số bịa; vừa số giây |
 | Học | `learn.js` | Đúng hướng, bị chặn biên, không đếm trùng, dữ liệu trái chiều không áp dụng |
@@ -123,6 +151,7 @@ Tốc độ đọc mặc định là 3,2, 3,9 hoặc 4,6 tiếng mỗi giây tù
 ## 6. Giới hạn và bước sau
 
 - Máy không hiểu nội dung nếu không bật Gemini. Nó thấy một con cá đẹp và nét, nhưng không biết con cá không phải sản phẩm. Khi đó hãy đổi nhãn đoạn sang Bỏ.
+- Máy dò nét giữa chừng giờ bị nhận ra: mốc nào nét chưa tới 43% lúc nét nhất của clip thì coi là hỏng.
 - Chưa nghe lời nói trong clip, nên chưa cắt theo câu thoại. Việc tiếp theo hợp lý là nhận ra chỗ có tiếng nói để không cắt giữa câu.
 - Chuyển cảnh và tiếng động tự thêm vẫn đang tắt từ v82.
 - Chưa thử trên iPad thật và với Gemini thật.

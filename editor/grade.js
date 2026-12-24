@@ -1,10 +1,10 @@
 /* Bước 3 · Chỉnh màu thông minh: cân trắng → cân sáng → áp màu mẫu, chỉnh tay, vòng màu, biểu đồ và LUT. */
-import { $, el, esc, slider, toast, pickFiles, dropZone, trackPointer } from "./ui.js";
+import { $, el, esc, slider, tile, toast, pickFiles, dropZone, trackPointer } from "./ui.js";
 import { CONTROLS, newGrade, isManual, suggest, suggested, recipeGrade, buildLut, labStats, similarity, transferGrade, zeroWheels, wheelRgb, toLab } from "./color.js";
 import { samplePixels } from "./media.js";
 
 const PRESETS = "liscine-color-presets", WHEELS = { shadows: "Vùng tối", mid: "Vùng trung gian", high: "Vùng sáng" };
-const STEPS = [["wb", "Bước 1: Cân bằng trắng tự động", ["temp", "tint"]], ["light", "Bước 2: Tự động cân sáng", ["exposure", "contrast", "highlights", "shadows", "whites", "blacks"]], ["style", "Bước 3: Áp phong cách màu mẫu", []]];
+const STEPS = [["wb", "Cân trắng", ["temp", "tint"]], ["light", "Cân sáng", ["exposure", "contrast", "highlights", "shadows", "whites", "blacks"]], ["style", "Màu mẫu", []]];
 const readPresets = () => { try { return JSON.parse(localStorage.getItem(PRESETS)) || []; } catch { return []; } };
 
 export function initGrade(api) {
@@ -22,14 +22,14 @@ export function initGrade(api) {
 
   /* ---------- Khung ---------- */
   $("colorPipe").innerHTML = STEPS.map(([k, label]) => `<div class="pipe-step" data-step-key="${k}"><button type="button" class="toggle" role="switch" aria-checked="false" id="grade-${k}"><span class="knob"></span></button><div><b>${label}</b><small id="state-${k}"></small></div></div>`).join("");
-  $("colorLeft").innerHTML = `<details open><summary>Các cảnh</summary><button type="button" class="ai-btn wide" id="gradeAll">✦ Tự chỉnh màu toàn bộ</button><div id="gradeClips" class="grade-clips"></div></details>
+  $("colorLeft").innerHTML = `<details open><summary>Các cảnh</summary><button type="button" class="ai-btn wide" id="gradeAll" title="Tự chỉnh màu toàn bộ">✦ Tự chỉnh màu</button><div id="gradeClips" class="grade-clips"></div></details>
     <details open><summary>Màu mẫu</summary><button type="button" class="drop" id="lookPick"></button><p class="hint" id="lookNote"></p></details>
     <details open><summary>Bộ màu riêng</summary><div id="presetList"></div></details>`;
   $("colorRight").innerHTML = `<div class="hand" id="gradeHand" hidden><span class="badge">Đã chỉnh tay</span></div><p class="hint" id="gradeHint"></p>
-    <details open><summary>Phong cách mẫu</summary><div id="matchHost"></div><p class="hint">Độ sáng chỉ đi theo mẫu một phần, để cảnh không bị tối hay bệt.</p></details>
+    <details open><summary>Phong cách mẫu</summary><div id="matchHost"></div></details>
     <details open><summary>Cơ bản</summary><div id="basicHost"></div></details>
     <details><summary>Vòng màu</summary><div class="wheels" id="wheelHost"></div></details>
-    <div class="stack"><button type="button" class="btn wide" id="gradeReset">Quay về gợi ý của AI</button><button type="button" class="btn wide" id="gradeCopy">Sao chép màu cho các cảnh tương tự</button><button type="button" class="btn wide" id="gradeSave">Lưu thành bộ màu riêng</button></div>`;
+    <div class="tiles">${tile("gradeReset", "back", "Về AI", "Quay về gợi ý của AI")}${tile("gradeCopy", "copy", "Chép màu", "Sao chép màu cho các cảnh tương tự")}${tile("gradeSave", "save", "Lưu bộ màu", "Lưu thành bộ màu riêng")}</div>`;
 
   let begun = false;
   const start = () => { if (!begun) { api.checkpoint(); begun = true; } live = true; };
@@ -181,9 +181,9 @@ export function initGrade(api) {
     const c = current(), g = c?.grade, base = g || newGrade(), sample = api.sampleFile(), look = state.look;
     renderClips();
     renderPresets();
-    $("lookPick").innerHTML = look ? `<b>✓ ${esc(look.name)}</b><small>Chạm để đổi mẫu màu</small>` : "<b>＋ Chọn video hoặc ảnh màu mẫu</b><small>LisCine lấy tông màu từ đây</small>";
+    $("lookPick").innerHTML = look ? `<b>✓ ${esc(look.name)}</b><small>Chạm để đổi mẫu màu</small>` : "<b>＋ Video hoặc ảnh màu mẫu</b>";
     $("lookNote").textContent = look ? "" : sample ? `Chưa chọn riêng, sẽ dùng video dựng mẫu “${sample.name}”.` : "";
-    $("gradeHint").textContent = !c ? "Chọn một cảnh để chỉnh màu." : !g ? "Cảnh này chưa chỉnh. Bấm “Tự chỉnh màu toàn bộ”, hoặc kéo thanh trượt để chỉnh tay." : "";
+    $("gradeHint").textContent = !c ? "Chọn một cảnh để chỉnh màu." : !g ? "Cảnh này chưa chỉnh. Bấm “Tự chỉnh màu”, hoặc kéo thanh trượt để chỉnh tay." : "";
     $("gradeHand").hidden = !isManual(g);
     for (const [k, , keys] of STEPS) {
       const on = !!g && g.steps[k] && (k !== "style" || !!g.look), hand = !!g && (k === "style" ? g.match !== g.aiMatch : keys.some(x => Math.abs(g.v[x] - suggested(g)[x]) > 1e-6));

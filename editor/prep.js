@@ -1,5 +1,5 @@
 /* Bước 1 · Tiền kỳ & Kịch bản: bóc tách, treatment, storyboard, lịch quay. */
-import { $, el, esc, uid, optionList, toast, dropZone, pickFiles, trackPointer, fileName } from "./ui.js";
+import { $, el, esc, uid, ICONS, optionList, toast, dropZone, pickFiles, trackPointer, fileName } from "./ui.js";
 import { readScript, parseScript } from "./script.js";
 import { drawSketch, SIZES, ANGLES, MOVES } from "./sketch.js";
 import { loadImage, contactSheets, imageThumb, samplePixels } from "./media.js";
@@ -7,7 +7,7 @@ import { suggest, labStats } from "./color.js";
 import { planProject, rewriteTreatment, boardProject, TYPES, SECTIONS } from "./prep-ai.js";
 import { AiError } from "./gemini.js";
 
-const TABS = { script: "Bóc tách kịch bản", treatment: "Ý tưởng tổng thể (Treatment)", board: "Kịch bản phân cảnh (Storyboard)", sheet: "Lịch quay (Call Sheet)" };
+const TABS = { script: "Bóc tách", treatment: "Ý tưởng", board: "Phân cảnh", sheet: "Lịch quay" };
 const ROLES = { site: "Ảnh hiện trường", ref: "Ảnh tham khảo", prop: "Đạo cụ / sản phẩm" };
 const same = options => Object.fromEntries(options.map(x => [x, x]));
 const blank = () => ({ type: "marketing", brief: "", scriptName: "", script: "", photos: [], scenes: [], notes: [], styles: [], treatment: { style: "", sections: [] }, shots: [], sheet: { date: "", call: "07:00", location: "", contact: "", minutes: 20, note: "", crew: [], gear: [] }, model: "" });
@@ -365,7 +365,7 @@ export function initPrep(api) {
   function render() {
     if (state.step !== 1) return;
     const p = state.pre || blank(), types = $("prepTypes");
-    types.innerHTML = Object.entries(TYPES).map(([k, v]) => `<button type="button" role="radio" data-type="${k}" aria-checked="${k === p.type}">${v}</button>`).join("");
+    types.innerHTML = Object.entries(TYPES).map(([k, v]) => `<button type="button" role="radio" data-type="${k}" aria-checked="${k === p.type}" title="${v}" aria-label="${v}">${ICONS[{ marketing: "star", mv: "note", film: "film" }[k]]}<span>${{ marketing: "Quảng cáo", mv: "MV", film: "Phim" }[k]}</span></button>`).join("");
     for (const b of types.children) b.addEventListener("click", () => { api.checkpoint(); P().type = b.dataset.type; if (state.auto) state.auto = { ...state.auto, type: b.dataset.type }; render(); });
     $("scriptPick").innerHTML = p.scriptName ? `<b>✓ ${esc(p.scriptName)}</b><small>Chạm để đổi kịch bản</small>` : "<b>＋ Thả kịch bản</b><small>PDF, Word (.docx) hoặc văn bản</small>";
     if (document.activeElement !== $("scriptText")) $("scriptText").value = p.script;

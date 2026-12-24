@@ -2,10 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { describe } from "../editor/scenes.js";
 import { bestParts, keepBest } from "../editor/best.js";
-import { classify, applyMarks, honour } from "../editor/segments.js";
+import { classify, applyMarks, honour, gradeFiles } from "../editor/segments.js";
+import { CINEMA, cleanRules, audit, keepPauses, soundEdits, rulesText } from "../editor/rules.js";
 import { CRITERIA, judge, polish, holdCurve, likeness } from "../editor/critic.js";
 import { feats, lean, diffEdit, labelEvent, rateEvent, learned, evaluate, merge, cleanEvents, examples, labelReport } from "../editor/learn.js";
-import { makeCues, checkCue, cleanLines, narrationPrompt, syllables, speakTime, cuesSrt, emphasis } from "../editor/cinema.js";
+import { makeCues, checkCue, cleanLines, narrationPrompt, prompter, syllables, speakTime, cuesSrt, emphasis } from "../editor/cinema.js";
 import { SegmentAnalysis, EditDecisionList, CinemaScript, validate, checkSegments, checkEDL, checkCinema } from "../editor/schema.js";
 import { DIRECTION } from "../editor/styles.js";
 import { look, writeScript, layOut, cast, timeShots, direct, weightsOf, isEnergetic } from "../editor/director.js";
@@ -33,9 +34,9 @@ test("nhãn người dùng thắng máy: đoạn giữ không bị loại, đo�
 });
 const run = (genre, seed = 0) => { const script = writeScript(files, { genre }), slots = layOut(script, 12), w = weightsOf(genre), energetic = isEnergetic(genre), picks = cast(files, slots, { weights: w, energetic, seed }), lengths = timeShots(picks, slots, { grid: 100, target: 12 }), plan = direct(picks, slots, lengths, { style: DIRECTION[genre], weights: w, amounts: { rate: 0, vfx: 0, ramp: 0 }, energetic }); return { script, slots, picks, lengths, plan, mark: { energyOf: s => slots[s.slot].energy, wantOf: s => slots[s.slot].want } }; };
 test("giám khảo: trọng số đủ 100%, bản tốt hơn được điểm cao hơn, bản hỏng bị trừ", () => {
-  assert.ok(Math.abs(Object.values(CRITERIA).reduce((s, c) => s + c[1], 0) - 1) < 1e-9);
+  assert.ok(Math.abs(Object.values(CRITERIA).reduce((s, c) => s + CINEMA.weights[c[1]], 0) - 1) < 1e-9);
   const { plan, mark } = run("luxury"), good = judge(plan, mark), dull = judge(plan.map(s => ({ ...s, fileId: "mo", see: see("mo", 1, 2) })), mark);
-  assert.ok(good.total > dull.total + 0.15); assert.ok(good.parts.craft > dull.parts.craft && good.parts.variety > dull.parts.variety);
+  assert.ok(good.total > dull.total + 0.15); assert.ok(good.inner.craft > dull.inner.craft && good.inner.variety > dull.inner.variety);
   for (const v of Object.values(good.parts)) assert.ok(v >= 0 && v <= 1);
 });
 test("đường giữ người xem luôn giảm, và cảnh kéo quá dài thì mất người nhanh hơn", () => {
@@ -103,11 +104,57 @@ test("lời dẫn: giờ lấy từ bản dựng, AI không chen được mốc 
 test("khuôn dữ liệu bắt được mốc giờ bịa, cảnh chồng, tệp không có", () => {
   const ev = (id, a, b, c, d, f = "x") => ({ id, file_id: f, file_name: f, source_in: a, source_out: b, record_in: c, record_out: d, speed: 1, role: "", reason: "", locked: false, by: "ai" }), edl = events => ({ version: 1, genre: "", duration: 4, events }), good = edl([ev("S1", 0, 2, 0, 2), ev("S2", 3, 5, 2, 4)]);
   assert.deepEqual(checkEDL(good, { x: 5 }), []); assert.match(checkEDL(good, { x: 4 }).join(), /ngoài tệp nguồn/); assert.match(checkEDL(edl([ev("S1", 0, 2, 0, 2), ev("S2", 0, 2, 1, 3)])).join(), /chồng/); assert.match(checkEDL(good, { y: 9 }).join(), /không tồn tại/); assert.match(checkEDL(edl([{ ...ev("S1", 0, 2, 0, 2), them: 1 }])).join(), /thừa/);
-  const cue = { id: "L1", role: "", shots: ["S1"], start: 0, end: 2, text: "", emphasis: [], pause_before: 0, pause_after: 0, spoken_seconds: 0, syllables: 0, max_syllables: 3, tone: "", size: "", angle: "", camera: "", by: "" }, doc = c => ({ version: 1, title: "", genre: "", logline: "", cues: [c] });
+  const cue = { id: "L1", role: "", shots: ["S1"], start: 0, end: 2, text: "", teleprompter: "", emphasis: [], pause_before: 0, pause_after: 0, spoken_seconds: 0, syllables: 0, max_syllables: 3, tone: "", size: "", angle: "", camera: "", by: "" }, doc = c => ({ version: 1, title: "", genre: "", logline: "", cues: [c] });
   assert.deepEqual(checkCinema(doc(cue), good), []); assert.match(checkCinema(doc({ ...cue, end: 9 }), good).join(), /không khớp/); assert.match(checkCinema(doc({ ...cue, shots: ["S9"] }), good).join(), /không có/);
   for (const s of [SegmentAnalysis, EditDecisionList, CinemaScript]) assert.ok(validate(s, {}).length);
 });
 test("tệp schema trong repo khớp với khuôn đang dùng", async () => {
   const fs = await import("node:fs");
   for (const [f, s] of [["segment-analysis", SegmentAnalysis], ["edit-decision-list", EditDecisionList], ["cinema-script", CinemaScript]]) assert.deepEqual(JSON.parse(fs.readFileSync(new URL(`../schemas/${f}.json`, import.meta.url))), JSON.parse(JSON.stringify(s)));
+});
+
+/* ---------- Bộ luật ---------- */
+const v = (o = {}) => ({ face: 0, head: 0, size: 2, cam: "still", moving: false, motion: 0.3, gaze: 0, turn: 0, peak: null, sig: Array(18).fill(o.tone ?? 0.3), last: Array(18).fill(o.tone ?? 0.3), top: { wow: 0.5, score: 0.5 }, crisp: 1, steady: 0.8, bad: 0, light: 0.4, ...o });
+const line = list => { let at = 0; return list.map(([see, duration, more = {}], i) => { const s = { fileId: "f" + i, start: at, duration, sourceIn: 0, role: "a", see, ...more }; at += duration; return s; }); };
+const kinds = (plan, rules = CINEMA, o) => audit(plan, rules, o).notes.map(n => n.rule);
+test("tệp bộ luật trong repo đúng là bộ đang dùng; đọc luật lạ thì báo, luật hỏng thì từ chối", async () => {
+  const fs = await import("node:fs"), file = JSON.parse(fs.readFileSync(new URL("../rules/cinema_v1_anti_slop.json", import.meta.url)));
+  assert.deepEqual(file, CINEMA); assert.deepEqual(cleanRules(file), CINEMA);
+  assert.equal(cleanRules({}), null); assert.equal(cleanRules({ weights: { emotion: "x" } }), null);
+  const r = cleanRules({ weights: { emotion: 3, rhythm: 1, la: 2 }, constraints: { them: 1, axis_180_policy: "bậy" }, hard_gates: { reject_ungrounded_timestamps: false } });
+  assert.equal(r.weights.emotion, 0.75); assert.deepEqual(r.unknown, ["la", "them"]); assert.equal(r.constraints.axis_180_policy, "off"); assert.equal(r.hard_gates.reject_ungrounded_timestamps, true);
+  assert.ok(rulesText(CINEMA).includes("cảm xúc 51%"));
+});
+test("luật nhắc đúng chỗ: lặp hình, khung gần giống, cắt đều, trục 180, thiếu hồi đáp", () => {
+  assert.ok(kinds(line([[v(), 1], [v(), 2]])).includes("new_info"));
+  const a = v({ face: 1, head: 0.3, tone: 0.3 }), b = v({ face: 1, head: 0.33, tone: 0.37 });
+  assert.ok(kinds(line([[a, 1], [b, 2]])).includes("scale")); assert.ok(!kinds(line([[a, 1], [{ ...b, head: 0.6, size: 1 }, 2]])).includes("scale"));
+  const mix = i => v({ tone: 0.1 + 0.2 * i, size: i % 4 }); assert.ok(kinds(line([0, 1, 2, 3].map(i => [mix(i), 1.5]))).includes("periodic")); assert.ok(!kinds(line([0, 1, 2, 3].map(i => [mix(i), [1, 2.6, 0.8, 1.9][i]]))).includes("periodic"));
+  const left = { ...a, turn: -0.8 }, right = { ...b, turn: 0.8, head: 0.6, size: 1 }; assert.ok(kinds(line([[left, 1], [right, 2]])).includes("axis")); assert.ok(!kinds(line([[left, 1], [right, 2, { role: "b" }]])).includes("axis"), "sang phần mới là có lý do");
+  assert.equal(audit(line([[left, 1], [right, 2]])).notes.find(n => n.rule === "axis").cost, 0, "chỉ cảnh báo");
+  const far = [0, 1, 2, 3, 4].map(i => [mix(i % 4), [1, 2, 1.4, 2.4, 1][i]]); far[0][0] = { ...v({ tone: 0.95 }), top: { wow: 0.9 } }; assert.ok(kinds(line(far)).includes("payoff"));
+  far[4][0] = far[0][0]; assert.ok(!kinds(line(far)).includes("payoff"));
+});
+test("cổng chặn: người nói quá dài và mốc giờ ngoài tệp bị loại hẳn", () => {
+  const talk = i => v({ face: 1, head: 0.2 + 0.2 * (i % 2), size: 1 + i % 2, tone: 0.2 + 0.1 * i, motion: 0.2 }), plan = line([[talk(0), 9], [talk(1), 10], [talk(2), 8]]);
+  assert.equal(audit(plan).blocked, "talking"); assert.equal(judge(plan).total, -1); assert.equal(audit(line([[talk(0), 9], [v({ size: 0 }), 4], [talk(2), 14]])).blocked, "");
+  const short = line([[v(), 3]]); assert.equal(audit(short, CINEMA, { durations: new Map([["f0", 2]]) }).blocked, "source"); assert.equal(audit(short, CINEMA, { durations: new Map([["f0", 3]]) }).blocked, "");
+});
+test("chừa khoảng lặng sau đỉnh cảm xúc mà không đổi độ dài", () => {
+  const plan = line([[v({ peak: { t: 1.9 } }), 2]]), had = plan[0].duration; assert.ok(kinds(plan).includes("pause"));
+  assert.equal(keepPauses(plan, CINEMA, () => 1, new Map([["f0", 5]])), 1); assert.ok(Math.abs(plan[0].sourceIn + 2 - 1.9 - 0.35) < 1e-9); assert.equal(plan[0].duration, had); assert.ok(!kinds(plan).includes("pause"));
+});
+test("cắt J và L: tiếng liền mạch, không chồng, không lấy ngoài tệp", () => {
+  const plan = line([[v({ face: 1 }), 2, { sourceIn: 1 }], [v(), 2, { sourceIn: 1 }], [v({ size: 0 }), 2, { sourceIn: 1 }], [v(), 2, { sourceIn: 1, role: "b" }]]), out = soundEdits(plan, new Map(plan.map(s => [s.fileId, 4])));
+  assert.deepEqual(out.map(x => x.kind), ["", "L", "J", "L"]); out.forEach((x, i) => { if (i) assert.ok(Math.abs(x.start - out[i - 1].start - out[i - 1].duration) < 1e-9); assert.ok(x.sourceIn >= 0 && x.sourceIn + x.duration <= 4 + 1e-9); });
+  assert.equal(out.at(-1).start + out.at(-1).duration, 8);
+});
+test("chấm video: clip đẹp là Hay, clip mờ là Dở, có lý do", () => {
+  const g = gradeFiles(files, classify(files, bestParts(files))), of = id => g.find(x => x.id === id);
+  assert.equal(of("mo").kind, "poor"); assert.ok(of("mat").score > of("mo").score && of("vat").score > of("mo").score); for (const x of g) assert.ok(x.why);
+});
+test("thẻ máy nhắc chữ đúng bộ luật và không tính vào số tiếng", () => {
+  const cue = { text: "Chậm lại. Nghe *tay* mình.", pause_before: 0.5, low: true, last: true };
+  assert.equal(prompter(cue, CINEMA.constraints.teleprompter_tags), "[BEAT] [LOWER] Chậm lại. [BEAT] Nghe [EMPHASIS] tay mình. [HOLD_EYE]"); assert.equal(prompter(cue, []), "Chậm lại. Nghe tay mình.");
+  assert.equal(syllables("[BEAT] Chậm lại"), 2);
 });

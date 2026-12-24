@@ -22,14 +22,14 @@ function clear(file, m) {
 /* Đoạn [from, from + len] của một file nói lên điều gì. */
 export function look(file, from, len) {
   const to = from + len, all = file.moments, l = all.filter(m => m.t >= from - 0.05 && m.t <= to + 0.05), m = l.length ? l : [all.reduce((a, b) => Math.abs(b.t - from) < Math.abs(a.t - from) ? b : a, all[0])];
-  const faces = m.filter(hasFace), face = faces.length / m.length, size = median(faces.map(x => x.face.size)), spread = mean(m.map(x => x.spread ?? 0.45)), count = {};
+  const faces = m.filter(hasFace), face = faces.length / m.length, size = median(faces.map(x => x.face.size)), eyes = l => { const f = l.filter(hasFace); return f.length ? { x: mean(f.map(x => x.face.x ?? 0.5)), y: mean(f.map(x => x.face.y ?? 0.4)) } : null; }, spread = mean(m.map(x => x.spread ?? 0.45)), count = {};
   for (const x of m) if (x.cam) count[x.cam] = (count[x.cam] || 0) + 1;
   const [cam, times] = Object.entries(count).sort((a, b) => b[1] - a[1])[0] || ["", 0], main = times / m.length >= 0.5 ? cam : Object.keys(count).length > 2 ? "hand" : cam, end = m.slice(-Math.max(1, Math.round(0.4 / 0.2)));
   const crisp = m.map(x => clear(file, x)), top = m.reduce((a, b) => (b.wow ?? b.score) > (a.wow ?? a.score) ? b : a, m[0]), moving = isMove(main);
   /* Cú máy đi trọn: bắt đầu trong đoạn hoặc ngay trước đó, và dừng lại ở một hình nét. */
   const lands = moving && mean(end.map(x => x.go || 0)) < 0.6 * Math.max(...m.map(x => x.go || 0), 1) && mean(end.map(x => x.crisp ?? 1)) > 0.6;
   return {
-    m, face, size: face > 0.4 ? size > 0.29 ? 1 : size > 0.13 ? 2 : 3 : spread < 0.42 ? 0 : spread > 0.52 ? 3 : 2, cam: main, moving, lands, top, motion: mean(m.map(x => x.motion)), crisp: mean(crisp), worst: Math.min(...crisp), steady: mean(m.map(x => x.steady ?? 0.6)),
+    m, face, head: face > 0.4 ? size : 0, turn: mean(faces.map(x => x.face.turn || 0)), eyeIn: eyes(m.slice(0, 3)), eyeOut: eyes(m.slice(-3)), size: face > 0.4 ? size > 0.29 ? 1 : size > 0.13 ? 2 : 3 : spread < 0.42 ? 0 : spread > 0.52 ? 3 : 2, cam: main, moving, lands, top, motion: mean(m.map(x => x.motion)), crisp: mean(crisp), worst: Math.min(...crisp), steady: mean(m.map(x => x.steady ?? 0.6)),
     light: mean(m.map(x => x.light ?? 0.4)), open: Math.min(...crisp.slice(0, 2)), gaze: Math.max(0, ...m.map(x => x.kind === "gaze" ? x.face.front : 0)), peak: m.find(x => x.peak && x.motion > 0.35) || null, pop: mean(m.map(x => x.pop || 0)), sig: m[0].sig, last: m.at(-1).sig, bad: badShare(file, from, to), star: m.some(x => x.star)
   };
 }
@@ -84,13 +84,13 @@ export function layOut(script, target, { breath = 1, shot = null } = {}) {
 
 /* ---------- Chọn đoạn ---------- */
 /* Nối cỡ cảnh: nhảy hai nấc là đẹp nhất, cùng cỡ thì nhàm, từ chi tiết nhảy thẳng ra toàn cảnh thì hụt. */
-const STEP = [[0.45, 0.9, 1, 0.45], [1, 0.3, 0.8, 0.7], [1, 1, 0.4, 0.8], [0.4, 0.7, 1, 0.35]];
+export const STEP = [[0.45, 0.9, 1, 0.45], [1, 0.3, 0.8, 0.7], [1, 1, 0.4, 0.8], [0.4, 0.7, 1, 0.35]];
 const AGAINST = { left: "right", right: "left", up: "down", down: "up", in: "out", out: "in" };
 export const joinCam = (a, b) => !isMove(a) || !isMove(b) ? 0.6 : a === b ? 1 : AGAINST[a] === b ? 0 : 0.5;
 /* Điểm riêng của một đoạn khi đặt vào một ô. */
 export function rate(v, slot, { place = 0.5, along = 0.5, tell = 0.3, energetic = false, taste = null } = {}) {
   const w = slot.want || {}, wow = v.top.wow ?? v.top.score, steady = v.moving ? 0.6 + 0.4 * v.steady : v.steady;
-  let s = 0.3 * steady + 0.3 * v.crisp + 0.55 * wow + 0.12 * (1 - Math.abs(v.light - 0.4) * 1.8) - 1.5 * v.bad - 0.5 * Math.max(0, 0.55 - v.worst) - 2 * Math.max(0, 0.2 - v.light) - (v.cam === "shake" ? 1.1 : 0) - (v.cam === "whip" && !energetic ? 0.35 : 0);
+  let s = 0.3 * steady + 0.3 * v.crisp + 0.55 * wow + 0.12 * (1 - Math.abs(v.light - 0.4) * 1.8) - 1.5 * v.bad - 0.9 * Math.max(0, 0.55 - v.worst) - 2 * Math.max(0, 0.2 - v.light) - (v.cam === "shake" ? 1.1 : 0) - (v.cam === "whip" && !energetic ? 0.35 : 0);
   s += (w.face || 0) * v.face + (w.gaze || 0) * Math.min(1, v.gaze * 2) + (w.action || 0) * (v.peak ? 1 : 0.6 * v.motion) + (w.beauty || 0) * (v.top.kind === "beauty" ? 1 : wow) + (w.detail || 0) * (v.size === 0 ? 1 : v.face > 0.4 ? -0.4 : 0.3) + (w.wide || 0) * (v.size === 3 ? 1 : v.size === 2 && v.face < 0.4 ? 0.45 : 0) + (w.move || 0) * (v.moving ? 1 : 0) + (w.calm || 0) * (1 - v.motion);
   /* Một cú máy có chủ ý và dừng đúng chỗ là hình có giá trị; bị cắt ngang giữa chừng thì phí. */
   s += v.moving ? (v.lands ? 0.22 : 0.05) * (0.5 + v.crisp / 2) : 0;
@@ -221,6 +221,7 @@ export function direct(picks, slots, lengths, { style, weights = {}, amounts, en
   const info = picks.map(p => p.v), edge = (f, t) => { const m = f.moments.reduce((a, b) => Math.abs(b.t - t) < Math.abs(a.t - t) ? b : a, f.moments[0]), g = k => f.moments.reduce((a, b) => Math.abs(b.t - t - k) < Math.abs(a.t - t - k) ? b : a, f.moments[0]).motion; return { p: g(-0.22), m: m.motion, n: g(0.22), crisp: clear(f, m), face: hasFace(m) }; }, span = i => plan[i].duration * curveMean(plan[i].ramp), ends = i => ({ file: picks[i].f, in: plan[i].sourceIn, out: plan[i].sourceIn + span(i) }), ok = i => i >= 0 && i < n && picks[i].f?.moments.length > 2, kind = i => !ok(i) || i && !ok(i - 1) ? "plain" : cutKind(i ? ends(i - 1) : null, ends(i), weights, picks[i].slot === liftSlot && i > 0).kind;
   picks.forEach((p, i) => {
     if (p.pin || !ok(i)) { if (!p.pin && p.f) plan[i].sourceIn = clamp(p.from, 0, Math.max(0, p.f.duration - span(i))); return; }
+    const seek = () => {
     const f = p.f, len = span(i), kin = kind(i), kout = i + 1 < n ? kind(i + 1) : "breath", r = plan[i].ramp, peak = p.v.peak || (p.v.gaze > 0.15 ? p.v.top : null), drop = sourceOffset({ duration: plan[i].duration, ramp: r, speed: 1 }, slowest(r) * plan[i].duration);
     let best = clamp(p.from, 0, Math.max(0, f.duration - len)), top = -Infinity;
     for (let k = -18; k <= 18; k++) {
@@ -232,6 +233,10 @@ export function direct(picks, slots, lengths, { style, weights = {}, amounts, en
     }
     plan[i].sourceIn = best;
     info[i] = look(f, best, len);
+    };
+    seek();
+    /* Uốn tốc độ lấy thêm hình ở nguồn; nếu phần lấy thêm bị mờ hay hỏng thì bỏ uốn, giữ hình sạch. */
+    if (plan[i].ramp && (info[i].worst < 0.5 || info[i].bad > 0)) { const had = plan[i].ramp, was = plan[i].sourceIn, seen = info[i]; plan[i].ramp = null; seek(); if (info[i].worst <= seen.worst + 0.05 && info[i].bad >= seen.bad) { plan[i].ramp = had; plan[i].sourceIn = was; info[i] = seen; } }
   });
   plan.forEach((x, i) => { x.cut = i ? kind(i) : "hook"; });
   /* Chuyển cảnh phải có lý do: đổi phần, hai cú máy cùng hướng, hoặc khép lại. Còn lại cắt thẳng. */
