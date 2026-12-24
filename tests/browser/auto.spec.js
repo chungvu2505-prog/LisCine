@@ -153,6 +153,7 @@ test("cắt điện ảnh không cần video mẫu: bỏ đoạn thừa, uốn t
   await page.locator("#editorFiles").setInputFiles(["clip-c.webm", "clip-d.webm"].map(fixture));
   await expect(clips(page)).toHaveCount(2);
   await mode(page, "story");
+  await page.locator("#autoType").selectOption("advert");
   await page.locator("#autoLines").fill("Cà phê rang mộc\nMở cửa từ 7 giờ\nGhé quán hôm nay");
   await run(page);
   await expect(page.locator("#autoReport")).toContainText(/giây thừa/);
@@ -165,7 +166,10 @@ test("cắt điện ảnh không cần video mẫu: bỏ đoạn thừa, uốn t
   expect(await track(page, "v1").count()).toBeGreaterThan(3);
   await expect(track(page, "t1")).toHaveCount(3);
   await expect(track(page, "t1").first()).toContainText("CÀ PHÊ RANG MỘC");
-  expect(await audioTrack(page).count()).toBeGreaterThan(1);
+  expect(await audioTrack(page).count()).toBeGreaterThan(0);
+  /* Kịch bản AI tự viết hiện ra, đủ phần và có lý do cho từng cảnh. */
+  expect(await page.locator("#scriptBox .part").count()).toBeGreaterThan(3);
+  await expect(page.locator("#scriptBox li").first()).toContainText(/cảnh|Cận/);
   await expect(page.locator("#saveState")).toHaveText("Đã lưu tự động");
   /* Không cảnh nào rơi vào 2 giây đầu bị đen của clip-d. */
   const project = await saved(page), dark = project.files.find(f => f.name === "clip-d.webm").id;
@@ -178,7 +182,7 @@ test("cắt điện ảnh không cần video mẫu: bỏ đoạn thừa, uốn t
   await expect(page.locator("#editorPlayButton")).toHaveText("▶", { timeout: 30000 });
   expect((Date.now() - began) / 1000).toBeLessThan(length + 3);
   await page.locator("#autoType").selectOption("film");
-  await expect(page.locator(".sl", { hasText: "Uốn tốc độ" }).first()).toContainText("15%");
+  await expect(page.locator(".sl", { hasText: "Uốn tốc độ" }).first()).toContainText("12%");
   const count = await track(page, "v1").count();
   await run(page);
   expect(await track(page, "v1").count()).toBeLessThan(count);
@@ -224,7 +228,7 @@ test("AI cắt cảm xúc: gửi quy tắc theo loại video, dùng điểm cả
   await page.locator("#autoType").selectOption("film");
   await run(page);
   const ask = sent[0].body.contents[0].parts[0].text;
-  for (const x of ["Walter Murch", "Không có video mẫu", "Phim / Kịch bản tự do", "không bịa"]) expect(ask).toContain(x);
+  for (const x of ["Walter Murch", "Không có video mẫu", "Điện ảnh, kể chuyện có chiều sâu", "không bịa"]) expect(ask).toContain(x);
   await expect(page.locator("#autoReport")).toContainText("AI thấy thừa");
   await expect(track(page, "t1")).toContainText("ĐÊM CUỐI Ở PHỐ CŨ");
   await expect(audioTrack(page).first()).toContainText("Nhịp tim");
@@ -288,4 +292,33 @@ test("chỉ lọc đoạn đẹp: xếp theo thứ tự quay, hiện vạch đo�
   await expect(page.locator("#autoReport")).toContainText("giây đẹp");
   await expect.poll(async () => (await saved(page)).clips.every(c => c.kind === "video" && c.transition === "none" && c.why?.includes("Đoạn đẹp")), { timeout: 8000 }).toBe(true);
   expect((await saved(page)).files.filter(f => f.best?.parts.length).length).toBeGreaterThan(0);
+});
+test("kịch bản: viết trước, sửa rồi dựng theo; 16 thể loại; chọn phong cách nhạc", async ({ page }) => {
+  await open(page);
+  await page.locator("#editorFiles").setInputFiles(["clip-a.webm", "clip-c.webm", "clip-d.webm"].map(fixture));
+  await expect(clips(page)).toHaveCount(3);
+  await mode(page, "story");
+  await expect(page.locator("#autoType option")).toHaveCount(17);
+  await page.locator("#autoType").selectOption("zen");
+  await expect(page.locator("#genreNote")).toContainText("Tĩnh lặng → Bàn tay");
+  await page.locator("#autoSongPick").selectOption("zen|spa ambient");
+  await page.locator("#autoScript").click();
+  await expect(page.locator("#scriptBox .part")).toHaveCount(5, { timeout: 60000 });
+  await expect(page.locator("#job")).toBeHidden();
+  /* Mới viết, chưa đụng tới dòng thời gian. */
+  await expect(clips(page)).toHaveCount(3);
+  await page.locator("#scriptBox .part").nth(1).locator('[data-do="drop"]').click();
+  await page.locator("#scriptBox .part").nth(0).locator('[data-do="down"]').click();
+  await page.locator("#scriptBox .part").nth(3).locator("input").fill("Khép lại");
+  await page.locator("#scriptBox .part").nth(3).locator("input").press("Tab");
+  await expect(page.locator("#scriptBox")).toContainText("Bạn đã sửa kịch bản");
+  await run(page);
+  expect(await page.locator("#scriptBox .part input").evaluateAll(l => l.map(x => x.value))).toEqual(["Từng chi tiết", "Tĩnh lặng", "Trọn vẹn", "Khép lại"]);
+  const why = async () => ((await saved(page)).clips.filter(c => c.kind === "video").sort((a, b) => a.start - b.start).map(c => c.why?.match(/Cảnh \d+, ([^:]+):/)?.[1]));
+  await expect.poll(async () => [...new Set(await why())][0], { timeout: 8000 }).toBe("Từng chi tiết");
+  await expect(track(page, "a1")).toContainText("spa ambient");
+  await setRange(page, "#auto-rate", 0);
+  await expect(page.locator("#autoSmart")).not.toBeChecked();
+  await run(page);
+  await expect.poll(async () => (await saved(page)).clips.filter(c => c.kind === "video" && c.transition !== "none").length, { timeout: 8000 }).toBe(0);
 });

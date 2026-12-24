@@ -1,5 +1,5 @@
 /* Đọc khung hình và âm thanh từ tệp trên thiết bị để phân tích. */
-import { FRAME_W, FRAME_H, frameFeature, pixelChange, frameDistance, sharpness, profiles, frameShift, steadiness, detectCuts, cutsToScenes, detectBeat, beatAlignment, loudness } from "./analysis.js";
+import { FRAME_W, FRAME_H, frameFeature, pixelChange, frameDistance, sharpness, sharpSpread, profiles, cameraStep, cameraPath, detectCuts, cutsToScenes, detectBeat, beatAlignment, loudness } from "./analysis.js";
 import { globalShift, findMoments, guessRamp } from "./story.js";
 import { peopleFinder } from "./people.js";
 import { musicMap } from "./cuts.js";
@@ -49,6 +49,7 @@ function grabber(width, height) {
     profile: () => profiles(bx.getImageData(0, 0, THUMB_W, h).data, THUMB_W, h),
     sharp: () => sharpness(bx.getImageData(0, 0, THUMB_W, h).data, THUMB_W, h),
     picture: big,
+    spread: () => sharpSpread(bx.getImageData(0, 0, THUMB_W, h).data, THUMB_W, h),
     /* Độ nét quanh mặt so với cả khung: mặt mờ mà nền nét thì người đang ngoài vùng lấy nét. */
     faceClear(f) { const half = Math.max(10, f.size * 0.6 * h), x = Math.max(0, Math.round(f.x * THUMB_W - half)), y = Math.max(0, Math.round(f.y * h - half)), w = Math.min(THUMB_W, Math.round(f.x * THUMB_W + half)) - x, t = Math.min(h, Math.round(f.y * h + half)) - y; return w < 8 || t < 8 ? 1 : Math.round(sharpness(bx.getImageData(x, y, w, t).data, w, t) / Math.max(1, this.sharp()) * 100) / 100; },
     thumb: () => big.toDataURL("image/jpeg", 0.7)
@@ -72,11 +73,16 @@ export async function beatOf(blob) {
 export async function analyzeSample(file, url, progress, signal) {
   const v = await openVideo(url);
   try {
-    const g = grabber(v.width, v.height), duration = Math.min(v.duration, 180), step = Math.max(0.1, duration / 900), frames = [], times = [];
+    const g = grabber(v.width, v.height), duration = Math.min(v.duration, 180), step = Math.max(0.1, duration / 900), frames = [], times = [], steps = [], spreads = [];
+    let was = null;
     for (let t = 0.02; t < duration - 0.02; t += step) {
       check(signal);
       await v.seek(t);
       frames.push(g.feature(v.el));
+      const now = g.profile();
+      steps.push(was ? cameraStep(was, now) : { x: 0, y: 0, mx: 0, my: 0, z: 0 });
+      spreads.push(g.spread());
+      was = now;
       times.push(t);
       progress(0.75 * t / duration);
     }
@@ -99,6 +105,17 @@ export async function analyzeSample(file, url, progress, signal) {
       for (let k = 1; k < inside.length; k++) move += pixelChange(inside[k - 1], inside[k]);
       const third = k => { let v = 0, n = 0; for (let j = Math.max(1, Math.floor(inside.length * k / 3)); j < inside.length * (k + 1) / 3; j++, n++) v += pixelChange(inside[j - 1], inside[j]); return n ? Math.min(1, v / n / 0.04) : 0; };
       s.ramp = inside.length >= 9 ? guessRamp([third(0), third(1), third(2)]) : "none";
+      /* Cú máy, cỡ cảnh và đường tốc độ của cảnh mẫu, để tìm cảnh tương tự trong file quay. */
+      const ks = times.flatMap((t, k) => t > s.start + 0.05 && t < s.start + s.duration - 0.05 ? [k] : []);
+      if (ks.length >= 5) {
+        const path = cameraPath(ks.map((k, j) => j ? steps[k] : { x: 0, y: 0, mx: 0, my: 0, z: 0 }), step), tally = {};
+        for (const p of path) tally[p.cam] = (tally[p.cam] || 0) + 1;
+        const [cam, many] = Object.entries(tally).sort((a, b) => b[1] - a[1])[0], spread = ks.reduce((n, k) => n + spreads[k], 0) / ks.length;
+        if (many / path.length > 0.45) s.cam = cam;
+        s.size = spread < 0.42 ? 0 : spread > 0.6 ? 3 : 2;
+        s.fx = s.cam === "in" ? "zoom" : s.cam === "out" ? "out" : s.cam === "shake" ? "shake" : "none";
+        if (s.ramp !== "none") { const speed = ks.map(k => k ? pixelChange(frames[k - 1], frames[k]) : 0), mid = speed.slice(1).reduce((n, x) => n + x, 0) / Math.max(1, speed.length - 1); s.curve = Array.from({ length: 7 }, (_, q) => { const at = q / 6 * (speed.length - 1), l = speed.slice(Math.max(1, Math.floor(at) - 1), Math.ceil(at) + 2); return Math.round(Math.min(3.5, Math.max(0.35, l.reduce((n, x) => n + x, 0) / Math.max(1, l.length) / Math.max(1e-4, mid))) * 100) / 100; }); }
+      }
       s.motion = inside.length > 1 ? Math.min(1, move / (inside.length - 1) / 0.04) : 0.5;
       check(signal);
       if (scenes.length <= 40 || i % Math.ceil(scenes.length / 40) === 0) { await v.seek(s.start + s.duration / 2); g.feature(v.el); s.thumb = g.thumb(); }
@@ -128,7 +145,7 @@ async function* framesOf(url, blob, times, signal) {
       input = new mb.Input({ formats: mb.ALL_FORMATS, source: new mb.BlobSource(blob) });
       const track = await input.getPrimaryVideoTrack();
       if (track && await track.canDecode()) {
-        const first = await track.getFirstTimestamp(), size = { width: track.displayWidth, height: track.displayHeight };
+        const first = await track.getFirstTimestamp(), size = { width: track.displayWidth, height: track.displayHeight, fps: await track.computePacketStats(120).then(s => s.averagePacketRate).catch(() => 0) };
         for await (const f of new mb.CanvasSink(track, { width: THUMB_W, poolSize: 2 }).canvasesAtTimestamps(times.map(t => t + first))) {
           check(signal);
           if (!f) break;
@@ -169,24 +186,25 @@ async function analyzeDense(url, blob, duration, progress, signal) {
   const margin = Math.min(0.1, duration / 6), step = Math.max(0.1, duration / 700), times = [], look = await peopleFinder();
   for (let t = margin; t <= duration - margin + 1e-3; t += step) times.push(t);
   const list = [], thumbs = [], shifts = [], history = [];
-  let g = null, last = null, face = null, seen = -9;
-  for await (const { t, source, width, height } of framesOf(url, blob, times, signal)) {
+  let rate = 0, g = null, last = null, face = null, seen = -9;
+  for await (const { t, source, width, height, fps } of framesOf(url, blob, times, signal)) {
+    if (fps) rate = fps;
     g ||= grabber(width, height);
     const f = g.feature(source), p = g.profile(), i = list.length, before = history[0];
-    shifts.push(last ? frameShift(last, p) : [0, 0]);
+    shifts.push(last ? cameraStep(last, p) : { x: 0, y: 0, mx: 0, my: 0, z: 0 });
     last = p;
     if (!thumbs.length || t - thumbs.at(-1).t >= Math.max(0.5, duration / 60) - 1e-6) thumbs.push({ t, url: g.thumb() });
     if (look && t - seen >= 0.39) { face = await look(g.picture).catch(() => null); seen = t; if (face?.size) face.clear = g.faceClear(face); }
     /* So với khung cách 0,2 giây để thang đo chuyển động giữ nguyên dù đọc dày hơn. */
     const [dx, dy] = before ? globalShift(before.rgb, f.rgb, FRAME_W, FRAME_H) : [0, 0];
-    list.push({ t, sharp: g.sharp(), mean: f.mean, colour: f.colour, dx, dy, sig: signature(f.rgb), pop: pop(f.rgb), face, motion: before ? Math.min(1, pixelChange(before, f) / (0.03 + 0.18 * Math.min(0.5, step * 2))) : 0.3 });
+    list.push({ t, sharp: g.sharp(), mean: f.mean, colour: f.colour, dx, dy, sig: signature(f.rgb), pop: pop(f.rgb), spread: g.spread(), face, motion: before ? Math.min(1, pixelChange(before, f) / (0.03 + 0.18 * Math.min(0.5, step * 2))) : 0.3 });
     history.push(f);
     if (history.length > 2) history.shift();
     if (i % 4 === 0) { progress(t / duration); await new Promise(r => setTimeout(r)); }
   }
-  const steady = steadiness(shifts, step);
-  list.forEach((s, i) => { s.steady = steady[i]; });
-  return { thumbs, moments: findMoments(list.filter((_, i) => i % 2 === 0), duration), seen: 6 };
+  const path = cameraPath(shifts, step);
+  list.forEach((s, i) => { s.steady = path[i].steady; s.cam = path[i].cam; s.go = path[i].speed; });
+  return { thumbs, moments: findMoments(list.filter((_, i) => i % 2 === 0), duration), ...(rate && { fps: Math.round(rate) }), seen: 7 };
 }
 /* Soi từng khung quanh vài mốc của một clip. Trả về cho mỗi mốc danh sách {d, change, sharp}. */
 export async function closeLook(url, marks, signal, tick = () => {}) {

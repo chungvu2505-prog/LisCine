@@ -35,11 +35,18 @@ export function sharpness(rgba, w, h) {
   }
   return Math.sqrt(sum / ((w - 2) * (h - 2)));
 }
+/* Phần khung nét so với chỗ nét nhất (0–1): cận cảnh thì chỉ một vùng nhỏ nét, toàn cảnh thì nét gần hết khung. */
+export function sharpSpread(rgba, w, h, cols = 5, rows = 6) {
+  const e = new Float32Array(cols * rows), y = i => 0.3 * rgba[i] + 0.59 * rgba[i + 1] + 0.11 * rgba[i + 2];
+  for (let r = 1; r < h - 1; r += 2) for (let c = 1; c < w - 1; c += 2) { const i = (r * w + c) * 4, v = Math.abs(2 * y(i) - y(i - 4) - y(i + 4)) + Math.abs(2 * y(i) - y(i - w * 4) - y(i + w * 4)); e[Math.floor(r / h * rows) * cols + Math.floor(c / w * cols)] += v * v; }
+  const top = Math.max(1e-6, ...e);
+  return e.reduce((n, v) => n + (Math.sqrt(v / top) > 0.3 ? 1 : 0), 0) / e.length;
+}
 /* Bóng của khung lên hai trục: đủ để đo khung dịch bao nhiêu, chính xác tới phần nhỏ của điểm ảnh. */
 export function profiles(rgba, w, h) {
-  const col = new Float32Array(w), row = new Float32Array(h);
-  for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i += 4) { const v = 0.3 * rgba[i] + 0.59 * rgba[i + 1] + 0.11 * rgba[i + 2]; col[x] += v / h; row[y] += v / w; }
-  return { col, row };
+  const col = new Float32Array(w), row = new Float32Array(h), above = new Float32Array(w), below = new Float32Array(w), left = new Float32Array(h), right = new Float32Array(h);
+  for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i += 4) { const v = 0.3 * rgba[i] + 0.59 * rgba[i + 1] + 0.11 * rgba[i + 2]; col[x] += v / h; row[y] += v / w; (y < h / 2 ? above : below)[x] += v / h; (x < w / 2 ? left : right)[y] += v / w; }
+  return { col, row, above, below, left, right };
 }
 function slide(a, b, reach) {
   const n = a.length, cost = [];
@@ -56,6 +63,42 @@ export const frameShift = (a, b) => [slide(a.col, b.col, 14) / a.col.length * 10
 export function steadiness(shifts, step) {
   const jerk = shifts.map((v, i) => i ? Math.hypot(v[0] - shifts[i - 1][0], v[1] - shifts[i - 1][1]) / (step / 0.1) : 0), r = Math.max(2, Math.round(0.4 / step));
   return shifts.map((_, i) => { const l = jerk.slice(Math.max(1, i - r), i + r + 1), m = l.length ? Math.sqrt(l.reduce((s, x) => s + x * x, 0) / l.length) : 0; return 1 / (1 + (m / 0.9) ** 1.5); });
+}
+/* Máy đi thế nào giữa hai khung: dịch ngang, dọc (phần trăm bề rộng) và phóng (phần trăm, dương là tiến vào).
+   Phóng đo bằng cách so hai nửa khung: tiến vào thì nửa trái chạy sang trái, nửa phải chạy sang phải. */
+export function cameraStep(a, b) {
+  const W = a.col.length, half = l => [l.subarray(0, l.length >> 1), l.subarray(l.length >> 1)], [x, y] = frameShift(a, b), [al, ar] = half(a.col), [bl, br] = half(b.col), [at, ad] = half(a.row), [bt, bd] = half(b.row);
+  const zx = (slide(ar, br, 8) - slide(al, bl, 8)) / (W / 2), zy = (slide(ad, bd, 8) - slide(at, bt, 8)) / (a.row.length / 2);
+  /* Chỉ tin khi hai chiều cùng nói một điều; vật chạy trong khung thường chỉ kéo một chiều. */
+  /* Máy lia thì nửa trên và nửa dưới khung trôi cùng chiều; chỉ một nửa trôi là vật chuyển động, không phải máy. */
+  const both = (p, q) => Math.sign(p) !== Math.sign(q) || Math.min(Math.abs(p), Math.abs(q)) < 0.25 * Math.max(Math.abs(p), Math.abs(q)) ? 0 : (p + q) / 2, mx = both(slide(a.above, b.above, 14), slide(a.below, b.below, 14)) / W * 100, my = both(slide(a.left, b.left, 14), slide(a.right, b.right, 14)) / W * 100;
+  return { x, y, mx, my, z: Math.sign(zx) === Math.sign(zy) ? Math.sign(zx) * Math.min(Math.abs(zx), Math.abs(zy)) * 100 : 0 };
+}
+export const CAMERA = { still: "máy đứng yên", hand: "máy cầm tay nhẹ", left: "lia sang trái", right: "lia sang phải", up: "ngẩng máy lên", down: "hạ máy xuống", in: "đẩy máy vào", out: "kéo máy ra", whip: "quật máy nhanh", shake: "máy rung" };
+export const isMove = cam => ["left", "right", "up", "down", "in", "out"].includes(cam);
+/* Cú máy có chủ ý thì đi cùng một hướng, trơn và đủ dài; rung tay thì đổi hướng liên tục (tần số cao, biên độ nhỏ).
+   Tách đường đi thành phần trơn và phần run, rồi so phần run với chính tốc độ đi: đang lia nhanh thì run nhẹ không đáng kể. */
+export function cameraPath(steps, dt) {
+  const n = steps.length, r = Math.max(2, Math.round(0.35 / dt)), wide = Math.max(3, Math.round(0.6 / dt)), out = [];
+  const soft = k => steps.map((_, i) => { let s = 0, w = 0; for (let j = Math.max(1, i - r); j <= Math.min(n - 1, i + r); j++) { const g = Math.exp(-0.5 * ((j - i) / (r * 0.55)) ** 2); s += g * steps[j][k]; w += g; } return w ? s / w : 0; }), sx = soft("x"), sy = soft("y"), sz = soft("z"), gx = soft("mx"), gy = soft("my");
+  for (let i = 0; i < n; i++) {
+    const a = Math.max(1, i - wide), b = Math.min(n - 1, i + wide), m = Math.max(1, b - a + 1);
+    let x = 0, y = 0, z = 0, ax = 0, az = 0, run = 0;
+    for (let j = a; j <= b; j++) { x += gx[j]; y += gy[j]; z += sz[j]; ax += Math.hypot(steps[j].mx, steps[j].my); az += Math.abs(steps[j].z); run += (steps[j].x - sx[j]) ** 2 + (steps[j].y - sy[j]) ** 2; }
+    const vx = x / m / dt, vy = y / m / dt, vz = z / m / dt, speed = Math.hypot(vx, vy), one = Math.hypot(x, y) / Math.max(1e-6, ax), oz = Math.abs(z) / Math.max(1e-6, az), tremble = Math.sqrt(run / m) / Math.sqrt(dt / 0.1);
+    const going = speed > 3 && one > 0.62, zooming = Math.abs(vz) > 2.2 && oz > 0.55 && Math.abs(vz) * 1.6 > speed, limit = 0.75 + 0.045 * speed;
+    const cam = tremble > limit * 1.7 ? "shake" : speed > 95 && one > 0.7 ? "whip" : zooming ? (vz > 0 ? "in" : "out") : going ? (Math.abs(vx) > Math.abs(vy) ? (vx > 0 ? "left" : "right") : vy > 0 ? "up" : "down") : speed < 2.5 && tremble < 0.4 ? "still" : "hand";
+    out.push({ cam, vx, vy, vz, speed: Math.hypot(gx[i], gy[i]) / dt, tremble, steady: 1 / (1 + (tremble / limit) ** 1.8) });
+  }
+  /* Trôi vài phần trăm khung trong nửa giây chỉ là tay chưa vững. Cú máy thật phải kéo dài và đi được một quãng. */
+  for (let i = 0; i < n;) {
+    let j = i;
+    while (j + 1 < n && out[j + 1].cam === out[i].cam) j++;
+    const long = (j - i + 1) * dt, far = out.slice(i, j + 1).reduce((s, x) => s + (["in", "out"].includes(x.cam) ? Math.abs(x.vz) : Math.hypot(x.vx, x.vy)) * dt, 0);
+    if (isMove(out[i].cam) && (long < 0.85 || far < (["in", "out"].includes(out[i].cam) ? 5 : 9))) for (let k = i; k <= j; k++) out[k].cam = "hand";
+    i = j + 1;
+  }
+  return out;
 }
 const median = list => { const s = [...list].sort((a, b) => a - b); return s.length ? s[s.length >> 1] : 0; };
 

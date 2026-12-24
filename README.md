@@ -6,6 +6,13 @@ Mở ứng dụng: https://chungvu2505-prog.github.io/LisCine/
 
 
 
+
+## Dựng tự động theo kịch bản (v81)
+- LisCine xem từng khung của mọi file, nhận ra cú lia, đẩy, kéo máy có chủ ý (khác với rung tay), cỡ cảnh, nét mặt, ánh mắt, đỉnh hành động.
+- Chưa có kịch bản thì tự viết: 16 thể loại, mỗi thể loại 5 phần. Có thể xem và sửa kịch bản trước khi dựng.
+- Từng cảnh được chọn theo vai trò trong kịch bản và cách nối với cảnh bên cạnh. Chuyển cảnh, hiệu ứng, tốc độ đều có lý do; quay ít khung mỗi giây thì không làm chậm quá mức.
+- Mã nguồn: `editor/director.js`, `editor/styles.js`. Căn cứ: Murch; arXiv 2511.02505; arXiv 1907.07345; Leake và cộng sự, Stanford 2017.
+
 ## Xuất file (v80)
 - Video MP4, MOV, WebM, MKV từ 480P tới 4K, 24 đến 60 khung/giây, chọn tốc độ bit và bộ mã hóa; GIF; âm thanh WAV, MP3, M4A; phụ đề SRT, VTT, TXT; ảnh PNG, JPG; LUT, EDL.
 - iPad: nút lưu mở bảng Chia sẻ (Lưu vào Tệp, Lưu video). Máy tính: lưu về thư mục Tải về hoặc chọn nơi lưu. Bản vừa xuất được giữ lại trên máy cho tới lần xuất sau.
