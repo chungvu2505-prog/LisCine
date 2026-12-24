@@ -35,7 +35,7 @@ export function findMoments(samples, duration) {
     const bad = s.mean < 0.05 ? "quá tối" : s.mean > 0.95 ? "cháy sáng" : sharp > 3 && s.sharp < sharp * 0.42 ? "mờ, mất nét" : step < 0.6 && flips >= 3 ? "rung máy" : edge ? "đầu cuối thừa" : still > 3 ? "đứng yên kéo dài" : "";
     const prev = samples[i - 1]?.motion ?? s.motion, next = samples[i + 1]?.motion ?? s.motion, peak = s.motion > prev && s.motion >= next && s.motion > move * 1.25;
     const score = clamp(0.42 * s.sharp / top + 0.22 * Math.max(0, 1 - Math.abs(s.mean - 0.45) * 1.8) + 0.12 * Math.min(1, s.colour * 2) + 0.14 * s.motion + (peak ? 0.1 : 0), 0, 1);
-    return { t: s.t, motion: s.motion, score, rise: samples[i - 1] && samples[i - 1].mean < 0.05 ? 0 : Math.max(0, s.motion - prev), dir: s.dx || 0, sig: s.sig, crisp: Math.round(clamp(s.sharp / Math.max(1, sharp), 0, 1) * 100) / 100, ...(s.pop !== undefined && { pop: Math.round(s.pop * 100) / 100 }), ...(s.face && { face: s.face }), ...(peak && { peak: true }), ...(bad && { bad }) };
+    return { t: s.t, motion: s.motion, score, rise: samples[i - 1] && samples[i - 1].mean < 0.05 ? 0 : Math.max(0, s.motion - prev), dir: s.dx || 0, sig: s.sig, crisp: Math.round(clamp(s.sharp / Math.max(1, sharp), 0, 1) * 100) / 100, ...(s.pop !== undefined && { pop: Math.round(s.pop * 100) / 100 }), ...(s.steady !== undefined && { steady: Math.round(s.steady * 100) / 100, light: Math.round(s.mean * 100) / 100, sharp: Math.round(s.sharp * 10) / 10 }), ...(s.face && { face: s.face }), ...(peak && { peak: true }), ...(bad && { bad }) };
   });
 }
 /* Tổng kết phần thừa để báo cho người dùng. */
