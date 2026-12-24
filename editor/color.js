@@ -36,7 +36,18 @@ export function newGrade(px = null, look = null) {
   const ai = px ? suggest(px) : zeroValues();
   return { px, ai, v: { ...ai }, wheels: zeroWheels(), steps: { wb: true, light: true, style: true }, match: look ? 70 : 0, aiMatch: look ? 70 : 0, look };
 }
-export const isManual = g => !!g && (Object.keys(CONTROLS).some(k => Math.abs(g.v[k] - g.ai[k]) > 1e-6) || g.match !== g.aiMatch || Object.values(g.wheels).some(w => w.some(Boolean)));
+/* Giá trị do máy đặt: gợi ý theo từng cảnh cộng tông màu của công thức dựng (base). */
+export const suggested = g => { const v = { ...g.ai }; for (const [k, d] of Object.entries(g.base?.v || {})) v[k] = clamp(v[k] + d, CONTROLS[k][1], CONTROLS[k][2]); return v; };
+export const isManual = g => { if (!g) return false; const v = suggested(g), w = { ...zeroWheels(), ...g.base?.wheels }; return Object.keys(CONTROLS).some(k => Math.abs(g.v[k] - v[k]) > 1e-6) || g.match !== g.aiMatch || Object.entries(g.wheels).some(([z, x]) => x.some((n, i) => n !== w[z][i])); };
+/* Tông màu của công thức: giữ 60% sắc ánh sáng tại chỗ, tối hay cháy vẫn cân riêng từng cảnh. */
+export function recipeGrade(px, { color = {}, wheels = {}, look = null }) {
+  const g = newGrade(px, look?.stats || null), keep = k => (color[k] || 0) - g.ai[k] * 0.6;
+  g.base = { v: { ...color, temp: keep("temp"), tint: keep("tint") }, wheels: structuredClone(wheels) };
+  g.v = suggested(g);
+  g.wheels = { ...zeroWheels(), ...structuredClone(wheels) };
+  if (look) g.match = g.aiMatch = 60;
+  return g;
+}
 
 const A = 0.7, B = 0.2;
 export function gainsOf(temp, tint) {
@@ -160,5 +171,5 @@ export function similarity(a, b) {
 export function transferGrade(from, to) {
   const v = {};
   for (const [k, [, lo, hi]] of Object.entries(CONTROLS)) v[k] = clamp(to.ai[k] + from.v[k] - from.ai[k], lo, hi);
-  return { ...to, v, wheels: structuredClone(from.wheels), steps: { ...from.steps }, match: from.match, look: from.look, aiMatch: from.aiMatch };
+  return { ...to, v, wheels: structuredClone(from.wheels), steps: { ...from.steps }, match: from.match, look: from.look, aiMatch: from.aiMatch, base: from.base };
 }

@@ -1,5 +1,7 @@
 /* Màn hình xem trước vẽ trên canvas: ghép video, ảnh, chuyển cảnh và chữ. */
 import { transitionLength } from "./plan.js";
+import { sourceOffset, rateAt } from "./ramp.js";
+import { fontOf } from "./text.js";
 import { createColorEngine } from "./glcolor.js";
 export const ASPECTS = { "16:9": [1280, 720], "9:16": [720, 1280], "1:1": [960, 960], "4:5": [864, 1080] };
 export const nearestAspect = (w, h) => Object.keys(ASPECTS).reduce((a, b) => { const d = k => Math.abs(Math.log(ASPECTS[k][0] / ASPECTS[k][1] / (w / h))); return d(b) < d(a) ? b : a; });
@@ -46,7 +48,7 @@ export function createPreview({ canvas, holder, state, getFile, getUrl, getTrack
   /* Đưa đúng nguồn vào vị trí t; trả về true khi có thể vẽ ngay. */
   function show(c, t, playing) {
     if (c?.kind !== "video") { active?.el.pause(); active = null; return c?.kind === "image" ? imageReady(c) : true; }
-    const speed = c.speed || 1, target = c.sourceIn + (t - c.start) * speed;
+    const rate = Math.max(0.1, Math.round(rateAt(c, t - c.start) * 20) / 20), target = c.sourceIn + sourceOffset(c, t - c.start);
     let e = pool.find(x => x.clipId === c.id && x.fileId === c.fileId);
     if (!e) {
       e = near(active, c, target) || !playing && active?.fileId === c.fileId ? active : free(c, playing && active ? [active] : []);
@@ -54,10 +56,10 @@ export function createPreview({ canvas, holder, state, getFile, getUrl, getTrack
     }
     e.used = ++clock;
     if (active !== e) { if (active) { active.el.pause(); delete active.el.dataset.active; } active = e; e.el.dataset.active = ""; }
-    if (e.el.playbackRate !== speed) e.el.playbackRate = speed;
+    if (e.el.playbackRate !== rate) { e.el.preservesPitch = false; e.el.playbackRate = rate; }
     e.el.muted = !!(getTrack(c.trackId)?.muted || c.muted);
     if (!ready(e)) { if (!playing) e.pending = target; return false; }
-    if (Math.abs(e.el.currentTime - target) > (playing ? 0.35 : 0.02) && !(playing && e.el.ended)) { seek(e, target); return false; }
+    if (Math.abs(e.el.currentTime - target) > (playing ? 0.35 * Math.max(1, rate) : 0.02) && !(playing && e.el.ended)) { seek(e, target); return false; }
     return true;
   }
   /* Nạp và tua sẵn các cảnh kế tiếp để cắt nhanh không bị khựng. */
@@ -133,29 +135,37 @@ export function createPreview({ canvas, holder, state, getFile, getUrl, getTrack
     out.drawImage(layer, 0, 0);
     for (const text of state.clips) if (text.kind === "text" && t >= text.start && t < text.start + text.duration && !getTrack(text.trackId)?.hidden) drawText(text, t);
   }
+  const asked = new Set();
   function drawText(c, t) {
-    const W = canvas.width, H = canvas.height, size = (c.size || 7) / 100 * Math.min(W, H), q = Math.min(1, (t - c.start) / 0.25, (c.start + c.duration - t) / 0.18);
-    const serif = c.look === "elegant", lines = [];
+    const W = canvas.width, H = canvas.height, size = (c.size || 7) / 100 * Math.min(W, H), anim = c.anim || "pop", since = t - c.start, left = c.start + c.duration - t, lines = [];
+    const q = anim === "none" ? 1 : Math.max(0, Math.min(1, since / (anim === "fade" ? 0.55 : 0.28), left / 0.25)), font = fontOf(c, size), upper = c.text.length > 3 && c.text === c.text.toLocaleUpperCase("vi");
+    if (!asked.has(font + c.text) && !document.fonts.check(font, c.text)) { asked.add(font + c.text); document.fonts.load(font, c.text).then(onReady, () => {}); }
     out.save();
-    out.font = (serif ? "500 " : "800 ") + size + "px " + (serif ? '"EB Garamond",serif' : '"Be Vietnam Pro",system-ui,sans-serif');
+    out.font = font;
+    if ("letterSpacing" in out) out.letterSpacing = c.font === "film" ? size * (upper ? 0.14 : 0.04) + "px" : "0px";
+    /* Gõ từng chữ: ngắt dòng theo cả câu trước, để chữ không nhảy khi đang gõ. */
+    let typed = anim === "type" ? Math.ceil(c.text.length * Math.min(1, since / Math.min(c.duration * 0.6, c.text.length * 0.055))) : Infinity;
     for (const row of String(c.text).split("\n")) {
       let line = "";
       for (const word of row.split(" ")) { const next = line ? line + " " + word : word; if (line && out.measureText(next).width > W * 0.86) { lines.push(line); line = word; } else line = next; }
       lines.push(line);
     }
-    const lh = size * 1.25, top = { top: H * 0.12, center: (H - lh * lines.length) / 2, bottom: H * 0.88 - lh * lines.length }[c.position || "bottom"];
-    out.globalAlpha = Math.max(0, Math.min(1, q * 1.5));
+    const lh = size * 1.28, top = { top: H * 0.12, center: (H - lh * lines.length) / 2, bottom: H * 0.88 - lh * lines.length }[c.position || "bottom"];
+    out.globalAlpha = Math.min(1, q * 1.4);
     out.textAlign = "center";
     out.textBaseline = "middle";
-    out.translate(W / 2, top + lh * lines.length / 2);
-    if (c.look !== "elegant") { const s = 0.85 + 0.15 * ease(Math.max(0, q)); out.scale(s, s); }
-    lines.forEach((line, i) => {
-      const y = (i - (lines.length - 1) / 2) * lh;
-      if (c.look === "box") { const w = out.measureText(line).width + size * 0.7; out.fillStyle = "#000b"; out.fillRect(-w / 2, y - lh / 2, w, lh); }
-      else if (c.look === "outline") { out.lineJoin = "round"; out.lineWidth = size * 0.16; out.strokeStyle = "#000"; out.strokeText(line, 0, y); }
-      else { out.shadowColor = "#000b"; out.shadowBlur = size * 0.25; }
+    out.translate(W / 2, top + lh * lines.length / 2 + (anim === "slide" ? (1 - ease(q)) * size * 1.2 : 0));
+    if (anim === "pop") { const s = 0.82 + 0.18 * ease(q) + 0.05 * Math.sin(Math.min(1, q) * Math.PI); out.scale(s, s); }
+    lines.forEach((full, i) => {
+      const y = (i - (lines.length - 1) / 2) * lh, line = full.slice(0, Math.max(0, typed));
+      typed -= full.length + 1;
+      if (!line) return;
+      if (c.look === "box") { const w = out.measureText(full).width + size * 0.7; out.fillStyle = "#0e0f12c8"; out.fillRect(-w / 2, y - lh / 2, w, lh + 1); }
+      else if (c.look === "outline") { out.lineJoin = "round"; out.lineWidth = size * 0.16; out.strokeStyle = "#0e0f12"; out.strokeText(line, 0, y); }
+      else { out.shadowColor = "#0e0f12d0"; out.shadowBlur = size * 0.3; }
       out.fillStyle = c.color || "#ffffff";
       out.fillText(line, 0, y);
+      out.shadowBlur = 0;
     });
     out.restore();
   }

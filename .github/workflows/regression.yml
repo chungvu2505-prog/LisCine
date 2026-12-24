@@ -35,6 +35,7 @@ jobs:
           ffmpeg -hide_banner -loglevel error -f lavfi -i testsrc2=size=640x360:rate=24 -f lavfi -i sine=frequency=660 -t 2 -c:v libvpx -b:v 500k -c:a libopus tests/fixtures/clip-b.webm
           ffmpeg -hide_banner -loglevel error -f lavfi -i sine=frequency=880 -t 3 tests/fixtures/audio.wav
           ffmpeg -hide_banner -loglevel error -f lavfi -i mandelbrot=size=360x640:rate=24 -t 6 -c:v libvpx -b:v 900k tests/fixtures/clip-c.webm
+          ffmpeg -hide_banner -loglevel error -f lavfi -i color=0x020202:size=640x360:rate=24:duration=2 -f lavfi -i "mandelbrot=size=640x360:rate=24:start_x=-0.75:start_y=0.1" -filter_complex "[1]trim=duration=4,setsar=1[m];[0]setsar=1[k];[k][m]concat=n=2:v=1[v]" -map "[v]" -c:v libvpx -b:v 1200k tests/fixtures/clip-d.webm
           ffmpeg -hide_banner -loglevel error -f lavfi -i "color=0x903020:size=360x640:rate=24:duration=1,noise=alls=8" -f lavfi -i "testsrc2=size=360x640:rate=24:duration=0.5" -f lavfi -i "color=0x205090:size=360x640:rate=24:duration=1.5" -f lavfi -i "color=white:size=360x640:rate=24:duration=0.125" -f lavfi -i "smptebars=size=360x640:rate=24:duration=0.875" -f lavfi -i "color=0x20a040:size=360x640:rate=24:duration=1" -f lavfi -i "aevalsrc=sin(2*PI*900*t)*exp(-40*mod(t\\,0.5)):s=48000:d=5" -filter_complex "[0][1][2][3][4][5]concat=n=6:v=1[v]" -map "[v]" -map 6:a -c:v libvpx -b:v 1500k -g 12 -c:a libopus tests/fixtures/sample.webm
       - name: Tạo kịch bản Word và PDF mẫu
         env:

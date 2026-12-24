@@ -158,3 +158,8 @@ export function beatAlignment(cutTimes, beat) {
   const p = 60 / beat.bpm / 2;
   return cutTimes.filter(t => { const r = ((t - beat.phase) % p + p) % p; return Math.min(r, p - r) < 0.07; }).length / cutTimes.length;
 }
+/* Độ lớn của bài nhạc theo thời gian (0–1), để nhịp cắt lên xuống cùng bài hát. */
+export function loudness(x, sampleRate, parts = 24) {
+  const size = Math.floor(x.length / parts), v = Array.from({ length: parts }, (_, p) => { let e = 0; for (let i = p * size; i < (p + 1) * size; i += 8) e += x[i] * x[i]; return Math.sqrt(e / (size / 8 || 1)); }), hi = Math.max(...v), lo = Math.min(...v);
+  return hi - lo < hi * 0.15 ? null : v.map(e => (e - lo) / (hi - lo));
+}

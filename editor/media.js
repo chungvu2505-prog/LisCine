@@ -1,5 +1,8 @@
 /* Đọc khung hình và âm thanh từ tệp trên thiết bị để phân tích. */
-import { FRAME_W, FRAME_H, frameFeature, pixelChange, frameDistance, sharpness, detectCuts, cutsToScenes, detectBeat, beatAlignment } from "./analysis.js";
+import { FRAME_W, FRAME_H, frameFeature, pixelChange, frameDistance, sharpness, detectCuts, cutsToScenes, detectBeat, beatAlignment, loudness } from "./analysis.js";
+import { globalShift, findMoments, guessRamp } from "./story.js";
+import { peopleFinder } from "./people.js";
+import { musicMap } from "./cuts.js";
 const THUMB_W = 240, AUDIO_LIMIT = 400e6;
 export class Cancelled extends Error {}
 const check = signal => { if (signal?.aborted) throw new Cancelled("Đã dừng"); };
@@ -44,6 +47,9 @@ function grabber(width, height) {
   return {
     feature(source) { bx.drawImage(source, 0, 0, THUMB_W, h); sx.drawImage(big, 0, 0, FRAME_W, FRAME_H); return frameFeature(sx.getImageData(0, 0, FRAME_W, FRAME_H).data); },
     sharp: () => sharpness(bx.getImageData(0, 0, THUMB_W, h).data, THUMB_W, h),
+    picture: big,
+    /* Độ nét quanh mặt so với cả khung: mặt mờ mà nền nét thì người đang ngoài vùng lấy nét. */
+    faceClear(f) { const half = Math.max(10, f.size * 0.6 * h), x = Math.max(0, Math.round(f.x * THUMB_W - half)), y = Math.max(0, Math.round(f.y * h - half)), w = Math.min(THUMB_W, Math.round(f.x * THUMB_W + half)) - x, t = Math.min(h, Math.round(f.y * h + half)) - y; return w < 8 || t < 8 ? 1 : Math.round(sharpness(bx.getImageData(x, y, w, t).data, w, t) / Math.max(1, this.sharp()) * 100) / 100; },
     thumb: () => big.toDataURL("image/jpeg", 0.7)
   };
 }
@@ -57,7 +63,9 @@ export async function decodeMono(blob) {
 }
 export async function beatOf(blob) {
   const audio = await decodeMono(blob);
-  return audio ? detectBeat(audio.samples, audio.rate) : { bpm: 0, phase: 0, confidence: 0 };
+  if (!audio) return { bpm: 0, phase: 0, confidence: 0 };
+  const beat = detectBeat(audio.samples, audio.rate);
+  return { ...beat, loud: loudness(audio.samples, audio.rate), map: musicMap(audio.samples, audio.rate, beat) };
 }
 
 export async function analyzeSample(file, url, progress, signal) {
@@ -88,6 +96,8 @@ export async function analyzeSample(file, url, progress, signal) {
       const inside = frames.filter((_, k) => times[k] > s.start + 0.05 && times[k] < s.start + s.duration - 0.05);
       let move = 0;
       for (let k = 1; k < inside.length; k++) move += pixelChange(inside[k - 1], inside[k]);
+      const third = k => { let v = 0, n = 0; for (let j = Math.max(1, Math.floor(inside.length * k / 3)); j < inside.length * (k + 1) / 3; j++, n++) v += pixelChange(inside[j - 1], inside[j]); return n ? Math.min(1, v / n / 0.04) : 0; };
+      s.ramp = inside.length >= 9 ? guessRamp([third(0), third(1), third(2)]) : "none";
       s.motion = inside.length > 1 ? Math.min(1, move / (inside.length - 1) / 0.04) : 0.5;
       check(signal);
       if (scenes.length <= 40 || i % Math.ceil(scenes.length / 40) === 0) { await v.seek(s.start + s.duration / 2); g.feature(v.el); s.thumb = g.thumb(); }
@@ -103,24 +113,50 @@ export async function analyzeSample(file, url, progress, signal) {
     return { name: file.name, duration, width: v.width, height: v.height, scenes, beat, onBeat: beatAlignment(cuts.map(c => c.time), beat) };
   } finally { v.close(); }
 }
+/* Mảng màu rực nhất khung (một phần mười điểm ảnh đậm màu nhất): bắt được vật nhỏ mà nổi như viên đá, con cá. */
+function pop(rgb) { const v = []; for (let i = 0; i < rgb.length; i += 3) v.push(Math.max(rgb[i], rgb[i + 1], rgb[i + 2]) - Math.min(rgb[i], rgb[i + 1], rgb[i + 2])); v.sort((a, b) => b - a); const n = Math.ceil(v.length / 10); return v.slice(0, n).reduce((s, x) => s + x, 0) / n; }
+/* Dấu vân tay màu của khung: trung bình RGB ở 6 vùng. */
+function signature(rgb) { const s = new Array(18).fill(0); for (let y = 0; y < FRAME_H; y++) for (let x = 0; x < FRAME_W; x++) { const z = (Math.floor(y / 9) * 3 + Math.min(2, Math.floor(x / 11))) * 3; for (let k = 0; k < 3; k++) s[z + k] += rgb[(y * FRAME_W + x) * 3 + k] / 99; } return s.map(v => Math.round(v * 1000) / 1000); }
 /* quick: chỉ lấy vài ảnh thu nhỏ cho dòng thời gian; ngược lại chấm điểm từng khoảnh khắc. */
 export async function analyzeFootage(url, { quick = false, progress = () => {}, signal } = {}) {
   const v = await openVideo(url);
   try {
-    const g = grabber(v.width, v.height), margin = Math.min(0.25, v.duration / 4), step = quick ? Math.max(0.5, v.duration / 5) : Math.max(0.5, v.duration / 60), list = [], thumbs = [];
-    let prev = null;
+    const g = grabber(v.width, v.height), margin = Math.min(0.25, v.duration / 4), step = quick ? Math.max(0.5, v.duration / 5) : Math.max(0.2, v.duration / 130), list = [], thumbs = [];
+    const look = quick ? null : await peopleFinder();
+    let prev = null, face = null, seen = -9;
     for (let t = margin; t <= v.duration - margin + 1e-3; t += step) {
       check(signal);
       await v.seek(t);
       const f = g.feature(v.el);
-      thumbs.push({ t, url: g.thumb() });
-      if (!quick) list.push({ t, sharp: g.sharp(), mean: f.mean, colour: f.colour, motion: prev ? Math.min(1, pixelChange(prev, f) / 0.12) : 0.5 });
+      if (quick || !thumbs.length || t - thumbs.at(-1).t >= Math.max(0.5, v.duration / 60) - 1e-6) thumbs.push({ t, url: g.thumb() });
+      if (look && t - seen >= 0.39) { face = await look(g.picture).catch(() => null); seen = t; if (face?.size) face.clear = g.faceClear(face); }
+      if (!quick) { const [dx, dy] = prev ? globalShift(prev.rgb, f.rgb, FRAME_W, FRAME_H) : [0, 0]; list.push({ t, sharp: g.sharp(), mean: f.mean, colour: f.colour, dx, dy, sig: signature(f.rgb), pop: pop(f.rgb), face, motion: prev ? Math.min(1, pixelChange(prev, f) / (0.03 + 0.09 * Math.min(1, step / 0.5))) : 0.3 }); }
       prev = f;
       progress(t / v.duration);
     }
-    const top = Math.max(1, ...list.map(m => m.sharp));
-    const moments = list.map(m => ({ t: m.t, motion: m.motion, score: 0.5 * m.sharp / top + 0.3 * Math.max(0, 1 - Math.abs(m.mean - 0.45) * 1.8) + 0.2 * Math.min(1, m.colour * 2) }));
-    return { thumbs, moments };
+    const moments = findMoments(list, v.duration);
+    return { thumbs, moments, seen: 5 };
+  } finally { v.close(); }
+}
+/* Soi từng khung quanh vài mốc của một clip. Trả về cho mỗi mốc danh sách {d, change, sharp}. */
+export async function closeLook(url, marks, signal, tick = () => {}) {
+  const v = await openVideo(url), step = 0.05, reach = 5;
+  try {
+    const g = grabber(v.width, v.height), out = [];
+    for (const mark of marks) {
+      const list = [];
+      let prev = null;
+      for (let k = -reach - 1; k <= reach; k++) {
+        check(signal);
+        await v.seek(Math.max(0, Math.min(v.duration - 0.03, mark + k * step)));
+        const f = g.feature(v.el);
+        if (prev) list.push({ d: k * step, change: pixelChange(prev, f), sharp: g.sharp() });
+        prev = f;
+      }
+      out.push(list);
+      tick();
+    }
+    return out;
   } finally { v.close(); }
 }
 export async function imageThumb(url) {

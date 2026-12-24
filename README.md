@@ -7,7 +7,7 @@ Mở ứng dụng: https://chungvu2505-prog.github.io/LisCine/
 ## Ba bước
 
 1. **Tiền kỳ & Kịch bản:** thả kịch bản (PDF, Word, văn bản), ảnh hiện trường và ghi chú. Có bóc tách kịch bản, ý tưởng tổng thể, storyboard phác thảo trên ảnh thật, lịch quay có ảnh để in hoặc lưu PDF, rồi chuyển thẳng sang bước 2.
-2. **Dựng phim theo mẫu:** học nhịp cắt, chuyển cảnh, hiệu ứng và nhịp nhạc của video mẫu, xếp file quay lên dòng thời gian. Mọi cảnh thay được clip, hiệu ứng, tốc độ và khôi phục được bản AI.
+2. **Dựng phim theo mẫu:** học nhịp cắt, chuyển cảnh, hiệu ứng và nhịp nhạc của video mẫu, xếp file quay lên dòng thời gian. Chế độ **Cắt điện ảnh cảm xúc** không cần video mẫu hay kịch bản: máy bỏ đoạn thừa, nhận ra khoảnh khắc đắt (nét mặt, ánh mắt, hành động, vật nổi bật) ngay trên thiết bị, tự xếp cảnh nào trước cảnh nào sau, uốn tốc độ, thêm tiếng động và chữ. **Phong cách cắt** có năm kiểu (hơi thở, trong hành động, theo ánh mắt, hook, theo câu nhạc); máy phân loại từng nhát cắt, soi từng khung quanh điểm vào ra và ghi lý do. Đưa nhạc riêng thì cắt theo câu nhạc, cảnh đắt rơi vào cao trào. Lưu được video mẫu thành phong cách riêng. Mọi cảnh thay được clip, hiệu ứng, tốc độ và khôi phục được bản AI.
 3. **Chỉnh màu thông minh:** cân bằng trắng → cân sáng → áp màu mẫu, bật tắt từng bước, chỉnh tay, vòng màu, biểu đồ Waveform, Parade, Vectorscope.
 
 **Xuất:** video MP4, LUT .cube 33³/17³, HaldCLUT, danh sách cắt EDL, lịch quay PDF.
