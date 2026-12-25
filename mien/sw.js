@@ -1,6 +1,6 @@
 /* Chạy được khi mất mạng. Luôn hỏi bản mới trước, mất mạng mới dùng bản đã lưu. */
-const NAME = "mien-v1";
-const FILES = ["./index.html", "./app.js", "./kit.js", "./make.js", "./mien.css", "./fonts.css", "./manifest.webmanifest", "./icon-180.png", "./icon-512.png",
+const NAME = "mien-v2";
+const FILES = ["./index.html", "./app.js", "./kit.js", "./cloud.js", "./queue.js", "./make.js", "./mien.css", "./fonts.css", "./manifest.webmanifest", "./icon-180.png", "./icon-512.png",
   "../editor/media.js", "../editor/analysis.js", "../editor/story.js", "../editor/people.js", "../editor/scenes.js", "../editor/plan.js", "../editor/music.js", "../editor/genres.js", "../editor/ramp.js", "../editor/text.js", "../editor/cuts.js", "../editor/beats.js", "../editor/color.js", "../editor/layers.js", "../editor/glcolor.js", "../editor/loudness.js", "../editor/tv.js", "../editor/yuv.js", "../editor/sfx.js", "../editor/musicmap.js", "../editor/gemini.js", "../editor/library.js", "../editor/ui.js",
   "../vendor/mediabunny.min.js", "../vendor/mediabunny-aac.min.js", "../assets/fonts/BeVietnamPro-vietnamese-400.woff2", "../assets/fonts/BeVietnamPro-latin-400.woff2", "../assets/fonts/BeVietnamPro-vietnamese-600.woff2", "../assets/fonts/BeVietnamPro-latin-600.woff2", "../assets/fonts/Cormorant-vietnamese.woff2", "../assets/fonts/Cormorant-latin.woff2"];
 self.addEventListener("install", e => e.waitUntil(caches.open(NAME).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));

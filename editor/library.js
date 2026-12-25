@@ -100,7 +100,7 @@ export function initLibrary(api) {
     });
     for (const b of host.querySelectorAll("[data-drop]")) b.addEventListener("click", async () => {
       const s = songs.find(x => x.id === b.dataset.drop);
-      if (!s || !confirm(`Xóa “${s.name}” khỏi kho nhạc? Dự án đang dùng bài này vẫn giữ được nhạc.`)) return;
+      if (!s || !await (api.ask || confirm)(`Xóa “${s.name}” khỏi kho nhạc? Dự án đang dùng bài này vẫn giữ được nhạc.`)) return;
       quiet();
       await work("readwrite", (o, w) => { o.delete(s.id); w.delete(s.id); }).catch(() => {});
       songs = songs.filter(x => x !== s);

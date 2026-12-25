@@ -136,7 +136,7 @@ async function audioCodec(mb, list) {
 /* Dựng trọn clip. blobs(id) trả về file gốc. Trả về { file, plan, ext }. */
 export async function render(job, info, { song = null, live = false, past = [], blobs, say = () => {}, bar = () => {}, signal }) {
   if (typeof VideoEncoder === "undefined") throw new Error("Trình duyệt này chưa dựng được video. Hãy cập nhật iPadOS rồi mở bằng Safari.");
-  const plan = planOf(job, info, song, past), mb = await media(), size = { width: W, height: H, bitrate: 9e6 };
+  const plan = planOf(job, info, song, past), mb = await media(), size = { width: W, height: H, bitrate: 5.8e6 };
   if (!plan.shots.length) throw new Error("Chưa có cảnh nào.");
   await readyFonts(plan.texts);
   say("Đang ghép tiếng…");

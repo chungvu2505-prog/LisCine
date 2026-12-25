@@ -3,6 +3,8 @@ import { $, dropZone, esc, fileName, download, pickFiles, toast, uid } from "../
 import { initLibrary } from "../editor/library.js";
 import { AiError, aiOn, getKey, setAiOn, setKey, testKey } from "../editor/gemini.js";
 import { ORDER, SHOTS, THEMES, advice, captionText, gapDays, newJob, risky, scriptFromStory, scriptOf, status, tooFast } from "./kit.js";
+import { cloud, connect, drawHub, drawStats, inClaude, queueFilm, reportHtml, saveFile, saveStats, typing } from "./cloud.js";
+import { jobFrom } from "./queue.js";
 import { Cancelled, planOf, render, sortWithAi, still, study, writeWithAi } from "./make.js";
 
 /* ---------- Lưu trên máy ---------- */
@@ -16,11 +18,14 @@ addEventListener("pagehide", () => { clearTimeout(timer); write(); });
 const job = () => state.jobs.find(j => j.id === state.current) || state.jobs.find(j => !j.posted) || state.jobs[0];
 const blobOf = async id => { const b = await db("clips", "readonly", s => s.get(id)); if (!b) throw new Error("Một clip không còn trên máy. Hãy thêm lại."); return b; };
 const themeOf = j => THEMES.find(t => t.id === j.theme);
+const nameOf = j => j.title || (j.story ? "Chuyện thật" : themeOf(j)?.title || "Clip");
+/* Trang trong Claude chặn hộp hỏi của trình duyệt, nên tự vẽ. */
+const ask = text => new Promise(r => { $("askText").textContent = text; $("askDialog").returnValue = ""; $("askDialog").onclose = () => r($("askDialog").returnValue === "yes"); $("askDialog").showModal(); });
 const day = i => new Date(state.start + gapDays(i) * 864e5).toLocaleDateString("vi-VN", { weekday: "short", day: "numeric", month: "numeric" });
 const touched = () => { stale = !!film; save(); };
 
 /* ---------- Kho nhạc dùng chung với LisCine ---------- */
-const songs = [], api = { state: { files: songs }, uid, kindOf: t => t.split("/")[0], isRaw: () => true, getFile: id => songs.find(s => s.id === id), stopPlayback: () => $("film")?.pause(), markDirty: () => {}, readFiles: async list => { const out = []; for (const f of list) { const a = new Audio(), url = URL.createObjectURL(f), duration = await new Promise(r => { a.onloadedmetadata = () => r(a.duration); a.onerror = () => r(0); setTimeout(() => r(0), 15000); a.src = url; }); URL.revokeObjectURL(url); if (duration) out.push({ id: uid(), name: f.name, type: f.type, blob: f, duration }); } songs.push(...out); return out; } }, library = initLibrary(api);
+const songs = [], api = { state: { files: songs }, uid, ask: t => ask(t), kindOf: t => t.split("/")[0], isRaw: () => true, getFile: id => songs.find(s => s.id === id), stopPlayback: () => $("film")?.pause(), markDirty: () => {}, readFiles: async list => { const out = []; for (const f of list) { const a = new Audio(), url = URL.createObjectURL(f), duration = await new Promise(r => { a.onloadedmetadata = () => r(a.duration); a.onerror = () => r(0); setTimeout(() => r(0), 15000); a.src = url; }); URL.revokeObjectURL(url); if (duration) out.push({ id: uid(), name: f.name, type: f.type, blob: f, duration }); } songs.push(...out); return out; } }, library = initLibrary(api);
 const song = () => state.noSong ? null : songs.find(s => s.libId && s.libId === state.song) || null;
 async function wantSong() { if (state.noSong || song()) return song(); const f = state.song && await library.use(state.song).catch(() => null) || await library.suggest("zen").catch(() => null); if (f) { state.song = f.libId; save(); } return f; }
 
@@ -51,7 +56,7 @@ function ring(j) {
 /* ---------- Hôm nay ---------- */
 function drawToday() {
   const j = job(), s = j.script, st = status(j, state.files), bad = risky(s), a = advice(state.jobs);
-  $("today").innerHTML = `<div class="hero"><div><p class="note">Clip ${state.jobs.indexOf(j) + 1}: ${esc(j.story ? "Chuyện thật" : themeOf(j).title)}</p><h1>${esc(s.hook)}</h1></div>${ring(j)}</div>
+  $("today").innerHTML = `${reportHtml()}<div class="hero"><div><p class="note">Clip ${state.jobs.indexOf(j) + 1}: ${esc(nameOf(j))}</p><h1>${esc(s.hook)}</h1></div>${ring(j)}</div>
     <button type="button" class="go big" id="toDrop">${st.files ? "Tiếp tục thả clip" : "Có clip rồi, thả vào đây"}</button>
     <div><h2>Quay 5 cảnh này</h2><p class="note">Khoảng 10 phút. Cầm máy dọc, 60 khung hình mỗi giây nếu máy có. Thiếu vài cảnh vẫn dựng được.</p></div>
     <ul class="shelf">${ORDER.map(k => `<li class="${st.full.includes(k) ? "lit" : ""}"><svg viewBox="0 0 64 84" aria-hidden="true">${SKETCH[k]}</svg><div><h3>${SHOTS[k].name}</h3><p class="sec">${st.full.includes(k) ? "Đã có clip" : SHOTS[k].sec}</p><p>${SHOTS[k].how}</p></div></li>`).join("")}</ul>
@@ -62,22 +67,23 @@ function drawToday() {
       <label class="field"><span>Đá bạn dùng (không bắt buộc)</span><input type="text" id="stone" maxlength="40" value="${esc(j.stone)}" placeholder="thạch anh hồng"></label>
       <button type="button" class="quiet" id="rewrite">${aiOn() ? "Nhờ Gemini viết lại" : "Viết lại kịch bản"}</button></div></details>
     <details id="planBox"><summary>Lịch đăng và số liệu</summary><div><p class="note">${a.ready ? `Clip “${esc(a.top)}” nhiều lượt xem nhất, gấp ${String(a.times).replace(".", ",")} lần mức giữa của kênh. “${esc(a.deep)}” được tương tác nhiều nhất trên mỗi lượt xem. Tuần tới nên làm thêm clip gần với hai câu chuyện này.${a.few ? " Mới có vài clip nên đây là gợi ý, chưa phải kết luận." : ""}` : `Đăng rồi nhập số liệu thêm ${a.need} clip nữa, app sẽ so xem câu chuyện nào hợp với kênh.`}</p>
-      <ul class="days">${state.jobs.map((x, i) => `<li data-id="${x.id}"><span class="${x === j ? "now" : "note"}">${x.posted ? "Đã đăng" : day(i)}</span><span class="${x === j ? "now" : ""}">${esc(x.story ? "Chuyện thật" : themeOf(x).title)}</span>${x === j ? "<span></span>" : `<button type="button" class="quiet" data-open="${x.id}">Mở</button>`}${x.posted ? `<div class="stats">${[["views", "Lượt xem"], ["likes", "Thích"], ["comments", "Bình luận"], ["shares", "Chia sẻ"]].map(([k, n]) => `<label class="field"><span>${n}</span><input type="number" inputmode="numeric" min="0" data-stat="${k}" value="${x.stats?.[k] ?? ""}"></label>`).join("")}</div>` : ""}</li>`).join("")}</ul></div></details>`;
+      <ul class="days">${state.jobs.map((x, i) => `<li data-id="${x.id}"><span class="${x === j ? "now" : "note"}">${x.posted ? "Đã đăng" : day(i)}</span><span class="${x === j ? "now" : ""}">${esc(nameOf(x))}</span>${x === j ? "<span></span>" : `<button type="button" class="quiet" data-open="${x.id}">Mở</button>`}${x.posted ? `<div class="stats">${[["views", "Lượt xem"], ["likes", "Thích"], ["comments", "Bình luận"], ["shares", "Chia sẻ"]].map(([k, n]) => `<label class="field"><span>${n}</span><input type="number" inputmode="numeric" min="0" data-stat="${k}" value="${x.stats?.[k] ?? ""}"></label>`).join("")}</div>` : ""}</li>`).join("")}</ul></div></details>`;
   $("toDrop").addEventListener("click", () => show("drop"));
+  for (const b of $("today").querySelectorAll("[data-goto]")) b.addEventListener("click", () => show(b.dataset.goto));
   const keep = id => { const was = $(id); was.addEventListener("toggle", () => { opened[id] = was.open; }); was.open = !!opened[id]; };
   keep("storyBox"); keep("planBox");
-  for (const b of $("today").querySelectorAll("[data-theme]")) b.addEventListener("click", () => { j.theme = b.dataset.theme; j.story = ""; j.script = scriptOf(themeOf(j), { stone: j.stone }); touched(); drawToday(); });
+  for (const b of $("today").querySelectorAll("[data-theme]")) b.addEventListener("click", () => { j.theme = b.dataset.theme; j.title = ""; j.story = ""; j.script = scriptOf(themeOf(j), { stone: j.stone }); touched(); drawToday(); });
   $("story").addEventListener("change", e => { j.story = e.target.value.trim(); save(); });
   $("stone").addEventListener("change", e => { j.stone = e.target.value.trim(); save(); });
   $("rewrite").addEventListener("click", rewrite);
   for (const b of $("today").querySelectorAll("[data-open]")) b.addEventListener("click", () => { go(b.dataset.open); scrollTo({ top: 0 }); });
-  for (const i of $("today").querySelectorAll("[data-stat]")) i.addEventListener("change", () => { const x = state.jobs.find(q => q.id === i.closest("li").dataset.id); x.stats = { ...x.stats, [i.dataset.stat]: Math.max(0, Math.round(Number(i.value) || 0)) }; save(); drawToday(); });
+  for (const i of $("today").querySelectorAll("[data-stat]")) i.addEventListener("change", () => { const x = state.jobs.find(q => q.id === i.closest("li").dataset.id); x.stats = { ...x.stats, [i.dataset.stat]: Math.max(0, Math.round(Number(i.value) || 0)) }; save(); saveStats({ id: x.id, title: nameOf(x), hook: x.script.hook, posted: x.posted, stats: x.stats }); drawToday(); });
 }
 const opened = {};
 async function rewrite() {
-  const j = job(), plain = () => j.story ? scriptFromStory(j.story, { stone: j.stone }) : scriptOf(themeOf(j), { stone: j.stone });
+  const j = job(), idea = themeOf(j) || { title: j.title, hook: j.script.hook }, plain = () => j.story ? scriptFromStory(j.story, { stone: j.stone }) : themeOf(j) ? scriptOf(themeOf(j), { stone: j.stone }) : j.script;
   j.story = $("story").value.trim(); j.stone = $("stone").value.trim();
-  if (aiOn()) await work(async (say, bar, signal) => { say("Gemini đang viết…"); try { j.script = await writeWithAi({ idea: themeOf(j).title + ": " + themeOf(j).hook, story: j.story, stone: j.stone, signal }); } catch (e) { if (signal.aborted) throw e; j.script = plain(); toast((e instanceof AiError ? e.message + ". " : "") + "Đã dùng kịch bản có sẵn."); } });
+  if (aiOn()) await work(async (say, bar, signal) => { say("Gemini đang viết…"); try { j.script = await writeWithAi({ idea: idea.title + ": " + idea.hook, story: j.story, stone: j.stone, signal }); } catch (e) { if (signal.aborted) throw e; j.script = plain(); toast((e instanceof AiError ? e.message + ". " : "") + "Đã dùng kịch bản có sẵn."); } });
   else j.script = plain();
   touched(); drawToday();
 }
@@ -99,7 +105,7 @@ function drawDrop() {
   for (const b of $("drop").querySelectorAll("[data-out]")) b.addEventListener("click", () => { pull(b.dataset.out, b.dataset.slot); touched(); drawDrop(); });
   for (const s of $("drop").querySelectorAll("[data-move]")) s.addEventListener("change", () => { pull(s.dataset.move, s.dataset.slot); j.files[s.value].push(s.dataset.move); state.files[s.dataset.move].slot = s.value; touched(); drawDrop(); });
   for (const b of $("drop").querySelectorAll("[data-reuse]")) b.addEventListener("click", () => { j.files[state.files[b.dataset.reuse].slot].push(b.dataset.reuse); j.swap = {}; touched(); drawDrop(); });
-  for (const b of $("drop").querySelectorAll("[data-erase]")) b.addEventListener("click", async () => { const id = b.dataset.erase; if (!confirm(`Xóa “${state.files[id].name}” khỏi app? File gốc trong máy bạn vẫn còn.`)) return; delete state.files[id]; for (const x of state.jobs) for (const k of ORDER) x.files[k] = x.files[k].filter(q => q !== id); await db("clips", "readwrite", s => s.delete(id)).catch(() => {}); save(); drawDrop(); });
+  for (const b of $("drop").querySelectorAll("[data-erase]")) b.addEventListener("click", async () => { const id = b.dataset.erase; if (!await ask(`Xóa “${state.files[id].name}” khỏi app? File gốc trong máy bạn vẫn còn.`)) return; delete state.files[id]; for (const x of state.jobs) for (const k of ORDER) x.files[k] = x.files[k].filter(q => q !== id); await db("clips", "readwrite", s => s.delete(id)).catch(() => {}); save(); drawDrop(); });
   $("build").addEventListener("click", build);
 }
 const HEAVY = 350e6;
@@ -146,13 +152,14 @@ async function drawReview() {
   const plan = planOf(j, state.files, song(), pastOf(j)), fast = tooFast(plan.texts);
   if (film && !filmUrl) filmUrl = URL.createObjectURL(film.file);
   host.innerHTML = `<h1 style="padding-top:16px">${film ? "Xem lại rồi đăng" : "Sẵn sàng dựng"}</h1><div class="stage"><div>${film ? `<video id="film" class="film" controls playsinline preload="metadata" src="${filmUrl}"></video>` : '<div class="film empty"><button type="button" class="go" id="firstBuild">Dựng clip</button></div>'}</div>
-    <div style="display:grid;gap:18px">${film ? `${stale ? '<button type="button" class="go big" id="again">Dựng lại với thay đổi mới</button>' : '<button type="button" class="go big" id="keep">Lưu video</button>'}<pre id="caption">${esc(captionText(s))}</pre><div class="row"><button type="button" class="quiet" id="copy">Chép caption</button><button type="button" class="quiet" id="posted">Tôi đã đăng</button></div>` : ""}
+    <div style="display:grid;gap:18px">${film ? `${stale ? '<button type="button" class="go big" id="again">Dựng lại với thay đổi mới</button>' : `${cloud.on ? '<button type="button" class="go big" id="queue">Đưa sang Duyệt</button><button type="button" class="quiet" id="keep">Lưu video</button>' : '<button type="button" class="go big" id="keep">Lưu video</button>'}`}<pre id="caption">${esc(captionText(s))}</pre><div class="row"><button type="button" class="quiet" id="copy">Chép caption</button><button type="button" class="quiet" id="posted">Tôi đã đăng</button></div>` : ""}
     <details id="textBox"><summary>Sửa chữ</summary><div>${[["hook", "Câu mở", s.hook], ["0", "Dòng 1", s.lines[0]], ["1", "Dòng 2", s.lines[1]], ["2", "Dòng 3", s.lines[2]], ["cta", "Câu hỏi cuối", s.cta]].map(([k, n, v]) => `<label class="field"><span>${n}</span><input type="text" maxlength="90" data-text="${k}" value="${esc(v)}"></label>`).join("")}<label class="field"><span>Caption</span><textarea rows="3" maxlength="400" data-text="caption">${esc(s.caption)}</textarea></label>${fast.length ? `<p class="warn">Dòng này hơi dài, người xem khó đọc kịp: “${esc(fast[0].text)}”</p>` : ""}</div></details>
     <details id="shotBox"><summary>Đổi đoạn hình</summary><div><p class="note">Chạm vào cảnh để lấy đoạn khác.</p><div class="strip">${plan.shots.map((x, i) => `<button type="button" data-swap="${i}"${x.choices < 2 ? " disabled" : ""}><span class="blank"></span>${SHOTS[x.slot].name}</button>`).join("")}</div></div></details>
     <details id="songBox"><summary>Nhạc: ${state.noSong ? "không dùng" : esc(song()?.name.replace(/\.[^.]+$/, "") || "chưa chọn")}</summary><div><label class="check"><input type="checkbox" id="noSong"${state.noSong ? " checked" : ""}><span>Không ghép nhạc, để gắn nhạc trend trong TikTok</span></label><label class="check"><input type="checkbox" id="live"${state.live ? " checked" : ""}><span>Giữ tiếng thật lúc chọn đá và xâu đá</span></label><div id="songs" class="library"${state.noSong ? " hidden" : ""}></div></div></details></div></div>`;
   $("firstBuild")?.addEventListener("click", build);
   $("again")?.addEventListener("click", build);
-  $("keep")?.addEventListener("click", () => download(new File([film.file], "", { type: film.file.type }), `${fileName("Mien Gems " + (themeOf(j)?.title || ""))}.${film.ext}`));
+  $("keep")?.addEventListener("click", async () => { const name = `${fileName("Mien Gems " + nameOf(j))}.${film.ext}`; if (!await saveFile(film.file, name)) download(new File([film.file], "", { type: film.file.type }), name); });
+  $("queue")?.addEventListener("click", async e => { e.target.disabled = true; e.target.textContent = "Đang chuyển clip…"; try { await queueFilm({ file: film.file, ext: film.ext, title: s.hook, text: captionText(s), job: j.id }); show("hub"); } catch (x) { toast(x.message || "Chưa chuyển được, thử lại giúp mình."); e.target.disabled = false; e.target.textContent = "Đưa sang Duyệt"; } });
   $("copy")?.addEventListener("click", async () => { try { await navigator.clipboard.writeText(captionText(s)); toast("Đã chép caption."); } catch { const r = document.createRange(); r.selectNodeContents($("caption")); getSelection().removeAllRanges(); getSelection().addRange(r); toast("Giữ vào phần đang bôi để chép."); } });
   $("posted")?.addEventListener("click", () => { j.posted = Date.now(); const next = state.jobs.find(x => !x.posted); opened.planBox = true; toast("Hay quá. Vài ngày nữa nhập số liệu ở Lịch đăng nhé."); if (next) go(next.id); show("today"); });
   for (const id of ["textBox", "shotBox", "songBox"]) { const d = $(id); d.open = !!opened[id]; d.addEventListener("toggle", () => { opened[id] = d.open; if (id === "shotBox" && d.open) shots(plan, now); }); }
@@ -174,10 +181,10 @@ async function shots(plan, now) {
   }
 }
 /* ---------- Chuyển màn hình, cài đặt ---------- */
-const draw = () => ({ today: drawToday, drop: drawDrop, review: drawReview })[tab]();
+const draw = () => ({ today: drawToday, drop: drawDrop, review: drawReview, hub: drawHub, stats: () => drawStats(state.jobs.map(j => ({ title: nameOf(j), stats: j.stats }))) })[tab]();
 function show(name) {
   tab = name; library.quiet(); $("film")?.pause();
-  for (const id of ["today", "drop", "review"]) $(id).hidden = id !== name;
+  for (const id of ["today", "drop", "review", "hub", "stats"]) $(id).hidden = id !== name;
   for (const b of document.querySelectorAll("nav button")) b.dataset.tab === name ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current");
   draw(); scrollTo({ top: 0 });
 }
@@ -188,11 +195,36 @@ $("aiSave").addEventListener("click", async () => { const k = $("aiKey").value.t
 $("aiOff").addEventListener("click", () => { setAiOn(false); paintAi(); draw(); $("aiDialog").close(); });
 document.addEventListener("dragover", e => e.preventDefault());
 document.addEventListener("drop", e => e.preventDefault());
+/* ---------- Làm việc chung với Claude ---------- */
+function onCloud(what) {
+  if (what === "plans") {
+    let added = 0;
+    for (const p of cloud.plans.filter(x => x.status === "approved")) for (const [i, c] of (p.clips || []).entries()) {
+      const id = `plan-${p.id}-${i}`;
+      if (state.jobs.some(j => j.id === id)) continue;
+      state.jobs.splice(added++, 0, jobFrom(p, i, c, newJob(THEMES[0])));
+    }
+    if (added) { const now = state.jobs.find(j => !j.posted); if (!film && now) state.current = now.id; save(); }
+  }
+  const n = cloud.waiting, dot = $("hubCount");
+  dot.hidden = !n; dot.textContent = n;
+  if (tab === "hub" ? !typing() : tab === "stats" || tab === "today" && !$("today").contains(document.activeElement?.closest("input,textarea"))) draw();
+}
+async function joinClaude() {
+  if (!inClaude()) return;
+  $("aiOpen").hidden = true;
+  if (!await connect({ onChange: onCloud })) return toast("Chưa nối được với Claude. Phần dựng clip vẫn dùng bình thường.");
+  for (const b of document.querySelectorAll("nav [data-cloud]")) b.hidden = false;
+  document.querySelector('nav [data-tab="review"]').textContent = "Dựng";
+  document.body.dataset.cloud = "1";
+  if (tab !== "drop") draw();
+}
 (async () => {
   const was = await db("state", "readonly", s => s.get("now")).catch(() => null);
   if (was?.jobs?.length) Object.assign(state, was);
   paintAi(); show("today"); loadFilm();
   if (state.song) library.use(state.song).catch(() => {});
   document.body.dataset.ready = "1";
-  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+  joinClaude();
+  if (!inClaude() && "serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 })();

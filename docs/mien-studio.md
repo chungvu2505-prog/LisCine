@@ -30,3 +30,16 @@ App giao từng cảnh cần quay nên biết sẵn cảnh nào đặt vào đâ
 - Không tự đăng lên TikTok, không tự lấy số liệu.
 - File trên 350 MB bị từ chối để tránh tràn bộ nhớ iPad.
 - Chưa thử trên iPad thật và chưa thử Gemini bằng khóa thật.
+
+## Bản 2: duyệt, báo cáo và số liệu trong Claude
+
+Trang chính của chủ tiệm là artifact riêng tư https://claude.ai/artifact/Ek3A6P55nk7B7oW5nGDRV5 (slug `6f491d25-2006-495a-b459-d71710f2682c`). Cùng mã với `/LisCine/mien/`; các mục dưới đây chỉ hiện khi mở trong Claude.
+
+- `mien/cloud.js`: báo cáo, kế hoạch, hàng chờ duyệt, số liệu. `mien/queue.js`: hàm thuần dựng lệnh cho Buffer. `tools/mien-artifact.mjs`: gom file để cập nhật artifact.
+- Dữ liệu chung: `posts` (bài), `plans` (kế hoạch), `reports` (báo cáo), `stats` (số chủ tiệm tự nhập).
+- Trạng thái bài: review, changes, sending, waiting, scheduled, check, dropped. Chỉ nút Duyệt trên trang mới được ghi `approved` và đưa bài sang `sending` hoặc `waiting`.
+- Trang thử gửi video thẳng sang Buffer. Không được thì bài ở `waiting`, Claude chuyển file ở lần làm việc buổi sáng hoặc khi chủ tiệm nhắn.
+- Hai lịch: mỗi sáng 7:41 và Chủ nhật 19:38 (giờ Việt Nam).
+- Trong Claude, trang không gọi được Gemini; kịch bản do Claude viết qua kế hoạch.
+
+Giới hạn: Buffer không cho đọc nội dung bình luận qua kết nối này, chỉ có số liệu. Clip và nhạc đã thêm ở trang GitHub không tự chuyển sang trang trong Claude. Video tối đa 32 MB, gửi thẳng sang Buffer khoảng 22 MB.
