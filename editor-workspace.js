@@ -24,7 +24,7 @@ import { levelAt } from "./editor/level.js";
 import { LAYERS, LAYER_FX, PLACES, TONES, isAdjust, layerOf, layerGrade, placeOf, roomFor, stackOrder } from "./editor/layers.js";
 import { MOVES, EASES, makeMove, poseAt, keyNear, withKey, withoutKey, shiftKeys } from "./editor/motion.js";
 
-const VERSION = "v89", LABEL_W = 104, MIN_CLIP = 0.15, STALL_LIMIT = 5, clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const VERSION = "v90", LABEL_W = 104, MIN_CLIP = 0.15, STALL_LIMIT = 5, clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const TRACK_NAMES = { v1: "Hình ảnh chính", t1: "Chữ", c1: "Màu", e1: "Hiệu ứng", d1: "3D & VFX", s1: "Tiếng động", a1: "Âm thanh & Nhạc nền" };
 const newTrack = (id, name, kind) => ({ id, name, kind, locked: false, hidden: false, muted: false });
 const freshTracks = () => [newTrack("v1", TRACK_NAMES.v1, "video"), newTrack("t1", TRACK_NAMES.t1, "text"), newTrack("a1", TRACK_NAMES.a1, "audio"), newTrack("c1", TRACK_NAMES.c1, "color"), newTrack("e1", TRACK_NAMES.e1, "fx"), newTrack("d1", TRACK_NAMES.d1, "scene"), newTrack("s1", TRACK_NAMES.s1, "audio")];

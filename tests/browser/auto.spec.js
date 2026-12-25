@@ -332,3 +332,20 @@ test("kịch bản: viết trước, sửa rồi dựng theo; 16 thể loại; c
   await run(page);
   await expect.poll(async () => (await saved(page)).clips.filter(c => c.kind === "video" && c.transition !== "none").length, { timeout: 8000 }).toBe(0);
 });
+
+test("slow motion: chọn cảnh theo thời gian phim, mọi cảnh chậm, không vượt quá file, mở và tắt dần", async ({ page }) => {
+  test.setTimeout(150000);
+  await open(page);
+  await page.locator("#editorFiles").setInputFiles(["clip-a.webm", "clip-c.webm", "clip-d.webm"].map(fixture));
+  await expect(clips(page)).toHaveCount(3);
+  await pane(page, "auto");
+  await mode(page, "story");
+  await page.locator("#autoType").selectOption("zen");
+  await page.locator("#autoSpeed").selectOption("slow");
+  await run(page);
+  await expect.poll(async () => (await saved(page)).clips.filter(c => c.kind === "video").every(c => c.speed < 1), { timeout: 8000 }).toBe(true);
+  const p = await saved(page), l = p.clips.filter(c => c.kind === "video").sort((a, b) => a.start - b.start), long = id => p.files.find(f => f.id === id).duration;
+  for (const c of l) { expect(c.sourceIn).toBeGreaterThanOrEqual(0); expect(c.sourceOut).toBeLessThanOrEqual(long(c.fileId) + 0.05); expect((c.sourceOut - c.sourceIn) / c.speed).toBeCloseTo(c.duration, 1); }
+  expect(l[0].keys[0].alpha).toBe(0);
+  expect(l.at(-1).keys.at(-1).alpha).toBe(0);
+});

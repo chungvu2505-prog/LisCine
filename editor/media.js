@@ -206,6 +206,16 @@ async function analyzeDense(url, blob, duration, progress, signal) {
   list.forEach((s, i) => { s.steady = path[i].steady; s.cam = path[i].cam; s.go = path[i].speed; s.vx = path[i].ux; s.vy = path[i].uy; s.jit = path[i].tremble; });
   return { thumbs, moments: findMoments(list.filter((_, i) => i % 2 === 0), duration), ...(rate && { fps: Math.round(rate) }), seen: 9 };
 }
+/* Clip có bàn tay hay không: xem cách 1,3 giây một khung, tối đa 14 khung. */
+export async function findHands(url, finder, signal, tick = () => {}) {
+  const v = await openVideo(url), out = [];
+  finder.tune(0.2);
+  try {
+    const k = Math.min(1, 512 / Math.max(v.width, v.height)), c = canvas(Math.round(v.width * k), Math.round(v.height * k)), x = c.getContext("2d", { willReadFrequently: true }), n = Math.max(1, Math.min(14, Math.round(v.duration / 1.3)));
+    for (let i = 0; i < n; i++) { check(signal); const t = (i + 0.5) * v.duration / n; await v.seek(t); x.drawImage(v.el, 0, 0, c.width, c.height); out.push({ t: Math.round(t * 100) / 100, hand: await finder.any(c) }); tick((i + 1) / n); }
+  } finally { finder.tune(0.45); v.close(); }
+  return out;
+}
 /* Soi từng khung quanh vài mốc của một clip. Trả về cho mỗi mốc danh sách {d, change, sharp}. */
 export async function closeLook(url, marks, signal, tick = () => {}) {
   const v = await openVideo(url), step = 0.05, reach = 5;

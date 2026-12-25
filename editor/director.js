@@ -30,7 +30,7 @@ export function look(file, from, len) {
   const lands = moving && mean(end.map(x => x.go || 0)) < 0.6 * Math.max(...m.map(x => x.go || 0), 1) && mean(end.map(x => x.crisp ?? 1)) > 0.6;
   return {
     m, face, head: face > 0.4 ? size : 0, turn: mean(faces.map(x => x.face.turn || 0)), eyeIn: eyes(m.slice(0, 3)), eyeOut: eyes(m.slice(-3)), size: face > 0.4 ? size > 0.29 ? 1 : size > 0.13 ? 2 : 3 : spread < 0.42 ? 0 : spread > 0.52 ? 3 : 2, cam: main, moving, lands, top, motion: mean(m.map(x => x.motion)), crisp: mean(crisp), worst: Math.min(...crisp), steady: mean(m.map(x => x.steady ?? 0.6)),
-    light: mean(m.map(x => x.light ?? 0.4)), open: Math.min(...crisp.slice(0, 2)), gaze: Math.max(0, ...m.map(x => x.kind === "gaze" ? x.face.front : 0)), peak: m.find(x => x.peak && x.motion > 0.35) || null, pop: mean(m.map(x => x.pop || 0)), sig: m[0].sig, last: m.at(-1).sig, bad: badShare(file, from, to), star: m.some(x => x.star)
+    light: mean(m.map(x => x.light ?? 0.4)), open: Math.min(...crisp.slice(0, 2)), gaze: Math.max(0, ...m.map(x => x.kind === "gaze" ? x.face.front : 0)), peak: m.find(x => x.peak && x.motion > 0.35) || null, pop: mean(m.map(x => x.pop || 0)), sig: m[0].sig, last: m.at(-1).sig, bad: badShare(file, from, to), star: m.some(x => x.star), hold: mean(m.map(x => x.hold || 0)), go: mean(m.map(x => x.go || 0))
   };
 }
 /* Tổng kết tư liệu: tỷ lệ cảnh có người, cận, rộng, động, lặng; và các nhóm clip cùng bối cảnh. */
@@ -64,8 +64,8 @@ export function writeScript(files, { genre = "", type = "", custom = null } = {}
   return { genre: id, guessed: !genre, fixed: !!custom?.length, beats, missing: missing.map(k => NEED[k]), facts: { clips: facts.clips, seconds: facts.seconds, people: facts.people, moves: facts.moves, places: facts.groups.length }, survey: facts };
 }
 /* Chia kịch bản thành các ô cảnh, độ dài theo năng lượng từng phần. */
-export function layOut(script, target, { breath = 1, shot = null } = {}) {
-  const style = styleOf(script.genre), [a, b] = shot || style.shot, lo = Math.min(a * breath, target / 6), hi = Math.max(lo * 1.4, Math.min(b * breath, target / 3.2)), out = [];
+export function layOut(script, target, { breath = 1, shot = null, gentle = false } = {}) {
+  const style = styleOf(script.genre), [a, b] = shot || style.shot, lo = Math.min(a * breath, target / 6), hi = Math.max(lo * 1.4, Math.min(b * breath, target / (target <= 20 && gentle ? 4.6 : 3.2))), out = [];
   /* Phim quá ngắn cho đủ 5 phần thì bỏ bớt phần giữa, thà ít mà mỗi cảnh kịp thở. Kịch bản người dùng đã sửa thì giữ nguyên. */
   const beats = [...script.beats];
   while (!script.fixed && beats.length > 3 && target / beats.length < a * breath) { const mid = beats.slice(1, -1), peak = mid.reduce((x, y) => y.energy > x.energy ? y : x), drop = mid.filter(x => x !== peak).reduce((x, y) => y.share < x.share ? y : x); beats.splice(beats.indexOf(drop), 1); }
@@ -88,13 +88,17 @@ export const STEP = [[0.45, 0.9, 1, 0.45], [1, 0.3, 0.8, 0.7], [1, 1, 0.4, 0.8],
 const AGAINST = { left: "right", right: "left", up: "down", down: "up", in: "out", out: "in" };
 export const joinCam = (a, b) => !isMove(a) || !isMove(b) ? 0.6 : a === b ? 1 : AGAINST[a] === b ? 0 : 0.5;
 /* Điểm riêng của một đoạn khi đặt vào một ô. */
-export function rate(v, slot, { place = 0.5, along = 0.5, tell = 0.3, energetic = false, taste = null } = {}) {
+export function rate(v, slot, { place = 0.5, along = 0.5, tell = 0.3, energetic = false, taste = null, gentle = false } = {}) {
   const w = slot.want || {}, wow = v.top.wow ?? v.top.score, steady = v.moving ? 0.6 + 0.4 * v.steady : v.steady;
   let s = 0.3 * steady + 0.3 * v.crisp + 0.55 * wow + 0.12 * (1 - Math.abs(v.light - 0.4) * 1.8) - 1.5 * v.bad - 0.9 * Math.max(0, 0.55 - v.worst) - 2 * Math.max(0, 0.2 - v.light) - (v.cam === "shake" ? 1.1 : 0) - (v.cam === "whip" && !energetic ? 0.35 : 0);
   s += (w.face || 0) * v.face + (w.gaze || 0) * Math.min(1, v.gaze * 2) + (w.action || 0) * (v.peak ? 1 : 0.6 * v.motion) + (w.beauty || 0) * (v.top.kind === "beauty" ? 1 : wow) + (w.detail || 0) * (v.size === 0 ? 1 : v.face > 0.4 ? -0.4 : 0.3) + (w.wide || 0) * (v.size === 3 ? 1 : v.size === 2 && v.face < 0.4 ? 0.45 : 0) + (w.move || 0) * (v.moving ? 1 : 0) + (w.calm || 0) * (1 - v.motion);
   /* Một cú máy có chủ ý và dừng đúng chỗ là hình có giá trị; bị cắt ngang giữa chừng thì phí. */
   s += v.moving ? (v.lands ? 0.22 : 0.05) * (0.5 + v.crisp / 2) : 0;
   s += tell * 0.7 * (1 - Math.min(1, Math.abs(place - along) * 1.7)) + (v.star ? 0.6 : 0);
+  /* Đồ vật đang nằm trên tay: đúng là hành động, và là lúc người với vật gặp nhau. */
+  if (v.hold) s += v.hold * (0.12 + 0.6 * (w.action || 0) + 0.6 * (w.face || 0));
+  /* Phim chậm mà máy lia nhanh thì mắt không kịp nghỉ trên món đồ. */
+  if (gentle) s -= 0.45 * clamp((v.go - 14) / 16, 0, 1);
   /* Sở thích học được từ những lần người dùng sửa. */
   if (taste) s += lean(v, taste);
   /* Hình quá đắt mà dùng sớm thì cao trào mất lực, trừ hook. */
@@ -114,7 +118,7 @@ export function join(a, b, { same = false, sameGroup = false, newBeat = false, w
   return v;
 }
 /* Chọn đoạn cho mọi ô cùng lúc (beam search). hints: gợi ý {fileId, t} của AI. pinned: cảnh người dùng đã khóa. */
-export function cast(files, slots, { tell = 0.3, weights = {}, hints = [], pinned = new Map(), hook = null, energetic = false, flexible = true, width = 16, seed = 0, taste = null, cache = new Map() } = {}) {
+export function cast(files, slots, { tell = 0.3, weights = {}, hints = [], pinned = new Map(), hook = null, energetic = false, flexible = true, width = 16, seed = 0, taste = null, gentle = false, cache = new Map() } = {}) {
   const facts = survey(files), n = files.length, order = new Map(files.map((f, i) => [f.id, i])), free = (f, from, to, used) => used.every(u => u.id !== f.id || Math.min(to, u.to) - Math.max(from, u.from) < 0.08 * (to - from));
   const windows = d => {
     const key = Math.round(d * 5);
@@ -131,7 +135,7 @@ export function cast(files, slots, { tell = 0.3, weights = {}, hints = [], pinne
     const open = windows(s.duration), own = s.only ? open.filter(w => s.only.has(w.f.id)) : open;
     const along = slots.length > 1 ? i / (slots.length - 1) : 0.5, hint = hints[i], every = (own.length ? own : open).map(w => {
       const place = n > 1 ? order.get(w.f.id) / (n - 1) : 0.5;
-      let v = rate(w.v, s, { place, along, tell, energetic, taste }) - (w.len < s.duration - 0.05 ? 0.6 * (1 - w.len / s.duration) : 0) - (w.f.duration > 3 && w.from + w.len > w.f.duration - 0.25 ? 0.2 : 0);
+      let v = rate(w.v, s, { place, along, tell, energetic, taste, gentle }) - (w.len < s.duration - 0.05 ? 0.6 * (1 - w.len / s.duration) : 0) - (w.f.duration > 3 && w.from + w.len > w.f.duration - 0.25 ? 0.2 : 0);
       if (hint && hint.fileId === w.f.id && hint.t >= w.from - 0.1 && hint.t <= w.from + w.len + 0.1) v += 1.1 - 0.5 * Math.abs((hint.t - w.from) / w.len - 0.45);
       if (i === 0 && hook && hook.fileId === w.f.id && hook.t >= w.from && hook.t <= w.from + w.len * 0.6) v += 0.45;
       if (s.like) v += (s.like.cam ? 0.3 * (s.like.cam === w.v.cam ? 1 : isMove(s.like.cam) === w.v.moving ? 0.4 : 0) : 0) + (s.like.size === undefined ? 0 : 0.35 * (1 - Math.abs(s.like.size - w.v.size) / 3)) + 0.25 * (1 - Math.abs((s.motion ?? 0.5) - w.v.motion));

@@ -19,6 +19,11 @@ Mở ứng dụng: https://chungvu2505-prog.github.io/LisCine/
 - iPad: nút lưu mở bảng Chia sẻ (Lưu vào Tệp, Lưu video). Máy tính: lưu về thư mục Tải về hoặc chọn nơi lưu. Bản vừa xuất được giữ lại trên máy cho tới lần xuất sau.
 - Bộ mã hóa AAC, MP3 và GIF chạy trong trình duyệt, giấy phép ở `vendor/`.
 
+## Slow motion điện ảnh (v90)
+
+- Chọn Tốc độ “Slow motion cả phim”, hoặc để Tự động với thể loại Tĩnh tại, thiền, trà hay Phim thương hiệu: máy tính chuyện làm chậm ngay từ lúc chọn cảnh. File 60 hình mỗi giây chiếu ở 0,5×.
+- Phim đồ vật: ưu tiên món đồ nằm riêng trên nền mờ, nhận ra cảnh cầm trên tay và để dành cho cao trào. Cách làm: [docs/slow-motion.md](docs/slow-motion.md).
+
 ## 3D & VFX bằng lời (v89)
 
 - Gõ điều muốn có, ví dụ “khói bay lên từ tay” hay “chữ “An Yên” bằng vàng sau lưng người”. Máy đọc câu, tìm người trong cảnh, bám theo và dựng ngay trên thiết bị, 0đ.
