@@ -1,8 +1,9 @@
 /* Tốc độ tự động cho từng cảnh: nhìn chuyển động, nét mặt, cú máy rồi quyết định nhanh, chậm hay uốn cong. Hàm thuần. */
 import { makeRamp, RAMPS } from "./ramp.js";
 import { slowLimit } from "./director.js";
+import { slowRate } from "./slowmo.js";
 
-export const SPEEDS = { auto: "Tự động nhanh, chậm", none: "Giữ tốc độ gốc", fast: "Nhanh đều 1,5×", slow: "Chậm đều 0,6×", ...Object.fromEntries(Object.entries(RAMPS).filter(([k]) => !["none", "slow", "custom"].includes(k)).map(([k, v]) => [k, "Uốn cong: " + v[0].toLowerCase()])) };
+export const SPEEDS = { auto: "Tự động nhanh, chậm", none: "Giữ tốc độ gốc", fast: "Nhanh đều 1,5×", slow: "Slow motion cả phim", ...Object.fromEntries(Object.entries(RAMPS).filter(([k]) => !["none", "slow", "custom"].includes(k)).map(([k, v]) => [k, "Uốn cong: " + v[0].toLowerCase()])) };
 const lift = (ramp, floor) => ({ type: ramp.type, points: ramp.points.map(x => Math.round(Math.max(floor, x) * 100) / 100) });
 /* v: kết quả look() của đoạn đang dùng. room: file còn dài gấp mấy lần cảnh. heard: tiếng gốc của cảnh đang bật. */
 export function paceOf(v, { duration, fps = 0, room = 1, heard = false, amount = 60, energetic = true }) {
@@ -19,6 +20,6 @@ export function paceOf(v, { duration, fps = 0, room = 1, heard = false, amount =
 /* Lựa chọn của người dùng → tốc độ cho một cảnh. */
 export function speedFor(mode, v, o) {
   if (mode === "auto") return paceOf(v, o);
-  if (mode === "fast" || mode === "slow") return { ramp: null, speed: mode === "fast" ? 1.5 : 0.6, why: SPEEDS[mode].toLowerCase() };
+  if (mode === "fast" || mode === "slow") return { ramp: null, speed: mode === "fast" ? 1.5 : slowRate(o.fps), why: SPEEDS[mode].toLowerCase() };
   return RAMPS[mode]?.[1] ? { ramp: makeRamp(mode, 35 + (o.amount ?? 60) * 0.65), speed: 1, focus: v?.peak?.t, why: SPEEDS[mode].toLowerCase() } : { ramp: null, speed: 1, why: "tốc độ gốc" };
 }

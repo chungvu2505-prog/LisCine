@@ -204,3 +204,20 @@ test("YouTube dài: có thẻ tên góc dưới trái, giữ khung ngang", async
   await expect.poll(async () => (await saved(page)).clips.find(c => c.position === "lower")?.text).toBe("Chung Vũ\nNhà sáng lập");
   expect((await saved(page)).aspect).toBe("16:9");
 });
+
+test("clip ngắn quay chậm: cảnh chậm nhưng không mở từ màn đen, điểm kiểm tra không báo lỗi khung đầu", async ({ page }) => {
+  test.setTimeout(300000);
+  await open(page);
+  await page.locator('[data-format="short"]').click();
+  await importFiles(page, ["clip-a.webm", "clip-c.webm", "clip-d.webm"]);
+  await page.locator("#autoType").selectOption("zen");
+  await page.locator("#autoSpeed").selectOption("slow");
+  await page.locator("#partsRun").click();
+  await expect(page.locator("#job")).toBeHidden({ timeout: 240000 });
+  await expect.poll(async () => (await saved(page)).clips.filter(c => c.kind === "video").every(c => c.speed < 1), { timeout: 8000 }).toBe(true);
+  const film = (await saved(page)).clips.filter(c => c.kind === "video").sort((a, b) => a.start - b.start);
+  expect(film[0].keys || []).toEqual([]);
+  await page.locator("#exportOpen").click();
+  await expect(page.locator(".ready[data-score]")).toBeVisible({ timeout: 60000 });
+  await expect(page.locator('[data-fix="fade"]')).toHaveCount(0);
+});

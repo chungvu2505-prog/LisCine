@@ -8,7 +8,7 @@ async function prepare(page) {
   await expect(page.locator("#sampleFacts")).toBeVisible({ timeout: 30000 });
   await expect(page.locator("#job")).toBeHidden();
 }
-const run = async page => { await page.locator("#autoRun").click(); await expect(toast(page)).toContainText("Đã dựng", { timeout: 60000 }); await expect(page.locator("#job")).toBeHidden({ timeout: 60000 }); };
+const run = async (page, timeout = 60000) => { await page.locator("#autoRun").click(); await expect(toast(page)).toContainText("Đã dựng", { timeout }); await expect(page.locator("#job")).toBeHidden({ timeout: 60000 }); };
 const starts = async page => { const zoom = Number(await page.locator("#editorZoom").inputValue()); return (await track(page, "v1").evaluateAll(els => els.map(e => parseFloat(e.style.left)))).map(x => x / zoom).sort((a, b) => a - b); };
 
 test("học mẫu, xếp cảnh đúng phách, có nhạc, mốc nhịp, ghi chú AI; phát không khựng; so sánh với mẫu", async ({ page }) => {
@@ -302,6 +302,7 @@ test("chỉ lọc đoạn đẹp: xếp theo thứ tự quay, hiện vạch đo�
   expect((await saved(page)).files.filter(f => f.best?.parts.length).length).toBeGreaterThan(0);
 });
 test("kịch bản: viết trước, sửa rồi dựng theo; 16 thể loại; chọn phong cách nhạc", async ({ page }) => {
+  test.setTimeout(300000);
   await open(page);
   await page.locator("#editorFiles").setInputFiles(["clip-a.webm", "clip-c.webm", "clip-d.webm"].map(fixture));
   await expect(clips(page)).toHaveCount(3);
@@ -322,7 +323,7 @@ test("kịch bản: viết trước, sửa rồi dựng theo; 16 thể loại; c
   await page.locator("#scriptBox .part").nth(3).locator("input").fill("Khép lại");
   await page.locator("#scriptBox .part").nth(3).locator("input").press("Tab");
   await expect(page.locator("#scriptBox")).toContainText("Bạn đã sửa kịch bản");
-  await run(page);
+  await run(page, 200000);
   expect(await page.locator("#scriptBox .part input").evaluateAll(l => l.map(x => x.value))).toEqual(["Từng chi tiết", "Tĩnh lặng", "Trọn vẹn", "Khép lại"]);
   const why = async () => ((await saved(page)).clips.filter(c => c.kind === "video").sort((a, b) => a.start - b.start).map(c => c.why?.match(/Cảnh \d+, ([^:]+):/)?.[1]));
   await expect.poll(async () => [...new Set(await why())][0], { timeout: 8000 }).toBe("Từng chi tiết");
@@ -331,4 +332,21 @@ test("kịch bản: viết trước, sửa rồi dựng theo; 16 thể loại; c
   await expect(page.locator("#autoSmart")).not.toBeChecked();
   await run(page);
   await expect.poll(async () => (await saved(page)).clips.filter(c => c.kind === "video" && c.transition !== "none").length, { timeout: 8000 }).toBe(0);
+});
+
+test("slow motion: chọn cảnh theo thời gian phim, mọi cảnh chậm, không vượt quá file, mở và tắt dần", async ({ page }) => {
+  test.setTimeout(260000);
+  await open(page);
+  await page.locator("#editorFiles").setInputFiles(["clip-a.webm", "clip-c.webm", "clip-d.webm"].map(fixture));
+  await expect(clips(page)).toHaveCount(3);
+  await pane(page, "auto");
+  await mode(page, "story");
+  await page.locator("#autoType").selectOption("zen");
+  await page.locator("#autoSpeed").selectOption("slow");
+  await run(page, 200000);
+  await expect.poll(async () => (await saved(page)).clips.filter(c => c.kind === "video").every(c => c.speed < 1), { timeout: 8000 }).toBe(true);
+  const p = await saved(page), l = p.clips.filter(c => c.kind === "video").sort((a, b) => a.start - b.start), long = id => p.files.find(f => f.id === id).duration;
+  for (const c of l) { expect(c.sourceIn).toBeGreaterThanOrEqual(0); expect(c.sourceOut).toBeLessThanOrEqual(long(c.fileId) + 0.05); expect((c.sourceOut - c.sourceIn) / c.speed).toBeCloseTo(c.duration, 1); }
+  expect(l[0].keys[0].alpha).toBe(0);
+  expect(l.at(-1).keys.at(-1).alpha).toBe(0);
 });

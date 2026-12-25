@@ -1,6 +1,6 @@
 /* Bước 2 · Dựng theo mẫu: học nhịp, chuyển cảnh, hiệu ứng, nhạc của video mẫu rồi xếp file quay lên dòng thời gian. */
 import { $, esc, optionList, slider, tile, flip, ICONS, toast, dropZone, pickFiles, download, fileName } from "./ui.js";
-import { analyzeSample, analyzeFootage, beatOf, contactSheets, imageThumb, closeLook, Cancelled } from "./media.js";
+import { analyzeSample, analyzeFootage, beatOf, contactSheets, imageThumb, closeLook, findHands, skinOf, Cancelled } from "./media.js";
 import { shapeScenes, slotDurations, TRANSITIONS, EFFECTS } from "./plan.js";
 import { GENRES, GROUPS, genreOfMood } from "./genres.js";
 import { DIRECTION, styleOf, genreName } from "./styles.js";
@@ -22,6 +22,8 @@ import { SCORES, pickStyle, styleName } from "./score.js";
 import { initBrain } from "./brain.js";
 import { TONES, planFx } from "./layers.js";
 import { SPEEDS, speedFor } from "./pace.js";
+import { OBJECT_GENRES, SLOW_GENRES, arcOf, fadeKeys, slowRate, stretch, subject } from "./slowmo.js";
+import { handFinder } from "./person.js";
 import { beatsFrom, matchScript } from "./follow.js";
 import { parseScript } from "./script.js";
 import { HAND_BREATH, handLevel, handShare, handWeights, markHand, tuneHand } from "./handheld.js";
@@ -272,6 +274,18 @@ export function initAuto(api) {
       else if ((f.seen || 0) < ($("autoHand").checked ? 9 : 8) || !f.moments?.length || !f.thumbs?.length) Object.assign(f, await analyzeFootage(api.getUrl(f), { blob: f.blob, duration: f.duration, signal, progress: p => bar(0.4 + 0.35 * (i + p) / files.length) }));
     }
   }
+  /* Bàn tay nâng món đồ là hình đáng giá nhất của phim đồ vật. Không tải được bộ tìm tay thì vẫn dựng như thường. */
+  async function lookHands(files, say, bar, signal) {
+    const list = files.filter(f => api.kindOf(f.type) === "video" && !f.holds);
+    if (!list.length) return;
+    say("Đang tìm cảnh có bàn tay cầm món đồ…");
+    const finder = await handFinder();
+    if (!finder) return;
+    /* Máy yếu thì tìm tối đa 90 giây, nên xem trước những clip có nhiều màu da; clip chưa kịp xem để lần dựng sau. */
+    const skin = new Map(); for (const f of list) skin.set(f, await skinOf(f.thumbs)); list.sort((a, b) => skin.get(b) - skin.get(a));
+    const stop = performance.now() + 90000;
+    for (const [i, f] of list.entries()) if (performance.now() < stop) try { f.holds = await findHands(api.getUrl(f), finder, signal, p => bar((i + p) / list.length)); } catch (e) { if (e instanceof Cancelled || signal.aborted) throw e; }
+  }
   /* Tiếng động điểm nhấn: nhỏ hơn nhạc 6 đến 10 dB, chỉ ở câu mở và hai chỗ sang chặng. */
   const ACCENT = 0.22;
   const accentsOf = (plan, texts, calm) => [...(texts.some(x => x.start < 0.3) ? [{ kind: calm ? "shimmer" : "pop", at: 0.04 }] : []), ...plan.filter((s, i) => i && s.transition && s.transition !== "none").slice(0, 2).map(s => ({ kind: "whoosh", at: Math.max(0, s.start - 0.28) }))];
@@ -361,12 +375,15 @@ export function initAuto(api) {
     const heard = learned && learned.beat.confidence > 0.12 && learned.beat.bpm;
     const clean = f => { const stars = (f.keys || []).filter(k => k.star); return applyMarks(f.moments.map(({ bad, ...m }) => ({ ...m, ...(bad && { bad }) })), f.marks).map(({ bad, ...m }) => ({ ...m, ...((trim || bad === "bạn chọn bỏ") && bad && { bad }), ...(stars.some(k => Math.abs(k.t - m.t) < 0.3) && { star: true }) })); }, report = wasteReport(files);
     const hand = $("autoHand").checked && handShare(files) > 0.35;
-    const raw = files.map(f => { const x = { id: f.id, duration: f.duration || 10, marks: f.marks, moments: clean(f) }; return hand && trim ? markHand(x) : x; });
+    /* Slow motion: mọi bước chọn cảnh làm trên thời gian phim, xong mới đổi về giây của file. */
+    const wantSlow = parts.speed ? $("autoSpeed").value : "", slowed = story && !plot.length && (wantSlow === "slow" || wantSlow === "auto" && SLOW_GENRES.has(genreOf()) && median(files.map(f => f.fps || 0).filter(Boolean)) >= 48), rates = new Map(files.map(f => [f.id, slowed && api.kindOf(f.type) === "video" ? slowRate(f.fps) : 1])), rateOf = id => rates.get(id) || 1, object = story && OBJECT_GENRES.has(genreOf());
+    if (object && !draft) await lookHands(files, say, bar, signal);
+    const raw = files.map(f => { let x = { id: f.id, duration: f.duration || 10, marks: f.marks, moments: clean(f) }; if (object) x = subject(x, f.holds); x = stretch(x, rateOf(f.id)); return hand && trim ? markHand(x) : x; });
     let usable = describe(raw), found = null;
     const wishLength = Number($("autoLength").value), typeTarget = story ? wishLength || recipeOf()?.seconds || styleOf(genreOf() || "vlog").target : scenes.reduce((s, x) => s + x.duration, 0);
     const sift = () => { if (!trim) return; const seenAll = describe(usable); found = honour(bestParts(seenAll, { need: typeTarget * 1.3 }), seenAll); usable = keepBest(seenAll, found); };
     sift();
-    const recipe = story ? recipeOf() : null, pace = Number($("autoPace").value), taught = brain.know(genreOf() || state.auto?.guess || ""), breath = (pace ? pace / 1.4 : Math.min(1.25, Math.max(0.9, breathOf(usable) / 1.25))) * (pace ? 1 : taught.tempo) * (hand ? HAND_BREATH : 1);
+    const recipe = story ? recipeOf() : null, pace = Number($("autoPace").value), taught = brain.know(genreOf() || state.auto?.guess || ""), breath = (pace ? pace / 1.4 : Math.min(1.25, Math.max(0.9, breathOf(usable) / 1.25))) * (pace ? 1 : taught.tempo) * (slowed ? 0.72 : hand ? HAND_BREATH : 1);
     /* Viết kịch bản trước: thể loại, 5 phần, mỗi phần cần cảnh gì, rồi mới đi tìm hình. */
     say("AI đang viết kịch bản từ file quay…");
     const kept = plot.length && !state.auto?.script?.beats?.some(b => b.sid) ? null : state.auto?.script, matched = plot.length ? matchScript(plot, forMatch()) : null;
@@ -387,7 +404,7 @@ export function initAuto(api) {
     if (music === "sample") { const b = learned?.beat || await beatOf(sampleFile().blob); bpm = b.confidence > 0.12 ? b.bpm : 0; offset = bpm ? b.phase : 0; }
     const grid = onBeat && music !== "none" ? bpm : 0;
     /* Mỗi phần chỉ lấy clip đã ghép cho cảnh kịch bản đó. Có AI thì AI nhìn hình rồi tự chọn, trừ clip bạn đã chỉ định. */
-    const lay = (...a) => { const slots = viral ? viralSlots(a[1], Math.max(0.8, Math.min(1.25, a[2].breath))) : layOut(...a); if (matched) for (const s of slots) { const i = plot.findIndex(p => p.id === script.beats[s.beat]?.sid), l = (matched[i] || []).filter(x => !api.aiReady() || x.why === "bạn chọn"); if (l.length) s.only = new Set(l.map(x => x.id)); } return slots; };
+    const lay = (...a) => { const slots = viral ? viralSlots(a[1], Math.max(0.8, Math.min(1.25, a[2].breath))) : layOut(a[0], a[1], { ...a[2], gentle: slowed }); if (matched) for (const s of slots) { const i = plot.findIndex(p => p.id === script.beats[s.beat]?.sid), l = (matched[i] || []).filter(x => !api.aiReady() || x.why === "bạn chọn"); if (l.length) s.only = new Set(l.map(x => x.id)); } return slots; };
     let limit = Math.min(plot.length ? 180 : 90, usable.reduce((s, f) => s + goodSeconds(f), 0));
     const map = music === "mine" ? song.beat.map : null;
     if (music === "mine") limit = Math.min(limit, song.duration - offset);
@@ -403,13 +420,14 @@ export function initAuto(api) {
       limit = target + 0.01;
     }
     const count = story ? scenes.length : slotDurations(shapeScenes(scenes, cfg), { bpm: grid, limit }).length;
-    let seen = null, warning = "";
+    let seen = null, warning = slowed && median(files.map(f => f.fps || 0)) < 48 ? "File quay ít hình mỗi giây nên slow motion chỉ chậm vừa. Quay 60 hình mỗi giây sẽ mượt hơn." : "";
     if (api.aiReady()) {
       say("AI đang hiểu nội dung video của bạn…");
       bar(0.8);
       try { seen = await askAi(learned, scenes, files, count, heard || 0, signal, { type, genre, ...(story && { recipe: `${rulesText(activeRules())} ${GENRES[genre].name}. ${GENRES[genre].cut}. ${recipe ? recipe.name + ". " + recipe.summary : ""} Các phần: ${script.beats.map(b => `${b.name} (${b.idea})`).join(" → ")}.` }), wantText: parts.text && $("autoText").value === "auto" && !lines.length, lines, ramp: cfg.ramp > 0, sfx: AUTO.sfx && cfg.sfx > 0 }); }
-      catch (e) { if (!(e instanceof AiError)) throw e; warning = e.message + ". Đã dựng bằng phân tích trên máy, chưa có AI."; }
+      catch (e) { if (!(e instanceof AiError)) throw e; warning = (warning && warning + " ") + e.message + ". Đã dựng bằng phân tích trên máy, chưa có AI."; }
       if (signal.aborted) throw new Cancelled();
+      if (slowed && seen) { for (const h of seen.order || []) if (h) h.t /= rateOf(h.fileId); for (const x of seen.feelings || []) x.t /= rateOf(x.fileId); ai = null; }
       if (!story) seen?.transitions.forEach((type, i) => { if (scenes[i] && scenes[i].transition === "none") scenes[i].transition = type; });
       if (story && seen) for (const b of script.beats) { const p = seen.story.parts.find(p => p.name === b.name); if (p) b.idea = p.idea; }
       if (seen) scenes.forEach((s, i) => { if (!story) s.fx = seen.effects.get(i) || s.fx || "none"; if (seen.ramps[i]) s.ramp = seen.ramps[i] === "none" ? "off" : seen.ramps[i]; s.sfx = seen.sounds[i]; });
@@ -431,8 +449,8 @@ export function initAuto(api) {
       if (!ranked.length) warning ||= "Chưa có cảnh nào đủ sáng, nét để mở đầu. Nên quay thêm một cảnh sáng.";
     }
     const hook = ranked[0] ? { ...ranked[0], kind: "" } : trim && found ? hookOf(usable, found) : null;
-    remember(files, found, hook);
-    for (const f of files) { const u = usable.find(x => x.id === f.id); f.keys = keyMoments(u).map(({ t, kind, wow }) => ({ t, kind, wow: Math.round(wow * 100) / 100, ...(f.keys?.some(k => k.star && Math.abs(k.t - t) < 0.3) && { star: true }) })); }
+    remember(files, found?.map(f => ({ ...f, parts: f.parts.map(p => ({ ...p, from: p.from * rateOf(f.id), to: p.to * rateOf(f.id) })) })), hook && { ...hook, t: hook.t * rateOf(hook.fileId) });
+    for (const f of files) { const u = usable.find(x => x.id === f.id); f.keys = keyMoments(u).map(({ t: at, kind, wow }) => ({ t: at * rateOf(f.id), kind, wow })).map(({ t, kind, wow }) => ({ t, kind, wow: Math.round(wow * 100) / 100, ...(f.keys?.some(k => k.star && Math.abs(k.t - t) < 0.3) && { star: true }) })); }
     say(story ? "Đang tìm hình cho từng phần kịch bản…" : "Đang tìm cảnh giống video mẫu…");
     const noted = learned && { ...learned, scenes: learned.scenes.length > 1 ? scenes.map((s, i) => ({ ...learned.scenes[i], transition: s.transition, fx: s.fx })) : learned.scenes };
     const pinned = new Map(state.clips.filter(c => c.pinned && c.slot !== undefined && api.isVisual(c)).map(c => [c.slot, c])), cutId = recipe ? recipe.cut || recipe.id : style.cut, cutting = cutStyle(cutId) || cutStyle("gaze"), base = recipe ? cutting.cuts : weightsOf(genre || "short"), weights = hand ? handWeights(base) : base, transition = $("autoTransition").value;
@@ -447,15 +465,15 @@ export function initAuto(api) {
     if (story && !files.length) throw new Error("File quay quá ngắn để dựng.");
     /* Dựng thử nhiều bản: đổi nhịp, đổi độ bám trình tự quay, đổi cách mở đầu; giám khảo chấm từng bản rồi giữ bản cao điểm nhất. */
     say(story ? "Đang dựng thử nhiều bản và chấm điểm…" : "Đang đặt từng nhát cắt…");
-    const rules = activeRules(), lasts = new Map(files.map(f => [f.id, api.kindOf(f.type) === "image" ? 1e9 : f.duration || 0])), live = music === "none", rounds = state.auto?.rounds || 0, fixed = !story || !!seen || map && onBeat && !plot.length || pinned.size > 0, steady = !story || map && onBeat && !plot.length, tries = !story ? 1 : fixed ? 10 : 18, cache = new Map(), total = Math.min(limit, scenes.reduce((n, x) => n + x.duration, 0)), wows = usable.flatMap(f => f.moments.filter(m => !m.bad).map(m => m.wow ?? m.score)).sort((a, b) => a - b), shot = look.shot || style.shot, refused = state.auto?.refused || [], fpsOf = id => files.find(f => f.id === id)?.fps || 0, how = recipe ? { ...style, soft: recipe.soft.length ? recipe.soft : style.soft } : style, bend = parts.speed && $("autoSpeed").value === "auto", amounts = { ...cfg, ...(!AUTO.transition && { rate: 0 }), ...(!bend && { ramp: 0 }), ...(!parts.fx && { vfx: 0 }) };
+    const rules = activeRules(), lasts = new Map(files.map(f => [f.id, api.kindOf(f.type) === "image" ? 1e9 : (f.duration || 0) / rateOf(f.id)])), live = music === "none", rounds = state.auto?.rounds || 0, fixed = !story || !!seen || map && onBeat && !plot.length || pinned.size > 0, steady = !story || map && onBeat && !plot.length, tries = !story ? 1 : fixed ? 10 : 18, cache = new Map(), total = Math.min(limit, scenes.reduce((n, x) => n + x.duration, 0)), wows = usable.flatMap(f => f.moments.filter(m => !m.bad).map(m => m.wow ?? m.score)).sort((a, b) => a - b), shot = look.shot || style.shot, refused = state.auto?.refused || [], fpsOf = id => files.find(f => f.id === id)?.fps || 0, how = recipe ? { ...style, soft: recipe.soft.length ? recipe.soft : style.soft } : style, bend = parts.speed && !slowed && $("autoSpeed").value === "auto", amounts = { ...cfg, ...(!AUTO.transition && { rate: 0 }), ...(!bend && { ramp: 0 }), ...(!parts.fx && { vfx: 0 }) };
     let win = null, first = null;
     for (let k = 0; k < tries; k++) {
-      const slots = fixed || !k ? scenes : lay(script, total, { breath: breath * [1, 0.86, 1.16][k % 3], shot }), picks = cast(usable, slots, { tell: (viral ? 0.05 : story ? style.tell : 0.15) * (k % 2 ? 0.4 : 1), weights, hints: seen?.order || [], pinned, hook: viral ? ranked[Math.floor(k / 6) % Math.min(3, ranked.length || 1)] || null : story && energetic && k % 4 !== 3 ? hook : null, hookPower: viral ? 1.6 : 0.45, openLight: viral ? 45 / 255 : 0, loop: viral && state.viral?.loop ? loopFit : null, energetic, seed: story ? rounds * 20 + k : 0, taste: taught.taste, cache });
+      const slots = fixed || !k ? scenes : lay(script, total, { breath: breath * [1, 0.86, 1.16][k % 3], shot }), picks = cast(usable, slots, { tell: (viral ? 0.05 : story ? style.tell : 0.15) * (k % 2 ? 0.4 : 1), weights, hints: seen?.order || [], pinned, hook: viral ? ranked[Math.floor(k / 6) % Math.min(3, ranked.length || 1)] || null : story && energetic && k % 4 !== 3 ? hook : null, hookPower: viral ? 1.6 : 0.45, openLight: viral ? 45 / 255 : 0, loop: viral && state.viral?.loop ? loopFit : null, energetic, seed: story ? rounds * 20 + k : 0, taste: taught.taste, gentle: slowed, cache });
       if (!picks.length) continue;
-      const liftAt = slots.findIndex(s => s.lift), marks = { energyOf: s => slots[s.slot].energy ?? 0.5, wantOf: s => slots[s.slot].want, best: wows[Math.floor(wows.length * 0.95)] || 0.6, patience: Math.sqrt(shot[0] * shot[1]) * 1.15, energetic, cuts: weights, weights: taught.crit, rules, durations: lasts, heard: live }, score = plan => judge(plan, marks), rough = (p, l) => { let at = 0; return p.map((x, i) => { const s = { slot: x.slot, start: at, duration: l[i], see: x.v || null, role: slots[x.slot].role, fileId: x.pin?.fileId ?? x.f.id }; at += l[i]; return s; }); };
+      const liftAt = slots.findIndex(s => s.lift), marks = { energyOf: s => slots[s.slot].energy ?? 0.5, wantOf: s => slots[s.slot].want, best: wows[Math.floor(wows.length * 0.95)] || 0.6, patience: Math.sqrt(shot[0] * shot[1]) * 1.15, energetic, cuts: weights, weights: taught.crit, rules, durations: lasts, heard: live }, score = plan => judge(plan, marks), arc = plan => slowed && object ? arcOf(plan) * (viral ? 0.5 : 1) : 0, rough = (p, l) => { let at = 0; return p.map((x, i) => { const s = { slot: x.slot, start: at, duration: l[i], see: x.v || null, role: slots[x.slot].role, fileId: x.pin?.fileId ?? x.f.id }; at += l[i]; return s; }); };
       let lengths = steady ? picks.map(p => p.pin ? p.pin.duration : fitGrid(slots[p.slot].duration, p.f.duration, grid)) : timeShots(picks, slots, { grid, target: total }), order = picks;
-      if (story && k) { const done = polish(picks, lengths, (p, l) => score(rough(p, l)).total, { step: steady ? 0 : grid ? 30 / grid : 0.25, low: viral ? 0.9 : Math.max(0.45, shot[0] * 0.7), swap: !seen && !plot.length && !viral }); order = done.picks; lengths = done.lengths; }
-      const plan = direct(order, slots, lengths, { style: how, weights, amounts, energetic, fpsOf, liftSlot: liftAt }); keepPauses(plan, rules, marks.energyOf, lasts); const result = score(plan), value = result.total - 0.12 * Math.max(0, ...refused.map(o => likeness(plan, o))) - (viral ? 0.035 * plan.filter((s, i) => i && s.see && plan[i - 1].see && s.see.size === plan[i - 1].see.size).length : 0);
+      if (story && k) { const done = polish(picks, lengths, (p, l) => { const r = rough(p, l); return score(r).total + arc(r); }, { step: steady ? 0 : grid ? 30 / grid : 0.25, low: viral ? 0.9 : Math.max(0.45, shot[0] * 0.7), swap: !seen && !plot.length && !viral }); order = done.picks; lengths = done.lengths; }
+      const plan = direct(order, slots, lengths, { style: how, weights, amounts, energetic, fpsOf, liftSlot: liftAt }); keepPauses(plan, rules, marks.energyOf, lasts); const result = score(plan), value = result.total + arc(plan) - 0.12 * Math.max(0, ...refused.map(o => likeness(plan, o))) - (viral ? 0.035 * plan.filter((s, i) => i && s.see && plan[i - 1].see && s.see.size === plan[i - 1].see.size).length : 0) - (story && wishLength && !map ? 0.12 * Math.max(0, Math.abs(plan.at(-1).start + plan.at(-1).duration - total) - 0.45) : 0);
       first ??= result;
       if (!win || value > win.value) win = { value, plan, slots, result, liftAt };
     }
@@ -482,15 +500,18 @@ export function initAuto(api) {
       if (warning) api.notify(warning);
       return;
     }
+    if (slowed) for (const s of plan) if (!s.pinned && rateOf(s.fileId) !== 1) { s.speed = rateOf(s.fileId); s.sourceIn *= s.speed; }
+    /* Clip ngắn không bao giờ mở từ màn đen. */
+    if (slowed && !short && plan.length > 2) for (const s of [plan[0], plan.at(-1)]) if (!s.pinned) s.fade = fadeKeys(s.duration, s === plan[0], s !== plan[0]);
     if ($("autoFine").checked) await fineCuts(plan, say, bar, signal);
     let tamed = null;
     if (hand) {
       /* Đo trên tư liệu gốc: đoạn bị đánh dấu thừa vẫn có số đo tay máy, nên biết chính xác chỗ cần né. */
-      const t = tuneHand(plan, usable);
-      t.plan.forEach((s, i) => { if (!plan[i].pinned) plan[i].sourceIn = s.sourceIn; });
+      const t = tuneHand(plan.map(s => ({ ...s, sourceIn: s.sourceIn / (s.speed || 1) })), usable);
+      t.plan.forEach((s, i) => { if (!plan[i].pinned) plan[i].sourceIn = s.sourceIn * (plan[i].speed || 1); });
       tamed = { skipped: usable.reduce((n, f) => n + f.moments.filter((m, i) => ["giật máy", "đang chỉnh khung"].includes(m.bad) && f.moments[i - 1]?.bad !== m.bad).length, 0), joined: t.joined, moved: t.moved };
     }
-    const firm = parts.steady && ($("autoSpeed").value === "auto" || !parts.speed) ? await firmUp(plan, say, bar, signal) : 0;
+    const firm = parts.steady && (slowed || $("autoSpeed").value === "auto" || !parts.speed) ? await firmUp(plan, say, bar, signal) : 0;
     const length = plan.at(-1).start + plan.at(-1).duration;
     let track = null;
     if (music === "make") {
@@ -518,9 +539,9 @@ export function initAuto(api) {
     if (short && music !== "none") for (const x of accentsOf(plan, texts, !energetic)) if (x.at + 0.05 < length) effects.push([{ kind: x.kind, at: x.at }, await api.sfxFile(x.kind, ACCENT)]);
     const cuts = {}, dropped = (found || []).filter(f => f.dropped).map(f => `${files.find(x => x.id === f.id)?.name} (${f.dropped})`);
     for (const s of plan) if (s.cut) cuts[s.cut] = (cuts[s.cut] || 0) + 1;
-    commit({ recipe, genre, script: told, report: { cuts, ...(dropped.length && { dropped }), ...(found && { kept: found.reduce((n, f) => n + f.parts.reduce((s, p) => s + p.to - p.from, 0), 0) }), style: recipe ? recipe.name : story ? (genreOf() ? "" : "AI chọn: ") + genreName(genre) : "Theo video mẫu", ...(liftSlot >= 0 && { lift: plan.find(s => s.slot === liftSlot)?.start || 0 }), ...(recipe?.want && { missing: missingShots(recipe, usable) }), total: report.total, waste: usable.reduce((s, f) => s + (f.moments.length ? f.duration * f.moments.filter(m => m.bad).length / f.moments.length : 0), 0), why: wasteReport(usable).why, length, ramps: plan.filter(s => s.ramp).length, firm, ...(tamed && { hand: tamed }), sfx: effects.length }, judge: marksheet, feel: { points: feelOf(plan, scenes), climax: plan.find(s => s.slot >= climaxOf(scenes))?.start || null }, type, texts, effects, plan, pinned, seen, track, offset, length, learned: noted, scenes, split: live && rules.constraints.prefer_j_l_cuts ? soundEdits(plan, lasts) : [], muted: music !== "none", bpm: music === "none" ? 0 : bpm, hooks });
+    commit({ recipe, genre, script: told, report: { cuts, ...(dropped.length && { dropped }), ...(found && { kept: found.reduce((n, f) => n + rateOf(f.id) * f.parts.reduce((s, p) => s + p.to - p.from, 0), 0) }), ...(slowed && { slow: Math.min(...rates.values()) }), style: recipe ? recipe.name : story ? (genreOf() ? "" : "AI chọn: ") + genreName(genre) : "Theo video mẫu", ...(liftSlot >= 0 && { lift: plan.find(s => s.slot === liftSlot)?.start || 0 }), ...(recipe?.want && { missing: missingShots(recipe, usable) }), total: report.total, waste: usable.reduce((s, f) => s + (f.moments.length ? rateOf(f.id) * f.duration * f.moments.filter(m => m.bad).length / f.moments.length : 0), 0), why: wasteReport(usable).why, length, ramps: plan.filter(s => s.ramp).length, firm, ...(tamed && { hand: tamed }), sfx: effects.length }, judge: marksheet, feel: { points: feelOf(plan, scenes), climax: plan.find(s => s.slot >= climaxOf(scenes))?.start || null }, type, texts, effects, plan, pinned, seen, track, offset, length, learned: noted, scenes, split: live && rules.constraints.prefer_j_l_cuts ? soundEdits(plan, lasts) : [], muted: music !== "none", bpm: music === "none" ? 0 : bpm, hooks });
     if (recipe?.look && $("recipeColor").checked) { await api.grade.applyRecipe(recipe, say, bar, signal); api.markDirty(); api.renderAll(); api.syncReference(); }
-    if (parts.speed && $("autoSpeed").value !== "auto") { await quietly(async () => { await respeed(sceneClips(), $("autoSpeed").value); if (parts.steady) await resteady(sceneClips(), say, bar, signal); }); api.refresh(); }
+    if (parts.speed && !slowed && $("autoSpeed").value !== "auto") { await quietly(async () => { await respeed(sceneClips(), $("autoSpeed").value); if (parts.steady) await resteady(sceneClips(), say, bar, signal); }); api.refresh(); }
     if (short && !parts.color) { await quietly(() => api.grade.autoLayer("balance", say, bar, signal)); api.markDirty(); api.renderAll(); }
     if (parts.color && !(recipe?.look && $("recipeColor").checked)) { await quietly(() => api.grade.autoLayer(toneNow(), say, bar, signal)); api.markDirty(); api.renderAll(); api.syncReference(); }
     if (warning) api.notify(warning);
@@ -551,7 +572,7 @@ export function initAuto(api) {
     const total = [...groups.values()].reduce((n, l) => n + l.length * 2, 0);
     for (const [f, list] of groups) {
       say(`Đang soi từng khung quanh nhát cắt: ${f.name}…`);
-      const span = s => s.duration * curveMean(s.ramp || null);
+      const span = s => s.duration * (s.speed || 1) * curveMean(s.ramp || null);
       let seen = null;
       try { seen = await closeLook(api.getUrl(f), list.flatMap(([s]) => [s.sourceIn, s.sourceIn + span(s)]), signal, () => bar(++done / total)); } catch (e) { if (e instanceof Cancelled) throw e; continue; }
       list.forEach(([s, i], k) => {
@@ -568,9 +589,9 @@ export function initAuto(api) {
     let n = 0;
     for (const [i, s] of list.entries()) {
       say(`Đang ổn định hình cảnh ${i + 1}/${list.length}…`);
-      const span = s.duration * curveMean(s.ramp || null);
+      const span = s.duration * (s.speed || 1) * curveMean(s.ramp || null);
       try {
-        const made = await stabilizeClip({ fileId: s.fileId, sourceIn: s.sourceIn }, state.files.find(f => f.id === s.fileId), span, $("autoHand").checked ? handLevel(s.see) : "mid", { signal, tick: p => bar((i + p) / list.length) });
+        const made = await stabilizeClip({ fileId: s.fileId, sourceIn: s.sourceIn }, state.files.find(f => f.id === s.fileId), span, $("autoHand").checked && !(s.speed < 1) ? handLevel(s.see) : "mid", { signal, tick: p => bar((i + p) / list.length) });
         if (made && made.before > 0.1 && made.after < made.before * 0.7) { s.stab = made; n++; }
       } catch (e) { if (signal.aborted) throw new Cancelled(); if (/chưa ổn định được/.test(e.message)) return n; }
     }
@@ -589,7 +610,7 @@ export function initAuto(api) {
   }
 
   /* ---------- Làm lại từng phần trên bản dựng đang có ---------- */
-  const toneNow = () => $("autoTone").value || (state.look || sampleFile() ? "look" : { film: "cold", mv: "teal" }[typeOf()] || "warm");
+  const toneNow = () => $("autoTone").value || (state.look || sampleFile() ? "look" : OBJECT_GENRES.has(genreOf()) ? "warm" : { film: "cold", mv: "teal" }[typeOf()] || "warm");
   /* Gộp mọi thay đổi bên trong thành một bước hoàn tác; lỗi giữa chừng thì trả lại như cũ. */
   async function quietly(work) { const kept = [...state.history]; try { return await work(); } finally { state.history = kept; } }
   async function once(work) { const before = api.snap(), kept = [...state.history]; try { await work(); } catch (e) { api.restore(before); state.history = kept; throw e; } state.history = kept; api.checkpoint(before); }
@@ -752,9 +773,9 @@ export function initAuto(api) {
       const old = pinned.get(s.slot);
       if (old) return { ...old, trackId: v, start: s.start };
       const f = state.files.find(x => x.id === s.fileId), still = api.kindOf(f.type) === "image", source = scenes[s.slot];
-      const c = { id: api.uid(), fileId: f.id, name: f.name, trackId: v, start: s.start, duration: s.duration, sourceIn: still ? 0 : s.sourceIn, sourceOut: s.sourceIn + s.duration * (s.ramp && !still ? curveMean(s.ramp) : 1), kind: api.kindOf(f.type), slot: s.slot, role: s.role, transition: s.transition, fx: s.fx || { type: "none", amount: 50 }, speed: 1, ...(s.ramp && !still && { ramp: s.ramp }), ...(s.stab && { stab: s.stab }), fit: "cover", muted, ...(still && state.format === "short" && { ease: "ease", keys: [{ t: 0, zoom: 1, x: 0, y: 0, rot: 0, alpha: 1 }, { t: s.duration, zoom: 1.06, x: 0, y: 0, rot: 0, alpha: 1 }] }) };
-      c.why = [learned ? `Cảnh ${n + 1}: dài ${s.duration.toFixed(1)} giây theo cảnh ${s.slot + 1} của mẫu` : `Cảnh ${n + 1}, ${s.role}: giữ ${s.duration.toFixed(1)} giây`, s.cut && `Nhát cắt ${CUTS[s.cut][0].toLowerCase()} (${CUTS[s.cut][1]})`, c.stab && "đã ổn định hình", c.ramp && "uốn tốc độ " + RAMPS[c.ramp.type][0].toLowerCase(), s.transition !== "none" && TRANSITIONS[s.transition], c.fx.type !== "none" && EFFECTS[c.fx.type], !s.reason && source?.motion !== undefined && (source.motion > 0.65 ? "chọn đoạn nhiều chuyển động" : source.motion < 0.25 ? "chọn đoạn tĩnh" : ""), s.reason && (seen ? "AI: " : "Vì: ") + s.reason].filter(Boolean).join(" · ");
-      c.aiBase = structuredClone({ fileId: c.fileId, name: c.name, kind: c.kind, sourceIn: c.sourceIn, sourceOut: c.sourceOut, transition: c.transition, fx: c.fx, speed: 1, ...(c.ramp && { ramp: c.ramp }) });
+      const c = { id: api.uid(), fileId: f.id, name: f.name, trackId: v, start: s.start, duration: s.duration, sourceIn: still ? 0 : s.sourceIn, sourceOut: s.sourceIn + s.duration * (still ? 1 : (s.speed || 1) * (s.ramp ? curveMean(s.ramp) : 1)), kind: api.kindOf(f.type), slot: s.slot, role: s.role, transition: s.transition, fx: s.fx || { type: "none", amount: 50 }, speed: still ? 1 : s.speed || 1, ...(s.ramp && !still && { ramp: s.ramp }), ...(s.stab && { stab: s.stab }), fit: "cover", muted, ...(s.fade && { keys: s.fade }), ...(still && state.format === "short" && { ease: "ease", keys: [{ t: 0, zoom: 1, x: 0, y: 0, rot: 0, alpha: 1 }, { t: s.duration, zoom: 1.06, x: 0, y: 0, rot: 0, alpha: 1 }] }) };
+      c.why = [learned ? `Cảnh ${n + 1}: dài ${s.duration.toFixed(1)} giây theo cảnh ${s.slot + 1} của mẫu` : `Cảnh ${n + 1}, ${s.role}: giữ ${s.duration.toFixed(1)} giây`, s.cut && `Nhát cắt ${CUTS[s.cut][0].toLowerCase()} (${CUTS[s.cut][1]})`, c.stab && "đã ổn định hình", c.speed < 1 && `slow motion ${String(Math.round(c.speed * 100) / 100).replace(".", ",")}×`, c.ramp && "uốn tốc độ " + RAMPS[c.ramp.type][0].toLowerCase(), s.transition !== "none" && TRANSITIONS[s.transition], c.fx.type !== "none" && EFFECTS[c.fx.type], !s.reason && source?.motion !== undefined && (source.motion > 0.65 ? "chọn đoạn nhiều chuyển động" : source.motion < 0.25 ? "chọn đoạn tĩnh" : ""), s.reason && (seen ? "AI: " : "Vì: ") + s.reason].filter(Boolean).join(" · ");
+      c.aiBase = structuredClone({ fileId: c.fileId, name: c.name, kind: c.kind, sourceIn: c.sourceIn, sourceOut: c.sourceOut, transition: c.transition, fx: c.fx, speed: c.speed, ...(c.ramp && { ramp: c.ramp }) });
       return c;
     });
     for (const c of [...clips]) if (c.fx?.type && c.fx.type !== "none" && !c.pinned) {
@@ -771,7 +792,7 @@ export function initAuto(api) {
     /* Cắt J và L: tiếng gốc tách ra lớp âm thanh, đổi sớm hoặc muộn hơn hình. Cảnh uốn tốc độ giữ tiếng dính với hình. */
     if (!track && split.some(x => x.kind)) for (const [i, x] of split.entries()) {
       const f = state.files.find(y => y.id === x.fileId), c = clips[i];
-      if (x.ramp || !c || c.kind !== "video" || c.fileId !== x.fileId) continue;
+      if (x.ramp || x.speed < 1 || !c || c.kind !== "video" || c.fileId !== x.fileId) continue;
       c.muted = true;
       clips.push({ id: api.uid(), fileId: f.id, name: f.name, trackId: a, start: x.start, duration: x.duration, sourceIn: x.sourceIn, sourceOut: x.sourceIn + x.duration, kind: "audio", split: true });
     }
