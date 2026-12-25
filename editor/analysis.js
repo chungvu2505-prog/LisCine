@@ -170,7 +170,8 @@ function fft(re, im) {
   }
 }
 const HOP = 256, WIN = 1024;
-export function onsetEnvelope(x) {
+/* low (nếu có) nhận riêng tiếng gõ trầm dưới 170 Hz: trống kick, bass. */
+export function onsetEnvelope(x, low = null) {
   const frames = Math.max(0, Math.floor((x.length - WIN) / HOP) + 1), env = new Float32Array(frames);
   const win = Float32Array.from({ length: WIN }, (_, i) => 0.5 - 0.5 * Math.cos(2 * Math.PI * i / WIN));
   let prev = null;
@@ -178,19 +179,20 @@ export function onsetEnvelope(x) {
     const re = new Float32Array(WIN), im = new Float32Array(WIN), mag = new Float32Array(WIN / 2);
     for (let i = 0; i < WIN; i++) re[i] = x[f * HOP + i] * win[i];
     fft(re, im);
-    let flux = 0;
-    for (let k = 1; k < WIN / 2; k++) { mag[k] = Math.log1p(20 * Math.hypot(re[k], im[k])); if (prev) flux += Math.max(0, mag[k] - prev[k]); }
+    let flux = 0, deep = 0;
+    for (let k = 1; k < WIN / 2; k++) { mag[k] = Math.log1p(20 * Math.hypot(re[k], im[k])); if (prev) { const d = Math.max(0, mag[k] - prev[k]); flux += d; if (k < 9) deep += d; } }
     env[f] = flux;
+    if (low) low[f] = deep;
     prev = mag;
   }
   return env;
 }
-export function detectBeat(x, sampleRate) {
+export function detectBeat(x, sampleRate, ready = null) {
   const none = { bpm: 0, phase: 0, confidence: 0 };
   let energy = 0;
   for (let i = 0; i < x.length; i += 16) energy += x[i] * x[i];
   if (x.length < sampleRate * 3 || energy / (x.length / 16) < 1e-7) return none;
-  const raw = onsetEnvelope(x), rate = sampleRate / HOP, n = raw.length, env = new Float32Array(n), span = Math.round(rate * 0.4);
+  const raw = ready || onsetEnvelope(x), rate = sampleRate / HOP, n = raw.length, env = new Float32Array(n), span = Math.round(rate * 0.4);
   let run = 0;
   const prefix = new Float64Array(n + 1);
   for (let i = 0; i < n; i++) prefix[i + 1] = run += raw[i];

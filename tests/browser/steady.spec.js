@@ -31,6 +31,7 @@ test("dựng tự động: chống rung và nhạc phim theo thể loại", asyn
   await expect(page.locator("#autoSteady")).toBeChecked();
   await page.locator("#autoFine").uncheck();
   await page.locator("#autoType").selectOption("film");
+  await page.locator("#autoMusic").selectOption("make");
   await page.locator("#autoSongPick").selectOption("film|ancient empire");
   await page.locator("#autoRun").click();
   await expect(toast(page)).toContainText("Đã dựng", { timeout: 90000 });

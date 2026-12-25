@@ -24,12 +24,13 @@ import { levelAt } from "./editor/level.js";
 import { duckAt } from "./editor/loudness.js";
 import { modeOf } from "./editor/modes.js";
 import { initModes, lastFormat } from "./editor/modebar.js";
+import { initLibrary } from "./editor/library.js";
 import { initVoice } from "./editor/voice.js";
 import { initReady } from "./editor/ready.js";
 import { LAYERS, LAYER_FX, PLACES, TONES, isAdjust, layerOf, layerGrade, placeOf, roomFor, stackOrder } from "./editor/layers.js";
 import { MOVES, EASES, makeMove, poseAt, keyNear, withKey, withoutKey, shiftKeys } from "./editor/motion.js";
 
-const VERSION = "v92", LABEL_W = 104, MIN_CLIP = 0.15, STALL_LIMIT = 5, clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const VERSION = "v93", LABEL_W = 104, MIN_CLIP = 0.15, STALL_LIMIT = 5, clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const TRACK_NAMES = { v1: "Hình ảnh chính", t1: "Chữ", c1: "Màu", e1: "Hiệu ứng", d1: "3D & VFX", s1: "Tiếng động", o1: "Giọng đọc", a1: "Âm thanh & Nhạc nền" };
 const newTrack = (id, name, kind) => ({ id, name, kind, locked: false, hidden: false, muted: false });
 const freshTracks = () => [newTrack("v1", TRACK_NAMES.v1, "video"), newTrack("t1", TRACK_NAMES.t1, "text"), newTrack("a1", TRACK_NAMES.a1, "audio"), newTrack("c1", TRACK_NAMES.c1, "color"), newTrack("e1", TRACK_NAMES.e1, "fx"), newTrack("d1", TRACK_NAMES.d1, "scene"), newTrack("s1", TRACK_NAMES.s1, "audio"), newTrack("o1", TRACK_NAMES.o1, "audio")];
@@ -110,7 +111,7 @@ async function writeProject() {
     for (const f of files) if (!saved.has(f.id)) { await storePut("assets", f.id, f.blob); saved.add(f.id); }
     await storePut("projects", "latest", {
       name: $("projectName").value || "Dự án chưa đặt tên", savedAt: Date.now(), step: state.step,
-      files: files.map(({ blob, url, thumbs, beat, ...meta }) => meta),
+      files: files.map(({ blob, url, thumbs, beat, ...meta }) => beat?.v && kindOf(meta.type) === "audio" && !meta.role ? { ...meta, beat } : meta),
       clips: state.clips.map(c => ({ ...c })), tracks: state.tracks.map(t => ({ ...t })), zoom: state.zoom, aspect: state.aspect, auto: state.auto, pre: state.pre, look: state.look, gone: state.gone, marks: state.marks, music: state.music, format: state.format, viral: state.viral, voice: state.voice
     });
     $("saveState").textContent = "Đã lưu tự động";
@@ -1128,7 +1129,8 @@ function refresh() {
   grade.render();
   if (!state.playing) setPlayhead(state.playhead);
 }
-function renderAll() { renderMedia(); refresh(); updateHistoryButtons(); auto.render(); }
+function renderAll() {
+  dropPlayers(); renderMedia(); refresh(); updateHistoryButtons(); auto.render(); }
 function renderEverything() { renderAll(); prep.render(); syncReference(); }
 function updateTimeLabels() {
   const end = contentEnd();
@@ -1194,6 +1196,11 @@ function setLevel(a, v) {
   g.gain.value = v;
 }
 const audioActive = (c, t) => t >= c.start && t < endOf(c) && !getTrack(c.trackId)?.muted && !getTrack(c.trackId)?.hidden;
+/* Bài đã bỏ khỏi dòng thời gian thì trả lại bộ nhớ, để Safari không giữ nhiều bài cùng lúc. */
+function dropPlayers() {
+  const live = new Set(state.clips.map(c => c.id));
+  for (const [id, a] of state.audioPlayers) if (!live.has(id)) { a.pause(); a.removeAttribute("src"); a.load(); a.remove(); state.audioPlayers.delete(id); }
+}
 function syncAudio(t) {
   const spoken = voice.spans(), depth = voice.depth();
   for (const c of state.clips) {
@@ -1639,7 +1646,7 @@ function goStep(n) {
 
 /* ---------- Các phân hệ ---------- */
 const api = { state, uid, kindOf, getUrl, getFile, getClip, getTrack, contentEnd, checkpoint, readFiles, stopPlayback, setAspect, recalcDuration, renderAll, renderMedia, refresh, setPlayhead, newTrack, fitZoom, isVisual, spanOf, endOf, thumbAt, markDirty, notify, job, goStep, paint, syncReference, preview, activeVisual, fmt, saveProject, newProject, isRaw, sampleFile, sfxFile, sfxTrack, sfxClip, sceneClips: () => auto.sceneClips(), auto: () => auto, openMusic, baseAt, closeDrawer, volumeWorks, addTrack, snap, restore, placeAdjust, steadyClips, setRamp, setSpeed, speedOut, mainTrack, addAdjust, showPane: name => showPane(name), saveLut: id => exporter.saveLut(id), openAi: () => openAi(), aiReady: () => aiOn() };
-const grade = initGrade(api), songs = initSongs(api), auto = initAuto(Object.assign(api, { grade, songs })), musicPanel = initMusicPanel(api), vfxPanel = initVfxPanel(api), prep = initPrep(api), voice = initVoice(Object.assign(api, { snap, laneFor, makeTrack, focusLayer, baseAt, addAccents: () => auto.addAccents() })), ready = initReady(Object.assign(api, { mix: (...a) => exporter.mix(...a), voice })), modes = initModes(Object.assign(api, { ready, presetExport: p => exporter.preset(p) }));
+const grade = initGrade(api), songs = initSongs(api), library = initLibrary(api), auto = initAuto(Object.assign(api, { grade, songs, library })), musicPanel = initMusicPanel(api), vfxPanel = initVfxPanel(api), prep = initPrep(api), voice = initVoice(Object.assign(api, { snap, laneFor, makeTrack, focusLayer, baseAt, addAccents: () => auto.addAccents() })), ready = initReady(Object.assign(api, { mix: (...a) => exporter.mix(...a), musicOff: () => exporter.musicOff(), voice })), modes = initModes(Object.assign(api, { ready, presetExport: p => exporter.preset(p) }));
 const exporter = initExport({ ...api, checkReady: host => ready.check(host), grade, prep, activeVisual: baseAt, topVisual: activeVisual, stackAt, endOf, keepExport: files => storePut("projects", "exports", files).catch(() => {}) });
 /* Bản vừa xuất được giữ lại trên máy, lỡ tải lại trang vẫn lưu được. */
 storeGet("projects", "exports").then(files => exporter.restore(files)).catch(() => {});
@@ -1649,6 +1656,7 @@ const paintAi = () => { $("aiOpen").classList.toggle("on", aiOn()); prep.render(
 $("aiDialog").addEventListener("close", paintAi);
 const on = (id, handler, type = "click") => $(id).addEventListener(type, handler);
 on("aiOpen", openAi);
+on("editorSong", () => openMusic());
 on("aiOn", e => setAiOn(e.target.checked), "change");
 on("aiKey", e => { setKey(e.target.value.trim()); if (e.target.value.trim()) { setAiOn(true); $("aiOn").checked = true; } }, "input");
 on("aiTest", async () => { if (!getKey()) { $("aiState").textContent = "Bạn chưa dán mã."; return; } $("aiState").textContent = "Đang thử…"; try { $("aiState").textContent = "✓ Kết nối được, dùng " + await testKey(getKey()); } catch (e) { $("aiState").textContent = "✗ " + e.message; } });

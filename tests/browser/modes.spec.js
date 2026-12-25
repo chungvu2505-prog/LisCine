@@ -42,6 +42,7 @@ test("clip ngắn: có câu mở, lời kết, tiếng điểm nhấn; kiểm tr
   await expect(page.locator("#viralIdeas .chip").first()).toBeVisible();
   await page.locator("#viralBrand").fill("Tiệm Đá");
   await page.locator("#viralBrand").press("Tab");
+  await page.locator("#autoMusic").selectOption("make");
   await run(page);
   await expect.poll(async () => (await saved(page))?.clips.filter(c => c.kind === "text").length).toBe(2);
   const p = await saved(page), texts = p.clips.filter(c => c.kind === "text").sort((a, b) => a.start - b.start), film = p.clips.filter(c => c.kind === "video" && c.trackId === "v1").sort((a, b) => a.start - b.start), end = Math.max(...film.map(c => c.start + c.duration));

@@ -27,15 +27,17 @@ export function initReady(api) {
     } finally { preview.view.bare = preview.view.quiet = false; state.playhead = was; }
   }
   async function facts(signal) {
-    const end = filmEnd(), first = api.sceneClips()[0], mode = modeOf(state.format) || MODES.short, mix = await api.mix(end, signal, true);
+    const end = filmEnd(), first = api.sceneClips()[0], mode = modeOf(state.format) || MODES.short, off = !!api.musicOff?.(), mix = await api.mix(end, signal, true);
     let level = -Infinity;
     if (mix) { const l = Array.from({ length: mix.numberOfChannels }, (_, i) => mix.getChannelData(i)); level = normalize(l, mix.sampleRate, { target: mode.lufs, peak: mode.peak }).after; }
+    /* Người dùng cố ý bỏ nhạc để gắn nhạc trend: không bắt lỗi thiếu tiếng, thiếu lớp âm thanh. */
+    if (off) level = mode.lufs;
     /* Hạt sáng: gộp các quãng để không đếm hai lần. */
     const spans = state.clips.filter(c => c.kind === "scene" && GLITTER.includes(c.scene?.fx) && !api.getTrack(c.trackId)?.hidden).map(c => [Math.max(0, c.start), Math.min(end, c.start + c.duration)]).sort((a, b) => a[0] - b[0]);
     let cover = 0, at = 0; for (const [a, b] of spans) { cover += Math.max(0, b - Math.max(a, at)); at = Math.max(at, b); }
     const kinds = new Set(state.clips.filter(c => c.kind === "audio" && !c.muted && !api.getTrack(c.trackId)?.muted && !api.getTrack(c.trackId)?.hidden).map(c => c.sfx ? "sfx" : c.vo ? "vo" : "music"));
     if (state.clips.some(c => c.kind === "video" && !c.muted && !api.getTrack(c.trackId)?.muted)) kinds.add("live");
-    return { light: await lightAt(0.02), fade: !!first && ((first.keys?.length && first.keys[0].t < 0.05 && first.keys[0].alpha < 0.5) || state.clips.some(c => c.kind === "fx" && c.fx?.type === "dip" && c.start < 0.1)), hook: texts().some(isHook), unsafe: state.format === "short" || state.aspect === "9:16" ? texts().filter(c => outside(preview.textBox(c))).length : 0, lufs: level, target: mode.lufs, silent: !Number.isFinite(level), tv: await canTv(), layers: kinds.size, overlay: end ? cover / end : 0, cta: texts().some(c => isCta(c, end)), loop: !!wish().loop, theme: theme() };
+    return { light: await lightAt(0.02), fade: !!first && ((first.keys?.length && first.keys[0].t < 0.05 && first.keys[0].alpha < 0.5) || state.clips.some(c => c.kind === "fx" && c.fx?.type === "dip" && c.start < 0.1)), hook: texts().some(isHook), unsafe: state.format === "short" || state.aspect === "9:16" ? texts().filter(c => outside(preview.textBox(c))).length : 0, lufs: level, target: mode.lufs, silent: !Number.isFinite(level), tv: await canTv(), layers: off ? 2 : kinds.size, off, overlay: end ? cover / end : 0, cta: texts().some(c => isCta(c, end)), loop: !!wish().loop, theme: theme() };
   }
   const addText = (role, text, start, duration) => {
     const lane = api.laneFor("text", start, duration), c = { id: api.uid(), fileId: null, name: "Chữ", kind: "text", trackId: lane, start, duration, sourceIn: 0, sourceOut: duration, auto: true, ...textStyle(state.auto?.type || "marketing", role, text), role };
@@ -89,7 +91,7 @@ export function initReady(api) {
     const can = r.list.filter(x => x.fix && x.id !== "theme");
     host.innerHTML = `<section class="ready" data-score="${r.score}"><div class="ready-head"><b class="mono">${r.score}</b><span>${r.score >= 90 ? "Sẵn sàng đăng" : r.score >= 70 ? "Gần xong" : "Nên sửa trước khi đăng"}</span>${can.length > 1 ? '<button type="button" class="go" id="readyAll">Sửa hết</button>' : ""}</div>
       ${r.list.length ? `<ul>${r.list.map(x => `<li class="${x.level}"><span>${esc(x.text)}</span>${x.fix ? `<button type="button" class="btn" data-fix="${x.id}">${esc(x.fix)}</button>` : ""}</li>`).join("")}</ul>` : ""}
-      <p class="hint">${data.light === null ? "Chưa đọc được khung đầu nên chưa chấm độ sáng. " : ""}${data.silent ? "" : `Âm lượng sẽ xuất ở ${data.lufs.toFixed(1).replace(".", ",")} LUFS. `}${data.theme ? "" : "Chưa so được chủ đề vì chưa bật Gemini."}</p></section>`;
+      <p class="hint">${data.light === null ? "Chưa đọc được khung đầu nên chưa chấm độ sáng. " : ""}${data.off ? "Bản này xuất không có nhạc nền. " : data.silent ? "" : `Âm lượng sẽ xuất ở ${data.lufs.toFixed(1).replace(".", ",")} LUFS. `}${data.theme ? "" : "Chưa so được chủ đề vì chưa bật Gemini."}</p></section>`;
     const go = async ids => {
       const before = api.snap(); let said = "";
       for (const id of ids) try { await FIX[id](); } catch (e) { said = e.message; }

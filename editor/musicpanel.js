@@ -1,7 +1,8 @@
 /* Bảng Nhạc: chỉnh nguồn, kiểu nhạc, âm lượng, cách khớp hình; chưa có gì đổi cho tới khi bấm Áp dụng. */
-import { $, esc, applyBar, tile, toast, pickFiles, slider, optionList } from "./ui.js";
+import { $, esc, applyBar, tile, toast, slider, optionList } from "./ui.js";
 import { CONTROLS } from "./compose.js";
-import { beatOf } from "./media.js";
+import { BEAT_V } from "./media.js";
+import { timeAt } from "./beats.js";
 import { GENRES } from "./genres.js";
 import { styleName, SCORES } from "./score.js";
 import { TURNS, musicPoints, onBeat } from "./musicmap.js";
@@ -23,16 +24,17 @@ export function initMusicPanel(api) {
   }
   async function read(c) {
     const f = api.getFile(c?.fileId);
-    if (!f || f.beat || busy.has(f.id)) return;
+    if (!f || f.beat?.v === BEAT_V || busy.has(f.id)) return;
     busy.add(f.id);
-    try { f.beat = await beatOf(f.blob); } catch { f.beat = { bpm: 0, phase: 0, confidence: 0 }; }
+    /* Đổi sang bài khác trước khi tới lượt thì khỏi giải mã bài cũ. */
+    await api.library.hear(f, () => wish?.fileId === f.id || state.clips.some(x => x.fileId === f.id));
     busy.delete(f.id);
     if (!state.playing && !test) api.refresh();
   }
   function graph(c, map, p) {
     const W = 280, H = 54, n = map.loud.length, first = Math.max(0, Math.floor((c.sourceIn - map.phase) / map.period)), last = Math.min(n, Math.ceil((c.sourceIn + c.duration - map.phase) / map.period)), X = t => (t - c.start) / c.duration * W;
     let bars = "";
-    for (let k = first; k < last; k++) { const x = (map.phase + k * map.period - c.sourceIn) / c.duration * W, h = 5 + map.loud[k] * (H - 12); bars += `<rect x="${x.toFixed(1)}" y="${(H - h).toFixed(1)}" width="${Math.max(0.8, map.period / c.duration * W - 0.6).toFixed(1)}" height="${h.toFixed(1)}"/>`; }
+    for (let k = first; k < last; k++) { const x = (timeAt(map, k) - c.sourceIn) / c.duration * W, h = 5 + map.loud[k] * (H - 12); bars += `<rect x="${x.toFixed(1)}" y="${(H - h).toFixed(1)}" width="${Math.max(0.8, map.period / c.duration * W - 0.6).toFixed(1)}" height="${h.toFixed(1)}"/>`; }
     return `<svg class="music-map" viewBox="0 0 ${W} ${H}" role="img" aria-label="Độ to của nhạc, điểm nên cắt và điểm nên chuyển">${bars}${p.cuts.map(t => `<line class="c" x1="${X(t).toFixed(1)}" x2="${X(t).toFixed(1)}" y1="${H - 9}" y2="${H}"/>`).join("")}${p.turns.map(x => `<line class="t" x1="${X(x.t).toFixed(1)}" x2="${X(x.t).toFixed(1)}" y1="0" y2="${H}"/>`).join("")}</svg>`;
   }
   function analysis(c) {
@@ -49,8 +51,8 @@ export function initMusicPanel(api) {
   function begin(c, file, from) {
     const w = { ...CONTROLS, ...api.songs.conf() }, made = from === "make" && file?.song, film = api.sceneClips().find(x => x.kind === "video"), level = c || {};
     /* Phim chưa có nhạc thì mở sẵn các tùy chỉnh, để thấy ngay có thể chỉnh gì. */
-    const own = ownSongs().at(-1), src = from !== "none" ? from : own ? "mine" : "make";
-    return { src, fileId: from === "mine" ? c.fileId : from === "none" ? own?.id || "" : "", genre: made?.genre || w.genre || "", style: made?.style || w.style || "", space: w.space, tight: w.tight, arc: w.arc, pace: "", fresh: false, from: null, volume: level.volume ?? 1, fadeIn: level.fadeIn || 0, fadeOut: level.fadeOut || 0, original: from === "none" || !film || film.muted ? "off" : film.volume < 0.5 ? "low" : "keep", fit: from === "none", turn: false, rebuild: false };
+    const own = ownSongs().at(-1), src = from !== "none" ? from : "mine";
+    return { src, fileId: from === "mine" ? c.fileId : from === "none" ? own?.id || "" : "", genre: made?.genre || w.genre || "", style: made?.style || w.style || "", space: w.space, tight: w.tight, arc: w.arc, pace: "", fresh: false, from: null, volume: level.volume ?? 1, fadeIn: level.fadeIn || 0, fadeOut: level.fadeOut ?? (src === "make" ? 0 : 0.5), original: from === "none" || !film || film.muted ? "off" : film.volume < 0.5 ? "low" : "keep", fit: from === "none", turn: false, rebuild: false };
   }
   const GEN = ["genre", "style", "space", "tight", "arc", "pace"];
   let test = null;
@@ -63,8 +65,8 @@ export function initMusicPanel(api) {
     const redraw = () => { const at = body.scrollTop; render(body, track, chosen); body.scrollTop = at; }, set = (patch, draw = true) => { Object.assign(w, patch); if (draw) redraw(); };
     const way = (id, k, icon, short, full) => tile(id, icon, short, full, ` aria-pressed="${w.src === k}"`), check = (id, k, text, off = false) => `<label class="check"><input type="checkbox" id="${id}"${w[k] && !off ? " checked" : ""}${off ? " disabled" : ""}><span>${text}</span></label>`;
     body.innerHTML = `<h4>Tùy chỉnh nhạc</h4><p class="hint">${file ? "Đang dùng: " + esc(file.name) : split ? "Phim đang dùng tiếng gốc của video, chưa có nhạc nền." : "Chưa có nhạc nền."}</p>
-      <p class="label">Nguồn nhạc</p><div class="tiles">${way("srcMine", "mine", "note", "Nhạc của tôi", "Dùng file nhạc của bạn")}${way("srcMake", "make", "spark", "AI tạo", "AI viết nhạc không bản quyền")}${way("srcSample", "sample", "film", "Tiếng mẫu", "Dùng tiếng của video mẫu")}${way("srcNone", "none", "muteOn", "Không nhạc", "Bỏ nhạc, giữ tiếng gốc")}</div>
-      ${w.src === "mine" ? `<div class="songs">${list.map(f => `<button type="button" class="chip" data-song="${f.id}" aria-pressed="${f.id === w.fileId}">${esc(f.name)}</button>`).join("")}<button type="button" class="chip" id="songAdd">＋ Thêm bài của tôi</button></div>${picked ? '<button type="button" class="btn wide" id="songTest">▶ Nghe thử bài này</button>' : ""}` : ""}
+      <p class="label">Nguồn nhạc</p><div class="tiles">${way("srcMine", "mine", "note", "Nhạc của tôi", "Dùng file nhạc của bạn")}${way("srcSample", "sample", "film", "Tiếng mẫu", "Dùng tiếng của video mẫu")}${way("srcNone", "none", "muteOn", "Không nhạc", "Bỏ nhạc, giữ tiếng gốc")}${way("srcMake", "make", "spark", "Synth thử", "Tự tạo nhạc bằng code: Thử nghiệm - Synth")}</div>
+      ${w.src === "mine" ? `<div id="songLib" class="library"></div>${picked ? '<button type="button" class="btn wide" id="songTest">▶ Nghe thử bài này</button>' : ""}` : ""}
       ${w.src === "make" ? `<label class="field"><span>Kiểu nhạc</span><select id="songStyle"><option value="">Tự chọn hợp loại video</option>${Object.values(GENRES).map(g => `<optgroup label="${esc(g.name)}">${g.styles.map(k => `<option value="${g.id}|${esc(k)}"${value === `${g.id}|${k}` ? " selected" : ""}>${SCORES[k] ? "♪ " : ""}${esc(styleName(k))}</option>`).join("")}</optgroup>`).join("")}</select></label>
       <div class="two"><label class="field"><span>Nhịp nhạc</span><select id="songPace">${optionList({ "": "Tự chọn", slow: "Chậm", mid: "Vừa", fast: "Nhanh" }, w.pace)}</select></label><label class="field"><span>Cảm xúc đi lên</span><select id="songArc">${optionList({ flat: "Đều", build: "Dâng dần", climax: "Bùng nổ cuối" }, w.arc)}</select></label></div>
       <div id="songSpace"></div><div id="songTight"></div>${from === "make" ? check("songFresh", "fresh", "Viết bài khác, bài này chưa hay") : ""}<button type="button" class="btn wide" id="songTaste">♪ Nghe thử ba bản trước khi chọn</button>` : ""}
@@ -73,13 +75,12 @@ export function initMusicPanel(api) {
       ${picked && w.src !== "none" && picked.duration > length + 0.5 && w.src !== "make" ? '<div id="songFrom"></div>' : ""}
       <div id="songInfo">${c && w.src === from && (from !== "mine" || w.fileId === c.fileId) ? analysis(c) : w.src === "none" ? "" : '<p class="hint">Bấm Áp dụng để máy đặt nhạc rồi chỉ ra khung nên cắt, nên chuyển.</p>'}</div>`;
     const on = (id, type, fn) => $(id)?.addEventListener(type, fn), bar = (id, o) => { if ($(id)) $(id).replaceWith(slider({ id, ...o }).el); };
-    const add = () => pickFiles("audio/*,.mp3,.m4a,.wav,.aac,.flac", false, async l => { const [f] = await api.readFiles(l); if (!f) return; if (api.kindOf(f.type) !== "audio") { toast("Hãy chọn một file nhạc."); return; } set({ src: "mine", fileId: f.id, from: null }, false); api.refresh(); });
-    on("srcMine", "click", () => { hush(); if (!list.length) add(); set({ src: "mine", fileId: w.fileId || (from === "mine" ? c.fileId : list.at(-1)?.id || ""), from: null }); });
+    const add = () => { if (!$("songLib")) set({ src: "mine" }); api.library.bring("panel"); };
+    if ($("songLib")) api.library.mount($("songLib"), "panel", () => api.getFile(w.fileId), f => { hush(); set({ src: "mine", fileId: f.id, from: null, fadeOut: w.fadeOut || 0.5 }, false); api.refresh(); });
+    on("srcMine", "click", () => { hush(); set({ src: "mine", fileId: w.fileId || (from === "mine" ? c.fileId : list.at(-1)?.id || ""), from: null }); if (!list.length && !api.library.count()) api.library.bring("panel"); });
     on("srcMake", "click", () => { hush(); set({ src: "make" }); });
     on("srcSample", "click", () => { if (!api.sampleFile()) { toast("Chưa có video mẫu. Thêm ở cột Tư liệu trước."); return; } hush(); set({ src: "sample", from: null }); });
     on("srcNone", "click", () => { hush(); set({ src: "none", original: "keep" }); });
-    on("songAdd", "click", add);
-    for (const b of body.querySelectorAll("[data-song]")) b.addEventListener("click", () => { hush(); set({ fileId: b.dataset.song, from: null }); });
     on("songTest", "click", e => { if (test) { hush(); e.target.textContent = "▶ Nghe thử bài này"; return; } api.stopPlayback(); test = new Audio(api.getUrl(picked)); test.currentTime = w.from ?? (picked.id === c?.fileId ? c.sourceIn : 0); test.play().catch(() => toast("Chạm lần nữa để nghe.")); e.target.textContent = "Ⅱ Dừng nghe"; });
     on("songStyle", "change", e => { const [genre = "", style = ""] = e.target.value.split("|"); set({ genre, style }, false); });
     on("songPace", "change", e => set({ pace: e.target.value }, false));
@@ -94,7 +95,7 @@ export function initMusicPanel(api) {
     bar("songIn", { label: "Vào êm", min: 0, max: 5, step: 0.1, unit: "s", base: 0, value: w.fadeIn, onInput: v => { w.fadeIn = v; } });
     bar("songOut", { label: "Ra êm", min: 0, max: 5, step: 0.1, unit: "s", base: 0, value: w.fadeOut, onInput: v => { w.fadeOut = v; } });
     if ($("songFrom")) {
-      const best = picked.beat?.map ? Math.max(0, Math.min(picked.duration - length, picked.beat.map.phase + songStart(picked.beat.map, length) * picked.beat.map.period)) : null;
+      const best = picked.beat?.map ? Math.max(0, Math.min(picked.duration - length, timeAt(picked.beat.map, songStart(picked.beat.map, length)))) : null;
       bar("songFrom", { label: "Lấy từ giây", min: 0, max: Math.floor((picked.duration - length) * 10) / 10, step: 0.1, unit: "s", base: best ?? 0, value: w.from ?? (picked.id === c?.fileId ? c.sourceIn : best ?? 0), onInput: v => { w.from = v; if (test) test.currentTime = v; } });
     }
     for (const b of body.querySelectorAll("[data-to]")) b.addEventListener("click", () => { api.stopPlayback(); api.setPlayhead(Number(b.dataset.to)); });
@@ -105,13 +106,19 @@ export function initMusicPanel(api) {
       if (await api.auto().applyMusic({ ...w, change })) { wish = null; api.refresh(); api.closeDrawer(); const now = music()[0]; if (now) read(now); }
     } }));
     if (c) read(c);
-    else if (picked && !picked.beat) read({ fileId: picked.id });
+    if (picked && picked.beat?.v !== BEAT_V && w.src === "mine") read({ fileId: picked.id });
   }
   /* Vạch trên thanh nhạc ở dòng thời gian: vạch ngắn nên cắt, vạch dài nên chuyển. */
   function marks(c, px) {
-    const p = points(c);
+    const f = api.getFile(c.fileId), p = points(c);
+    /* Nhạc thật vừa đặt lên mà chưa đo nhịp thì đo ở nền, xong tự hiện vạch. */
+    if (f && !f.role && f.beat?.v !== BEAT_V) setTimeout(() => read(c), 60);
     if (!p) return "";
-    return `<span class="song-marks">${p.cuts.map(t => `<i style="left:${((t - c.start) * px).toFixed(1)}px"></i>`).join("")}${p.turns.map(x => `<b style="left:${((x.t - c.start) * px).toFixed(1)}px" title="${TURNS[x.kind][0]}"></b>`).join("")}</span>`;
+    /* Vạch trắng là từng phách, vạch cao là đầu ô nhịp hoặc tiếng gõ mạnh. Thu nhỏ quá thì chỉ còn đầu ô nhịp. */
+    const map = f.beat.map, every = map.period * px >= 5 ? 1 : map.period * px >= 1.6 ? 4 : 16, ticks = [];
+    for (let k = 0; k < map.loud.length; k++) { const t = timeAt(map, k) - c.sourceIn, bar = ((k - map.bar) % 4 + 4) % 4 === 0; if (t < 0 || t > c.duration || ((k - map.bar) % every + every) % every) continue; ticks.push(`<em${bar || map.accent[k] > 0.7 ? ' class="s"' : ""} style="left:${(t * px).toFixed(1)}px"></em>`); }
+    const top = map.peak >= 0 ? timeAt(map, map.peak) - c.sourceIn : -1;
+    return `<span class="song-marks" data-beats="${ticks.length}">${ticks.join("")}${top > 0 && top < c.duration ? `<u style="left:${(top * px).toFixed(1)}px" title="Cao trào của bài">▲ Cao trào</u>` : ""}${p.cuts.map(t => `<i style="left:${((t - c.start) * px).toFixed(1)}px"></i>`).join("")}${p.turns.map(x => `<b style="left:${((x.t - c.start) * px).toFixed(1)}px" title="${TURNS[x.kind][0]}"></b>`).join("")}</span>`;
   }
   return { render, marks, read, music };
 }
