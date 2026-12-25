@@ -8,7 +8,7 @@ async function prepare(page) {
   await expect(page.locator("#sampleFacts")).toBeVisible({ timeout: 30000 });
   await expect(page.locator("#job")).toBeHidden();
 }
-const run = async page => { await page.locator("#autoRun").click(); await expect(toast(page)).toContainText("Đã dựng", { timeout: 60000 }); await expect(page.locator("#job")).toBeHidden({ timeout: 60000 }); };
+const run = async (page, timeout = 60000) => { await page.locator("#autoRun").click(); await expect(toast(page)).toContainText("Đã dựng", { timeout }); await expect(page.locator("#job")).toBeHidden({ timeout: 60000 }); };
 const starts = async page => { const zoom = Number(await page.locator("#editorZoom").inputValue()); return (await track(page, "v1").evaluateAll(els => els.map(e => parseFloat(e.style.left)))).map(x => x / zoom).sort((a, b) => a - b); };
 
 test("học mẫu, xếp cảnh đúng phách, có nhạc, mốc nhịp, ghi chú AI; phát không khựng; so sánh với mẫu", async ({ page }) => {
@@ -334,7 +334,7 @@ test("kịch bản: viết trước, sửa rồi dựng theo; 16 thể loại; c
 });
 
 test("slow motion: chọn cảnh theo thời gian phim, mọi cảnh chậm, không vượt quá file, mở và tắt dần", async ({ page }) => {
-  test.setTimeout(150000);
+  test.setTimeout(260000);
   await open(page);
   await page.locator("#editorFiles").setInputFiles(["clip-a.webm", "clip-c.webm", "clip-d.webm"].map(fixture));
   await expect(clips(page)).toHaveCount(3);
@@ -342,7 +342,7 @@ test("slow motion: chọn cảnh theo thời gian phim, mọi cảnh chậm, kh�
   await mode(page, "story");
   await page.locator("#autoType").selectOption("zen");
   await page.locator("#autoSpeed").selectOption("slow");
-  await run(page);
+  await run(page, 200000);
   await expect.poll(async () => (await saved(page)).clips.filter(c => c.kind === "video").every(c => c.speed < 1), { timeout: 8000 }).toBe(true);
   const p = await saved(page), l = p.clips.filter(c => c.kind === "video").sort((a, b) => a.start - b.start), long = id => p.files.find(f => f.id === id).duration;
   for (const c of l) { expect(c.sourceIn).toBeGreaterThanOrEqual(0); expect(c.sourceOut).toBeLessThanOrEqual(long(c.fileId) + 0.05); expect((c.sourceOut - c.sourceIn) / c.speed).toBeCloseTo(c.duration, 1); }

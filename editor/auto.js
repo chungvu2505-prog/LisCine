@@ -279,7 +279,9 @@ export function initAuto(api) {
     say("Đang tìm cảnh có bàn tay cầm món đồ…");
     const finder = await handFinder();
     if (!finder) return;
-    for (const [i, f] of list.entries()) try { f.holds = await findHands(api.getUrl(f), finder, signal, p => bar((i + p) / list.length)); } catch (e) { if (e instanceof Cancelled || signal.aborted) throw e; }
+    /* Máy yếu thì tìm tối đa 90 giây; clip chưa kịp xem để lần dựng sau. */
+    const stop = performance.now() + 90000;
+    for (const [i, f] of list.entries()) if (performance.now() < stop) try { f.holds = await findHands(api.getUrl(f), finder, signal, p => bar((i + p) / list.length)); } catch (e) { if (e instanceof Cancelled || signal.aborted) throw e; }
   }
   async function askAi(learned, scenes, files, slotCount, bpm, signal, options) {
     const pre = state.pre, idea = pre ? [{ marketing: "video quảng cáo", mv: "MV ca nhạc", film: "phim ngắn" }[pre.type], pre.brief].filter(Boolean).join(": ") : "", note = [$("autoNote").value.trim(), idea, options.lines.length ? "Chữ người dùng sẽ hiện: " + options.lines.join(" / ") : ""].filter(Boolean).join(". ").slice(0, 700);
