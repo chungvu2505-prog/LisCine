@@ -14,7 +14,18 @@ export function initReady(api) {
   const theme = () => themeCheck($("projectName").value, state.files.filter(f => api.isRaw(f)).flatMap(f => [...(f.labels || []), ...(f.ai?.see || [])]));
   function light() { const c = Object.assign(document.createElement("canvas"), { width: 32, height: 32 }), x = c.getContext("2d", { willReadFrequently: true }); x.drawImage(preview.canvas, 0, 0, 32, 32); const d = x.getImageData(0, 0, 32, 32).data; let s = 0; for (let i = 0; i < d.length; i += 4) s += 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]; return s / 1024; }
   /* Đo độ sáng một khung không có chữ. */
-  async function lightAt(t) { const c = api.baseAt(t); if (!c) return 0; await preview.settle(c, t); preview.view.bare = true; preview.view.quiet = true; try { preview.draw(c, t, true); return light(); } finally { preview.view.bare = preview.view.quiet = false; } }
+  async function lightAt(t) {
+    const c = api.baseAt(t), was = state.playhead;
+    if (!c) return null;
+    /* Đưa vạch phát về đúng chỗ đang đo, để khung xem không kéo video đi nơi khác giữa chừng. */
+    state.playhead = t;
+    try {
+      try { await preview.settle(c, t, 20000); } catch { return null; }
+      preview.view.bare = preview.view.quiet = true;
+      preview.draw(c, t, true);
+      return light();
+    } finally { preview.view.bare = preview.view.quiet = false; state.playhead = was; }
+  }
   async function facts(signal) {
     const end = filmEnd(), first = api.sceneClips()[0], mode = modeOf(state.format) || MODES.short, mix = await api.mix(end, signal, true);
     let level = -Infinity;
@@ -45,7 +56,7 @@ export function initReady(api) {
   /* Cảnh sáng, đẹp nhất trong phim được đổi chỗ lên đầu; các cảnh vẫn nối liền nhau. */
   async function brightFirst() {
     const list = api.sceneClips(); let best = null;
-    for (const c of list) { const v = await lightAt(c.start + Math.min(0.15, c.duration / 3)); const s = (v < 60 ? 0 : 1) - Math.abs(v - 120) / 255; if (!best || s > best.s) best = { c, s, v }; }
+    for (const c of list) { const v = await lightAt(c.start + Math.min(0.15, c.duration / 3)); if (v === null) continue; const s = (v < 60 ? 0 : 1) - Math.abs(v - 120) / 255; if (!best || s > best.s) best = { c, s, v }; }
     if (!best || best.v < 45 || best.c === list[0]) return false;
     const order = [best.c, ...list.filter(c => c !== best.c)]; let t = 0;
     for (const c of order) { c.start = t; t += c.duration; }
@@ -68,7 +79,7 @@ export function initReady(api) {
     let data = null;
     host.innerHTML = '<section class="ready"><p class="hint">Đang kiểm tra clip…</p></section>';
     const at = state.playhead, abort = new AbortController();
-    try { data = await facts(abort.signal); } catch (e) { host.innerHTML = `<section class="ready"><p class="notice-inline">Chưa kiểm tra được: ${esc(e.message)}</p></section>`; return null; }
+    try { data = await facts(abort.signal); } catch (e) { host.innerHTML = `<section class="ready"><p class="notice-inline">Chưa kiểm tra được: ${esc(e.message)}</p><button type="button" class="btn" id="readyAgain">Kiểm tra lại</button></section>`; $("readyAgain").addEventListener("click", () => check(host)); return null; }
     api.setPlayhead(at);
     last = auditViralReadiness(data);
     paint(host, last, data);
@@ -78,7 +89,7 @@ export function initReady(api) {
     const can = r.list.filter(x => x.fix && x.id !== "theme");
     host.innerHTML = `<section class="ready" data-score="${r.score}"><div class="ready-head"><b class="mono">${r.score}</b><span>${r.score >= 90 ? "Sẵn sàng đăng" : r.score >= 70 ? "Gần xong" : "Nên sửa trước khi đăng"}</span>${can.length > 1 ? '<button type="button" class="go" id="readyAll">Sửa hết</button>' : ""}</div>
       ${r.list.length ? `<ul>${r.list.map(x => `<li class="${x.level}"><span>${esc(x.text)}</span>${x.fix ? `<button type="button" class="btn" data-fix="${x.id}">${esc(x.fix)}</button>` : ""}</li>`).join("")}</ul>` : ""}
-      <p class="hint">${data.silent ? "" : `Âm lượng sẽ xuất ở ${data.lufs.toFixed(1).replace(".", ",")} LUFS. `}${data.theme ? "" : "Chưa so được chủ đề vì chưa bật Gemini."}</p></section>`;
+      <p class="hint">${data.light === null ? "Chưa đọc được khung đầu nên chưa chấm độ sáng. " : ""}${data.silent ? "" : `Âm lượng sẽ xuất ở ${data.lufs.toFixed(1).replace(".", ",")} LUFS. `}${data.theme ? "" : "Chưa so được chủ đề vì chưa bật Gemini."}</p></section>`;
     const go = async ids => {
       const before = api.snap(); let said = "";
       for (const id of ids) try { await FIX[id](); } catch (e) { said = e.message; }

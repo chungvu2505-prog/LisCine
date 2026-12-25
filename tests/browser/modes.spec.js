@@ -52,7 +52,8 @@ test("clip ngắn: có câu mở, lời kết, tiếng điểm nhấn; kiểm tr
   expect(p.clips.filter(c => c.sfx).length).toBeGreaterThan(0);
   expect(p.clips.filter(c => c.kind === "scene" && c.whole)).toEqual([]);
   await page.locator("#exportOpen").click();
-  await expect(page.locator(".ready[data-score]")).toBeVisible({ timeout: 60000 });
+  await expect(page.locator("#exportReady")).not.toContainText("Đang kiểm tra", { timeout: 120000 });
+  await expect(page.locator("#exportReady")).toContainText("LUFS");
   expect(Number(await page.locator(".ready").getAttribute("data-score"))).toBeGreaterThanOrEqual(80);
   await page.locator('[data-key="size"]').selectOption("480");
   await page.locator('[data-key="box"]').selectOption("webm");

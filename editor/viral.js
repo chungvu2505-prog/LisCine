@@ -76,7 +76,7 @@ export function captionChunks(text, spans) {
 export function auditViralReadiness(f) {
   const list = [], add = (id, level, text, fix = "") => list.push({ id, level, text, fix });
   if (f.fade) add("fade", "red", "Clip mở từ màn hình đen", "Vào thẳng hình sáng");
-  else if (f.light < DARK) add("dark", "red", `Khung đầu tối (độ sáng ${Math.round(f.light)}/255)`, "Đưa cảnh sáng đẹp lên đầu");
+  else if (f.light !== null && f.light < DARK) add("dark", "red", `Khung đầu tối (độ sáng ${Math.round(f.light)}/255)`, "Đưa cảnh sáng đẹp lên đầu");
   if (!f.hook) add("hook", "red", "Hai giây đầu chưa có chữ mở", "Thêm câu mở");
   if (f.unsafe) add("safe", "red", `${f.unsafe} dòng chữ nằm ngoài vùng an toàn`, "Đưa chữ vào vùng an toàn");
   if (f.silent) add("silent", "red", "Clip chưa có tiếng");
