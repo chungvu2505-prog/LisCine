@@ -97,7 +97,7 @@ export function initSongs(api) {
   }
   const entry = ({ song, blob }) => ({ id: api.uid(), name: `Nhạc ${styleName(song.style)} ${Math.round(song.bpm)} BPM.wav`, type: "audio/wav", size: blob.size, blob, url: null, duration: song.total, role: "made", song: { genre: song.genre, style: song.style, bpm: song.bpm } });
   function use(take) {
-    const film = filmEnd(), track = state.tracks.find(t => t.id === "a1") || state.tracks.find(t => t.kind === "audio"), old = state.clips.filter(c => c.kind === "audio" && !c.sfx), own = old.filter(c => { const f = api.getFile(c.fileId); return f && !f.role; });
+    const film = filmEnd(), track = state.tracks.find(t => t.id === "a1") || state.tracks.find(t => t.kind === "audio"), old = state.clips.filter(c => c.kind === "audio" && !c.sfx && !c.vo), own = old.filter(c => { const f = api.getFile(c.fileId); return f && !f.role; });
     if (track.locked) { toast("Lớp nhạc đang khóa. Mở khóa rồi thử lại."); return; }
     if (own.length && !confirm(`Thay nhạc “${own[0].name}” đang có trên dòng thời gian?`)) return;
     quiet();

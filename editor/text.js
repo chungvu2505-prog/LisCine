@@ -12,6 +12,7 @@ const KIT = {
 };
 export const ROLES = ["hook", "info", "cta"];
 export function textStyle(type, role, text) {
+  if (role === "lower") return { font: "modern", size: 5.2, look: "box", anim: "slide", position: "lower", color: "#ffffff", text };
   const { upper, ...s } = (KIT[type] || KIT.film)[role] || KIT[type].info, long = text.length > 34;
   return { color: "#ffffff", ...s, size: long ? Math.min(s.size, 7) : s.size, text: upper && !long ? text.toLocaleUpperCase("vi") : text };
 }

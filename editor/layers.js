@@ -3,19 +3,19 @@ import { EFFECTS } from "./plan.js";
 import { newGrade, suggested, zeroWheels } from "./color.js";
 
 export const isAdjust = c => ["color", "fx", "scene"].includes(c.kind);
-export const LAYERS = { text: ["Chữ", "text"], color: ["Màu", "palette"], fx: ["Hiệu ứng", "wand"], scene: ["3D & VFX", "cube"], video: ["Hình", "film"], over: ["Hình phủ", "film"], music: ["Nhạc", "note"], sfx: ["Tiếng động", "sound"] };
+export const LAYERS = { text: ["Chữ", "text"], color: ["Màu", "palette"], fx: ["Hiệu ứng", "wand"], scene: ["3D & VFX", "cube"], video: ["Hình", "film"], over: ["Hình phủ", "film"], music: ["Nhạc", "note"], voice: ["Giọng đọc", "mic"], sfx: ["Tiếng động", "sound"] };
 const RANK = { text: 0, color: 1, fx: 2, scene: 3, video: 4, audio: 5 };
 /* Loại lớp theo cách người dùng nhìn: hình chính khác hình phủ, nhạc khác tiếng động. */
-export const layerOf = (track, tracks) => track.kind === "audio" ? track.id === "s1" ? "sfx" : "music" : track.kind === "video" ? track === tracks.find(t => t.kind === "video") ? "video" : "over" : track.kind;
+export const layerOf = (track, tracks) => track.kind === "audio" ? track.id === "s1" ? "sfx" : track.id === "o1" ? "voice" : "music" : track.kind === "video" ? track === tracks.find(t => t.kind === "video") ? "video" : "over" : track.kind;
 /* Thứ tự từ trên xuống. Trong cùng một loại, lớp thêm sau nằm trên. */
 export function stackOrder(tracks) {
   const at = t => tracks.indexOf(t);
-  return [...tracks].sort((a, b) => RANK[a.kind] - RANK[b.kind] || (a.kind === "audio" ? (a.id === "s1") - (b.id === "s1") || at(a) - at(b) : at(b) - at(a)));
+  return [...tracks].sort((a, b) => RANK[a.kind] - RANK[b.kind] || (a.kind === "audio" ? (a.id === "s1") - (b.id === "s1") || (b.id === "o1") - (a.id === "o1") || at(a) - at(b) : at(b) - at(a)));
 }
 /* Lớp cùng loại đầu tiên còn trống trong khoảng thời gian cần đặt. */
 export function roomFor(tracks, clips, kind, start, duration) {
   const end = start + duration;
-  return tracks.find(t => t.kind === kind && !t.locked && t.id !== "s1" && clips.every(c => c.trackId !== t.id || c.start >= end - 1e-3 || c.start + c.duration <= start + 1e-3)) || null;
+  return tracks.find(t => t.kind === kind && !t.locked && !["s1", "o1"].includes(t.id) && clips.every(c => c.trackId !== t.id || c.start >= end - 1e-3 || c.start + c.duration <= start + 1e-3)) || null;
 }
 
 const { none, ...basic } = EFFECTS;
