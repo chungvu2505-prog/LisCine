@@ -26,6 +26,10 @@ Mở ứng dụng: https://chungvu2505-prog.github.io/LisCine/
 - Chấm điểm trước khi đăng, lỗi nào sửa được thì có nút sửa ngay.
 - Cách làm và giới hạn: [docs/che-do-dung-va-giong-doc.md](docs/che-do-dung-va-giong-doc.md).
 
+## Miên Studio
+
+Trang riêng cho tiệm Miên Gems: mỗi ngày một câu chuyện, năm cảnh cần quay, app dựng thành clip dọc. Mở https://chungvu2505-prog.github.io/LisCine/mien/. Chi tiết: [docs/mien-studio.md](docs/mien-studio.md).
+
 ## Kho nhạc thật và bắt nhịp (v93)
 
 - Thả MP3, M4A, WAV vào Kho nhạc, chia bốn mood; dự án nào cũng dùng lại được.
