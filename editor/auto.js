@@ -352,7 +352,7 @@ export function initAuto(api) {
     const hand = $("autoHand").checked && handShare(files) > 0.35;
     /* Slow motion: mọi bước chọn cảnh làm trên thời gian phim, xong mới đổi về giây của file. */
     const wantSlow = parts.speed ? $("autoSpeed").value : "", slowed = story && !plot.length && (wantSlow === "slow" || wantSlow === "auto" && SLOW_GENRES.has(genreOf()) && median(files.map(f => f.fps || 0).filter(Boolean)) >= 48), rates = new Map(files.map(f => [f.id, slowed && api.kindOf(f.type) === "video" ? slowRate(f.fps) : 1])), rateOf = id => rates.get(id) || 1, object = story && OBJECT_GENRES.has(genreOf());
-    if (object) await lookHands(files, say, bar, signal);
+    if (object && !draft) await lookHands(files, say, bar, signal);
     const raw = files.map(f => { let x = { id: f.id, duration: f.duration || 10, marks: f.marks, moments: clean(f) }; if (object) x = subject(x, f.holds); x = stretch(x, rateOf(f.id)); return hand && trim ? markHand(x) : x; });
     let usable = describe(raw), found = null;
     const wishLength = Number($("autoLength").value), typeTarget = story ? wishLength || recipeOf()?.seconds || styleOf(genreOf() || "vlog").target : scenes.reduce((s, x) => s + x.duration, 0);

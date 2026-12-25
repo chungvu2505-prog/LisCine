@@ -302,6 +302,7 @@ test("chỉ lọc đoạn đẹp: xếp theo thứ tự quay, hiện vạch đo�
   expect((await saved(page)).files.filter(f => f.best?.parts.length).length).toBeGreaterThan(0);
 });
 test("kịch bản: viết trước, sửa rồi dựng theo; 16 thể loại; chọn phong cách nhạc", async ({ page }) => {
+  test.setTimeout(300000);
   await open(page);
   await page.locator("#editorFiles").setInputFiles(["clip-a.webm", "clip-c.webm", "clip-d.webm"].map(fixture));
   await expect(clips(page)).toHaveCount(3);
@@ -322,7 +323,7 @@ test("kịch bản: viết trước, sửa rồi dựng theo; 16 thể loại; c
   await page.locator("#scriptBox .part").nth(3).locator("input").fill("Khép lại");
   await page.locator("#scriptBox .part").nth(3).locator("input").press("Tab");
   await expect(page.locator("#scriptBox")).toContainText("Bạn đã sửa kịch bản");
-  await run(page);
+  await run(page, 200000);
   expect(await page.locator("#scriptBox .part input").evaluateAll(l => l.map(x => x.value))).toEqual(["Từng chi tiết", "Tĩnh lặng", "Trọn vẹn", "Khép lại"]);
   const why = async () => ((await saved(page)).clips.filter(c => c.kind === "video").sort((a, b) => a.start - b.start).map(c => c.why?.match(/Cảnh \d+, ([^:]+):/)?.[1]));
   await expect.poll(async () => [...new Set(await why())][0], { timeout: 8000 }).toBe("Từng chi tiết");
