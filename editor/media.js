@@ -216,6 +216,17 @@ export async function findHands(url, finder, signal, tick = () => {}) {
   } finally { finder.tune(0.45); v.close(); }
   return out;
 }
+/* Phần khung có màu da, 0 đến 1. Chỉ để xếp clip nào nên tìm tay trước, không dùng để kết luận. */
+export function skinShare(d) {
+  let n = 0;
+  for (let i = 0; i < d.length; i += 4) { const r = d[i], g = d[i + 1], b = d[i + 2], y = 0.299 * r + 0.587 * g + 0.114 * b, cb = 128 + 0.564 * (b - y), cr = 128 + 0.713 * (r - y); if (y > 95 && cb > 95 && cb < 127 && cr > 134 && cr < 165) n++; }
+  return n / (d.length / 4);
+}
+export async function skinOf(thumbs = []) {
+  const x = canvas(24, 24).getContext("2d", { willReadFrequently: true }), pick = [0.25, 0.5, 0.75].map(k => thumbs[Math.floor(k * thumbs.length)]).filter(Boolean); let sum = 0;
+  for (const t of pick) try { const img = new Image(); img.src = t.url; await img.decode(); x.drawImage(img, 0, 0, 24, 24); sum += skinShare(x.getImageData(0, 0, 24, 24).data); } catch {}
+  return pick.length ? sum / pick.length : 0;
+}
 /* Soi từng khung quanh vài mốc của một clip. Trả về cho mỗi mốc danh sách {d, change, sharp}. */
 export async function closeLook(url, marks, signal, tick = () => {}) {
   const v = await openVideo(url), step = 0.05, reach = 5;

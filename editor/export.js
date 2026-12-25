@@ -2,6 +2,9 @@
 import { $, el, esc, toast, download, dropFile, shareFiles, saveAs, canPick, onApple, optionList, fileName } from "./ui.js";
 import { SIZES, QUALITY, CODECS, CONTAINERS, SOUNDS, CAPTIONS, bitrateOf, megabytes, lengthText, captionText, cleanChoice } from "./formats.js";
 import { ASPECTS } from "./preview.js";
+import { modeBits, modeOf } from "./modes.js";
+import { duckAt, normalize } from "./loudness.js";
+import { canTv, tvSource } from "./tv.js";
 import { toWav } from "./music.js";
 import { meanRate, rateAt } from "./ramp.js";
 import { fontOf } from "./text.js";
@@ -27,8 +30,10 @@ export function initExport(api) {
   let pick = cleanChoice((() => { try { return JSON.parse(localStorage.getItem(KEEP)); } catch { return null; } })()), results = [], problem = "", urls = [], checking = 0;
   const button = (text, fn, cls = "btn", off = false) => { const b = el(`<button type="button" class="${cls}">${esc(text)}</button>`); b.disabled = off; b.addEventListener("click", fn); return b; };
   const card = (title, note, ...nodes) => { const c = el(`<section class="card"><h3>${esc(title)}</h3><p class="hint">${esc(note)}</p></section>`), r = el('<div class="row"></div>'); r.append(...nodes); c.append(r); return c; };
-  const frameSize = by => (ASPECTS[state.aspect] || ASPECTS["16:9"]).map(v => Math.round(v * by / 2) * 2), scaleOf = short => { const [w, h] = ASPECTS[state.aspect] || ASPECTS["16:9"]; return Number(short) / Math.min(w, h); };
-  const wantBits = () => { const [width, height] = frameSize(scaleOf(pick.size)); return { width, height, bitrate: bitrateOf({ width, height, fps: Number(pick.fps), codec: pick.codec, quality: pick.quality }) }; };
+  const frameSize = by => (ASPECTS[state.aspect] || ASPECTS["16:9"]).map(v => Math.round(v * by / 2) * 2), scaleOf = short => { const [w, h] = ASPECTS[state.aspect] || ASPECTS["16:9"]; return w / h > 1.8 ? Number(short) * 16 / 9 / w : Number(short) / Math.min(w, h); };
+  const wantBits = () => { const [width, height] = frameSize(scaleOf(pick.size)); return { width, height, bitrate: bitsOf(width, height, pick.codec) }; };
+  /* Có chế độ thì tốc độ bit giữ trong khoảng của chế độ đó. */
+  const bitsOf = (width, height, codec) => { const m = modeOf(state.format), fps = Number(pick.fps); return m ? modeBits(m, { width, height, fps, codecShare: CODECS[codec]?.[1] || 1, quality: QUALITY[pick.quality]?.[1] || 1 }) : bitrateOf({ width, height, fps, codec, quality: pick.quality }); };
   const keep = patch => { pick = { ...pick, ...patch }; try { localStorage.setItem(KEEP, JSON.stringify(pick)); } catch {} };
   const media = () => import("../vendor/mediabunny.min.js");
 
@@ -68,7 +73,7 @@ export function initExport(api) {
     const row = (label, control) => `<label class="ex-row"><span>${label}</span>${control}</label>`, select = (key, label, map) => row(label, `<select data-key="${key}">${optionList(labels(map), pick[key])}</select>`);
     const block = (key, title, inner, off = "") => `<section class="ex-block"><label class="check"><input type="checkbox" data-on="${key}"${pick[key] && !off ? " checked" : ""}${off ? " disabled" : ""}><b>${title}</b></label>${off ? `<p class="hint">${off}</p>` : `<div class="ex-in"${pick[key] ? "" : " hidden"}>${inner}</div>`}</section>`;
     const none = any ? "" : "Chưa có cảnh trên dòng thời gian.";
-    body.innerHTML = `<div id="exportResults"></div><div class="ex"><div class="ex-look"><canvas id="exportLook" width="2" height="2" aria-label="Khung hình đang xem"></canvas></div><div class="ex-list">
+    body.innerHTML = `<div id="exportResults"></div>${state.format === "short" && any && !results.length ? '<div id="exportReady"></div>' : ""}<div class="ex"><div class="ex-look"><canvas id="exportLook" width="2" height="2" aria-label="Khung hình đang xem"></canvas></div><div class="ex-list">
       <label class="ex-row ex-title"><span>Tên file</span><input id="exportName" type="text" maxlength="60" autocomplete="off" spellcheck="false" value="${esc(name())}"></label><p class="hint" id="exportFile"></p>
       ${block("video", "Video", select("size", "Độ phân giải", SIZES) + select("quality", "Tốc độ bit", QUALITY) + select("codec", "Bộ mã hóa", CODECS) + select("box", "Định dạng", CONTAINERS) + select("fps", "Số khung hình", { 24: "24fps", 25: "25fps", 30: "30fps", 50: "50fps", 60: "60fps" }) + '<p class="hint" id="exportFit"></p>' + row("Không gian màu", "<output>Rec. 709 SDR</output>"), none)}
       ${block("gif", "Ảnh động GIF", select("gifSize", "Cỡ GIF", { 240: "240P", 320: "320P", 480: "480P" }) + select("gifFps", "Khung GIF", { 8: "8fps", 12: "12fps", 15: "15fps" }) + '<p class="hint">GIF không có tiếng và nặng hơn video, hợp với đoạn dưới 10 giây.</p>', none)}
@@ -91,6 +96,7 @@ export function initExport(api) {
     more();
     showResults();
     check();
+    if ($("exportReady")) api.checkReady($("exportReady"));
   }
   /* Chỉ đưa ra bộ mã hóa mà máy này làm được ở cỡ đang chọn. */
   async function check() {
@@ -99,7 +105,7 @@ export function initExport(api) {
     if (!menu) return;
     if (typeof VideoEncoder === "undefined") { $("exportFit").textContent = "Trình duyệt này chưa xuất được video. Hãy cập nhật iPadOS, hoặc dùng Safari, Chrome mới hơn."; return; }
     const mb = await media(), { width, height } = wantBits(), good = [];
-    for (const c of box.codecs) if (await mb.canEncodeVideo(c, { width, height, bitrate: bitrateOf({ width, height, fps: Number(pick.fps), codec: c, quality: pick.quality }) }).catch(() => false)) good.push(c);
+    for (const c of box.codecs) if (await mb.canEncodeVideo(c, { width, height, bitrate: bitsOf(width, height, c) }).catch(() => false)) good.push(c);
     if (turn !== checking || !menu.isConnected) return;
     if (good.length && !good.includes(pick.codec)) keep({ codec: good[0] });
     menu.innerHTML = optionList(labels(Object.fromEntries((good.length ? good : box.codecs).map(c => [c, CODECS[c]]))), pick.codec);
@@ -171,7 +177,8 @@ export function initExport(api) {
   }
 
   /* ---------- Âm thanh ---------- */
-  async function mixAudio(length, signal) {
+  async function mixAudio(length, signal, raw = false) {
+    const spoken = api.voice.spans(), depth = api.voice.depth();
     const rate = 48000, ctx = new OfflineAudioContext(2, Math.ceil(length * rate), rate), kept = new Map();
     let used = 0;
     for (const c of state.clips) {
@@ -188,13 +195,19 @@ export function initExport(api) {
       /* Vào ra mềm để không có tiếng lụp bụp ở nhát cắt; nhạc còn dài hơn phim thì hạ dần ở cuối. */
       const g = ctx.createGain(), end = c.start + c.duration, soft = c.transition && c.transition !== "none" ? Math.min(0.3, c.duration / 3) : 0.012, loud = Math.max(0, Math.min(1, c.volume ?? 1)), into = Math.max(soft, Math.min(c.fadeIn || 0, c.duration / 2)), out = c.fadeOut ? Math.min(c.fadeOut, c.duration / 2) : c.kind === "audio" && !c.sfx && !c.split && buffer.duration > c.sourceIn + c.duration + 0.2 ? Math.min(0.6, c.duration / 3) : 0.012;
       if (!c.sfx) { g.gain.setValueAtTime(0, c.start); g.gain.linearRampToValueAtTime(loud, c.start + into); g.gain.setValueAtTime(loud, Math.max(c.start + into, end - out)); g.gain.linearRampToValueAtTime(0, end); }
+      let last = g;
+      /* Có giọng đọc thì nhạc hạ xuống, hết lời thì nhả ra. */
+      if (!c.sfx && !c.vo && !c.split && c.kind === "audio" && spoken.length) { const d = ctx.createGain(), n = Math.max(2, Math.ceil(c.duration / 0.02)); d.gain.setValueCurveAtTime(Float32Array.from({ length: n }, (_, i) => duckAt(spoken, c.start + c.duration * i / (n - 1), depth)), c.start, c.duration); g.connect(d); last = d; }
       node.connect(g);
-      g.connect(ctx.destination);
+      last.connect(ctx.destination);
       node.start(c.start, Math.min(c.sourceIn, buffer.duration));
       node.stop(c.start + c.duration);
       used++;
     }
-    return used ? ctx.startRendering() : null;
+    if (!used) return null;
+    const mix = await ctx.startRendering(), m = modeOf(state.format);
+    if (m && !raw) normalize(Array.from({ length: mix.numberOfChannels }, (_, i) => mix.getChannelData(i)), mix.sampleRate, { target: m.lufs, peak: m.peak });
+    return mix;
   }
   /* Máy chưa có bộ mã hóa AAC hoặc MP3 thì dùng bộ đi kèm LisCine. */
   const added = new Set();
@@ -281,11 +294,12 @@ export function initExport(api) {
     let picture = null, voice = null, silent = false;
     try {
       await eachFrame(scaleOf(pick.size), fps, "Đang xuất video", ui, async () => {
-        picture = new mb.CanvasSource(preview.canvas, { codec, bitrate, keyFrameInterval: 2 });
+        const how = { codec, bitrate, keyFrameInterval: 2 };
+        picture = await canTv() ? tvSource(mb, preview.canvas, how) : new mb.CanvasSource(preview.canvas, how);
         output.addVideoTrack(picture, { frameRate: fps });
         if (sound) { const c = await soundCodec(mb, box.sound, 192000); if (c) { voice = new mb.AudioBufferSource({ codec: c, bitrate: 192000 }); output.addAudioTrack(voice); } else silent = true; }
         await output.start();
-      }, t => picture.add(t, 1 / fps));
+      }, t => picture.addFrame ? picture.addFrame(t, 1 / fps) : picture.add(t, 1 / fps));
       picture.close();
       if (voice) { ui.say("Đang ghép âm thanh…"); await voice.add(sound); voice.close(); }
       ui.say("Đang đóng gói file…");
@@ -349,5 +363,5 @@ export function initExport(api) {
   $("exportOpen").addEventListener("click", () => { api.stopPlayback(); problem = ""; render(); dialog.showModal(); });
   shut.addEventListener("click", () => dialog.close());
   dialog.addEventListener("close", () => { for (const m of body.querySelectorAll("video, audio")) m.pause(); });
-  return { saveLut, restore(files) { if (!results.length && files?.length) results = files; }, forget() { results = []; } };
+  return { mix: mixAudio, preset: keep, saveLut, restore(files) { if (!results.length && files?.length) results = files; }, forget() { results = []; } };
 }

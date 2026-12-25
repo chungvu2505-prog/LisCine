@@ -9,7 +9,7 @@ import { songStart } from "./cuts.js";
 
 export function initMusicPanel(api) {
   const { state } = api, seen = new WeakMap(), busy = new Set();
-  const music = () => state.clips.filter(c => c.kind === "audio" && !c.sfx && !c.split).sort((a, b) => a.start - b.start), ownSongs = () => state.files.filter(f => api.isRaw(f) && api.kindOf(f.type) === "audio");
+  const music = () => state.clips.filter(c => c.kind === "audio" && !c.sfx && !c.split && !c.vo).sort((a, b) => a.start - b.start), ownSongs = () => state.files.filter(f => api.isRaw(f) && api.kindOf(f.type) === "audio");
   const sourceOf = c => { const f = c && api.getFile(c.fileId); return !f ? "none" : f.role === "made" ? "make" : f.role === "sample" ? "sample" : "mine"; };
   /* Điểm cắt và điểm chuyển theo giây của phim. */
   function points(c) {

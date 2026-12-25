@@ -1,4 +1,4 @@
-# Slow motion và phim đồ vật (v90)
+# Slow motion và phim đồ vật (v92)
 
 Rút ra từ lần dựng thử 14 clip đá quý quay 60 hình mỗi giây, dọc, cầm tay.
 
@@ -16,4 +16,5 @@ Rút ra từ lần dựng thử 14 clip đá quý quay 60 hình mỗi giây, d�
 
 ## Giới hạn
 - Máy không đọc được chữ trên biển hiệu, nên có thể cắt khi tên quán chưa hiện đủ. Dời điểm vào ở thẻ Cảnh.
-- Lần dựng đầu lâu hơn vì phải tìm bàn tay; kết quả được nhớ cho lần sau.
+- Lần dựng đầu lâu hơn vì phải tìm bàn tay, tối đa 90 giây, clip nhiều màu da được xem trước; kết quả được nhớ cho lần sau.
+- Chế độ Clip ngắn vẫn dùng slow motion nhưng không mờ vào từ màn đen, và cảnh trên tay được cộng điểm khi chọn cảnh mở đầu.
