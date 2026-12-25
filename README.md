@@ -19,6 +19,13 @@ Mở ứng dụng: https://chungvu2505-prog.github.io/LisCine/
 - iPad: nút lưu mở bảng Chia sẻ (Lưu vào Tệp, Lưu video). Máy tính: lưu về thư mục Tải về hoặc chọn nơi lưu. Bản vừa xuất được giữ lại trên máy cho tới lần xuất sau.
 - Bộ mã hóa AAC, MP3 và GIF chạy trong trình duyệt, giấy phép ở `vendor/`.
 
+## Clip ngắn Viral và Dựng chuyên nghiệp (v91)
+
+- Chọn chế độ ở đầu thẻ Tự dựng: Clip ngắn (9:16), Điện ảnh (16:9, 2.39:1) hoặc YouTube dài.
+- Lớp Giọng đọc, nhạc tự hạ khi có lời, phụ đề chạy theo giọng.
+- Chấm điểm trước khi đăng, lỗi nào sửa được thì có nút sửa ngay.
+- Cách làm và giới hạn: [docs/che-do-dung-va-giong-doc.md](docs/che-do-dung-va-giong-doc.md).
+
 ## 3D & VFX bằng lời (v89)
 
 - Gõ điều muốn có, ví dụ “khói bay lên từ tay” hay “chữ “An Yên” bằng vàng sau lưng người”. Máy đọc câu, tìm người trong cảnh, bám theo và dựng ngay trên thiết bị, 0đ.

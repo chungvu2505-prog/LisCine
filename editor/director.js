@@ -114,7 +114,7 @@ export function join(a, b, { same = false, sameGroup = false, newBeat = false, w
   return v;
 }
 /* Chọn đoạn cho mọi ô cùng lúc (beam search). hints: gợi ý {fileId, t} của AI. pinned: cảnh người dùng đã khóa. */
-export function cast(files, slots, { tell = 0.3, weights = {}, hints = [], pinned = new Map(), hook = null, energetic = false, flexible = true, width = 16, seed = 0, taste = null, cache = new Map() } = {}) {
+export function cast(files, slots, { tell = 0.3, weights = {}, hints = [], pinned = new Map(), hook = null, hookPower = 0.45, openLight = 0, loop = null, energetic = false, flexible = true, width = 16, seed = 0, taste = null, cache = new Map() } = {}) {
   const facts = survey(files), n = files.length, order = new Map(files.map((f, i) => [f.id, i])), free = (f, from, to, used) => used.every(u => u.id !== f.id || Math.min(to, u.to) - Math.max(from, u.from) < 0.08 * (to - from));
   const windows = d => {
     const key = Math.round(d * 5);
@@ -133,13 +133,13 @@ export function cast(files, slots, { tell = 0.3, weights = {}, hints = [], pinne
       const place = n > 1 ? order.get(w.f.id) / (n - 1) : 0.5;
       let v = rate(w.v, s, { place, along, tell, energetic, taste }) - (w.len < s.duration - 0.05 ? 0.6 * (1 - w.len / s.duration) : 0) - (w.f.duration > 3 && w.from + w.len > w.f.duration - 0.25 ? 0.2 : 0);
       if (hint && hint.fileId === w.f.id && hint.t >= w.from - 0.1 && hint.t <= w.from + w.len + 0.1) v += 1.1 - 0.5 * Math.abs((hint.t - w.from) / w.len - 0.45);
-      if (i === 0 && hook && hook.fileId === w.f.id && hook.t >= w.from && hook.t <= w.from + w.len * 0.6) v += 0.45;
+      if (i === 0 && hook && hook.fileId === w.f.id && hook.t >= w.from && hook.t <= w.from + w.len * 0.6) v += hookPower;
       if (s.like) v += (s.like.cam ? 0.3 * (s.like.cam === w.v.cam ? 1 : isMove(s.like.cam) === w.v.moving ? 0.4 : 0) : 0) + (s.like.size === undefined ? 0 : 0.35 * (1 - Math.abs(s.like.size - w.v.size) / 3)) + 0.25 * (1 - Math.abs((s.motion ?? 0.5) - w.v.motion));
       /* Khung đầu tiên người xem thấy phải nét và đủ sáng. */
       if (i === 0) v -= 3 * Math.max(0, 0.92 - w.v.open) + 1.5 * Math.max(0, 0.26 - w.v.m[0].light);
       if (i === top && slots.length > 3) v += 0.4 * (w.v.top.wow ?? 0.5);
       return { ...w, s: v + (seed ? 0.05 * Math.sin((order.get(w.f.id) + 1) * 12.9898 * seed + i * 78.233) : 0) };
-    }).filter(w => free(w.f, w.from, w.from + w.len, taken)).sort((a, b) => b.s - a.s), fine = every.filter(w => w.v.bad < 0.5 && w.v.cam !== "shake"), list = fine.length ? fine : every, kept = [], per = new Map();
+    }).filter(w => free(w.f, w.from, w.from + w.len, taken)).sort((a, b) => b.s - a.s), fine = every.filter(w => w.v.bad < 0.5 && w.v.cam !== "shake"), lit = i === 0 && openLight ? (fine.length ? fine : every).filter(w => w.v.m.slice(0, 3).every(m => (m.light ?? 0.4) >= openLight)) : [], list = lit.length ? lit : fine.length ? fine : every, kept = [], per = new Map();
     /* Mỗi file góp vài đoạn khác nhau, để có nhiều phương án thật sự. */
     for (const w of list) { const c = per.get(w.f.id) || []; if (c.length < 3 && c.every(x => Math.abs(x - w.from) > w.len * 0.5)) { kept.push(w); per.set(w.f.id, [...c, w.from]); } if (kept.length >= 36) break; }
     return kept;
@@ -157,6 +157,8 @@ export function cast(files, slots, { tell = 0.3, weights = {}, hints = [], pinne
         if (last?.v) v += join(last.v, w.v, { same: last.f.id === w.f.id, sameGroup: facts.groupOf.get(last.f.id) === facts.groupOf.get(w.f.id), newBeat: s.role !== slots[i - 1].role, weights });
         /* Cảnh cuối gọi lại bối cảnh của cảnh đầu: câu chuyện khép thành vòng. */
         if (i === end && first?.v && slots.length > 4 && first.f.id !== w.f.id && facts.groupOf.get(first.f.id) === facts.groupOf.get(w.f.id)) v += 0.15;
+        /* Nối vòng: khung cuối giống khung đầu về sáng và màu. */
+        if (loop && i === end && first?.v) v += 0.9 * loop(w.v.last, first.v.sig);
         found.push({ v, w });
       }
       found.sort((x, y) => y.v - x.v);

@@ -7,17 +7,18 @@ import { stabAt } from "./stabilize.js";
 import { createColorEngine } from "./glcolor.js";
 import { createStage, isBehind, needsPerson, wraps } from "./scene3d.js";
 import { isAdd } from "./vfx.js";
+import { SAFE } from "./viral.js";
 import { personCutter } from "./person.js";
-export const ASPECTS = { "16:9": [1280, 720], "9:16": [720, 1280], "1:1": [960, 960], "4:5": [864, 1080] };
+export const ASPECTS = { "16:9": [1280, 720], "2.39:1": [1280, 536], "9:16": [720, 1280], "1:1": [960, 960], "4:5": [864, 1080] };
 export const nearestAspect = (w, h) => Object.keys(ASPECTS).reduce((a, b) => { const d = k => Math.abs(Math.log(ASPECTS[k][0] / ASPECTS[k][1] / (w / h))); return d(b) < d(a) ? b : a; });
 const ease = q => 1 - (1 - q) ** 3;
 
-export function createPreview({ canvas, holder, state, getFile, getUrl, getTrack, onReady, lutOf, beatAt, overlaysAt = () => [] }) {
+export function createPreview({ canvas, holder, state, getFile, getUrl, getTrack, onReady, lutOf, beatAt, overlaysAt = () => [], safeOf = () => false }) {
   const layer = document.createElement("canvas"), snap = document.createElement("canvas"), below = document.createElement("canvas"), above = document.createElement("canvas"), tiny = document.createElement("canvas"), images = new Map();
   const out = canvas.getContext("2d"), ctx = layer.getContext("2d"), sx = snap.getContext("2d"), bx = below.getContext("2d"), ax = above.getContext("2d"), tx = tiny.getContext("2d");
   let active = null, under = null, clock = 0, shown = null, snapFor = null, scale = 1, aspect = "16:9";
   /* before: vị trí vạch Trước/Sau (0–1); null là tắt. raw: xem bản chưa chỉnh màu. */
-  const engine = createColorEngine(), view = { before: null, raw: false, bare: false }, feed = new Map();
+  const engine = createColorEngine(), view = { before: null, raw: false, bare: false, quiet: false }, feed = new Map();
   const make = () => {
     const el = document.createElement("video"), e = { el, fileId: null, clipId: null, pending: null, used: 0, primed: false };
     Object.assign(el, { playsInline: true, preload: "auto", muted: true });
@@ -258,7 +259,7 @@ export function createPreview({ canvas, holder, state, getFile, getUrl, getTrack
       adjust(t);
     }
     out.drawImage(layer, 0, 0);
-    for (const text of state.clips) if (text.kind === "text" && t >= text.start && t < text.start + text.duration && !getTrack(text.trackId)?.hidden) drawText(text, t);
+    if (!view.quiet) for (const text of state.clips) if (text.kind === "text" && t >= text.start && t < text.start + text.duration && !getTrack(text.trackId)?.hidden) drawText(text, t);
   }
   /* ---------- 3D và VFX ---------- */
   const stage = createStage({ getFile, onReady }), clean = document.createElement("canvas"), cut = document.createElement("canvas"), mask = document.createElement("canvas"), kx = clean.getContext("2d"), ux = cut.getContext("2d");
@@ -351,31 +352,50 @@ export function createPreview({ canvas, holder, state, getFile, getUrl, getTrack
     ctx.restore();
   }
   const asked = new Set();
+  /* Sắp chữ: ngắt dòng, cỡ, chỗ đặt. Clip dọc đăng mạng thì chừa vùng nút bấm và chú thích, chữ dài quá thì tự nhỏ lại. */
+  function layoutText(c) {
+    const W = canvas.width, H = canvas.height, safe = safeOf(), left = safe ? SAFE.left : 0.07, right = safe ? 1 - SAFE.right : 0.93, lower = c.position === "lower", wide = W * (lower ? 0.6 : right - left - (safe && c.look === "box" ? 0.05 : 0)), upper = c.text.length > 3 && c.text === c.text.toLocaleUpperCase("vi"), most = c.cap || c.role === "hook" ? 2 : 4;
+    let size = (c.size || 7) / 100 * Math.min(W, H), lines = [], widest = 0, font = "";
+    for (let turn = 0; turn < 12; turn++) {
+      lines = []; font = fontOf(c, size);
+      out.save(); out.font = font;
+      if ("letterSpacing" in out) out.letterSpacing = c.font === "film" ? size * (upper ? 0.14 : 0.04) + "px" : "0px";
+      /* Ngắt dòng theo cả câu, để chữ không nhảy khi đang gõ. */
+      const wrap = (row, limit) => { const list = []; let line = ""; for (const word of row.split(" ")) { const next = line ? line + " " + word : word; if (line && out.measureText(next).width > limit) { list.push(line); line = word; } else line = next; } list.push(line); return list; };
+      for (const row of String(c.text).split("\n")) {
+        let list = wrap(row, wide);
+        /* Chia đều các dòng để không còn một chữ lẻ loi ở dòng cuối. */
+        if (safe && list.length > 1) for (let k = 0.95; k > 0.45; k -= 0.05) { const tight = wrap(row, wide * k); if (tight.length > list.length || tight.some(l => out.measureText(l).width > wide * k)) break; list = tight; }
+        lines.push(...list);
+      }
+      widest = Math.max(...lines.map(l => out.measureText(l).width));
+      out.restore();
+      if (!safe || lines.length <= most && widest <= wide) break;
+      size *= 0.92;
+    }
+    const lh = size * 1.28, tall = lh * lines.length, top = { top: H * (safe ? SAFE.top + 0.03 : 0.12), center: (H - tall) / 2, bottom: H * (safe ? 1 - SAFE.bottom - 0.02 : 0.88) - tall, lower: H * 0.86 - tall }[c.position || "bottom"], cx = lower ? W * 0.07 : W * (left + right) / 2;
+    return { W, H, size, font, upper, lines, lh, tall, top, cx, widest, lower };
+  }
+  /* Khung chữ theo phần của khung hình, để kiểm tra vùng an toàn. */
+  function textBox(c) { const b = layoutText(c), pad = c.look === "box" ? b.size * 0.35 : 0, w = b.widest + pad * 2; return { x: (b.lower ? b.cx - pad : b.cx - w / 2) / b.W, y: b.top / b.H, w: w / b.W, h: b.tall / b.H }; }
   function drawText(c, t) {
-    const W = canvas.width, H = canvas.height, size = (c.size || 7) / 100 * Math.min(W, H), anim = c.anim || "pop", since = t - c.start, left = c.start + c.duration - t, lines = [];
-    const q = anim === "none" ? 1 : Math.max(0, Math.min(1, since / (anim === "fade" ? 0.55 : 0.28), left / 0.25)), font = fontOf(c, size), upper = c.text.length > 3 && c.text === c.text.toLocaleUpperCase("vi");
+    const anim = c.anim || "pop", since = t - c.start, left = c.start + c.duration - t, { H, size, font, upper, lines, lh, top, cx, lower } = layoutText(c);
+    const q = anim === "none" ? 1 : Math.max(0, Math.min(1, since / (anim === "fade" ? 0.55 : 0.28), left / 0.25));
     if (!asked.has(font + c.text) && !document.fonts.check(font, c.text)) { asked.add(font + c.text); document.fonts.load(font, c.text).then(onReady, () => {}); }
     out.save();
     out.font = font;
     if ("letterSpacing" in out) out.letterSpacing = c.font === "film" ? size * (upper ? 0.14 : 0.04) + "px" : "0px";
-    /* Gõ từng chữ: ngắt dòng theo cả câu trước, để chữ không nhảy khi đang gõ. */
     let typed = anim === "type" ? Math.ceil(c.text.length * Math.min(1, since / Math.min(c.duration * 0.6, c.text.length * 0.055))) : Infinity;
-    for (const row of String(c.text).split("\n")) {
-      let line = "";
-      for (const word of row.split(" ")) { const next = line ? line + " " + word : word; if (line && out.measureText(next).width > W * 0.86) { lines.push(line); line = word; } else line = next; }
-      lines.push(line);
-    }
-    const lh = size * 1.28, top = { top: H * 0.12, center: (H - lh * lines.length) / 2, bottom: H * 0.88 - lh * lines.length }[c.position || "bottom"];
     out.globalAlpha = Math.min(1, q * 1.4);
-    out.textAlign = "center";
+    out.textAlign = lower ? "left" : "center";
     out.textBaseline = "middle";
-    out.translate(W / 2, top + lh * lines.length / 2 + (anim === "slide" ? (1 - ease(q)) * size * 1.2 : 0));
+    out.translate(cx, top + lh * lines.length / 2 + (anim === "slide" ? (1 - ease(q)) * size * 1.2 : 0));
     if (anim === "pop") { const s = 0.82 + 0.18 * ease(q) + 0.05 * Math.sin(Math.min(1, q) * Math.PI); out.scale(s, s); }
     lines.forEach((full, i) => {
       const y = (i - (lines.length - 1) / 2) * lh, line = full.slice(0, Math.max(0, typed));
       typed -= full.length + 1;
       if (!line) return;
-      if (c.look === "box") { const w = out.measureText(full).width + size * 0.7; out.fillStyle = "#0e0f12c8"; out.fillRect(-w / 2, y - lh / 2, w, lh + 1); }
+      if (c.look === "box") { const w = out.measureText(full).width + size * 0.7; out.fillStyle = "#0e0f12c8"; out.fillRect(lower ? -size * 0.35 : -w / 2, y - lh / 2, w, lh + 1); }
       else if (c.look === "outline") { out.lineJoin = "round"; out.lineWidth = size * 0.16; out.strokeStyle = "#0e0f12"; out.strokeText(line, 0, y); }
       else { out.shadowColor = "#0e0f12d0"; out.shadowBlur = size * 0.3; }
       out.fillStyle = c.color || "#ffffff";
@@ -399,7 +419,7 @@ export function createPreview({ canvas, holder, state, getFile, getUrl, getTrack
     async ready3() { state.draft3 = null; for (const c of state.clips) if (c.kind === "scene" && !state.tracks.find(x => x.id === c.trackId)?.hidden) await stage.build(c.scene, c.id); },
     async drawFull(c, t) { draw(c, t, true); if (scenesAt(t).some(x => needsPerson(x.scene))) { await cutPerson(t).catch(() => { noPerson = true; }); draw(c, t, true); } },
     get personLost() { return noPerson; },
-    feed, leaving, sourceAt, show, draw, preload, setAspect, view, engine, canvas, layer, active: () => active, scaleTo: by => setAspect(aspect, by),
+    textBox, feed, leaving, sourceAt, show, draw, preload, setAspect, view, engine, canvas, layer, active: () => active, scaleTo: by => setAspect(aspect, by),
     /* Chờ đúng khung hình tại t sẵn sàng, dùng khi xuất video hoặc lấy mẫu màu. */
     async settle(c, t, limit = 8000) {
       const until = performance.now() + limit;

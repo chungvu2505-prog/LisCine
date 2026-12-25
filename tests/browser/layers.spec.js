@@ -9,7 +9,7 @@ const doc = async (page, test) => { await expect.poll(async () => test(await sav
 test("lớp xếp như yêu cầu; chọn phần rồi mới áp dụng, phần không chọn giữ nguyên; một bước hoàn tác", async ({ page }) => {
   await open(page);
   await importFiles(page, ["clip-a.webm", "clip-b.webm", "clip-c.webm"]);
-  expect(await layers(page)).toEqual(["t1", "c1", "e1", "d1", "v1", "a1", "s1"]);
+  expect(await layers(page)).toEqual(["t1", "c1", "e1", "d1", "v1", "o1", "a1", "s1"]);
   await only(page, "color", "fx");
   await expect(page.locator("#partsRun")).toHaveText("Áp dụng 2 phần");
   await expect(track(page, "c1")).toHaveCount(0);
@@ -43,7 +43,7 @@ test("chồng lớp màu và hiệu ứng: hình đổi theo, bảng của lớp
   const before = await picture(page);
   expect(Math.max(...before) - Math.min(...before)).toBeGreaterThan(3);
   await page.locator("#toneAdd").click();
-  expect(await layers(page)).toEqual(["t1", "c2", "c1", "e1", "d1", "v1", "a1", "s1"]);
+  expect(await layers(page)).toEqual(["t1", "c2", "c1", "e1", "d1", "v1", "o1", "a1", "s1"]);
   await page.locator('[data-layer="fx"]').click();
   await page.locator("#layerAdd").click();
   await page.locator("#layerFx").selectOption("vignette");
