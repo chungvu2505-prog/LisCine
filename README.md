@@ -26,6 +26,13 @@ Mở ứng dụng: https://chungvu2505-prog.github.io/LisCine/
 - Chấm điểm trước khi đăng, lỗi nào sửa được thì có nút sửa ngay.
 - Cách làm và giới hạn: [docs/che-do-dung-va-giong-doc.md](docs/che-do-dung-va-giong-doc.md).
 
+## Kho nhạc thật và bắt nhịp (v93)
+
+- Thả MP3, M4A, WAV vào Kho nhạc, chia bốn mood; dự án nào cũng dùng lại được.
+- Dò từng phách thật, hiện vạch trên thanh Nhạc, điểm cắt hít vào phách (lệch tối đa 80 ms).
+- Xuất tắt nhạc nền để gắn nhạc trend trong TikTok, Reels.
+- Cách làm và giới hạn: [docs/kho-nhac-va-bat-nhip.md](docs/kho-nhac-va-bat-nhip.md).
+
 ## Slow motion điện ảnh (v92)
 
 - Chọn Tốc độ “Slow motion cả phim”, hoặc để Tự động với thể loại Tĩnh tại, thiền, trà hay Phim thương hiệu: máy tính chuyện làm chậm ngay từ lúc chọn cảnh. File 60 hình mỗi giây chiếu ở 0,5×.

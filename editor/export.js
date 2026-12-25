@@ -75,6 +75,7 @@ export function initExport(api) {
     const none = any ? "" : "Chưa có cảnh trên dòng thời gian.";
     body.innerHTML = `<div id="exportResults"></div>${state.format === "short" && any && !results.length ? '<div id="exportReady"></div>' : ""}<div class="ex"><div class="ex-look"><canvas id="exportLook" width="2" height="2" aria-label="Khung hình đang xem"></canvas></div><div class="ex-list">
       <label class="ex-row ex-title"><span>Tên file</span><input id="exportName" type="text" maxlength="60" autocomplete="off" spellcheck="false" value="${esc(name())}"></label><p class="hint" id="exportFile"></p>
+      <label class="check" id="exportQuiet"><input type="checkbox" id="exportMute"${mute ? " checked" : ""}${state.clips.some(isMusic) ? "" : " disabled"}><span>Xuất tắt nhạc nền (chỉ giữ giọng + tiếng động)</span></label><p class="hint">${state.clips.some(isMusic) ? "Bật khi bạn muốn gắn nhạc trend ngay trong TikTok, Reels." : "Phim chưa có nhạc nền."}</p>
       ${block("video", "Video", select("size", "Độ phân giải", SIZES) + select("quality", "Tốc độ bit", QUALITY) + select("codec", "Bộ mã hóa", CODECS) + select("box", "Định dạng", CONTAINERS) + select("fps", "Số khung hình", { 24: "24fps", 25: "25fps", 30: "30fps", 50: "50fps", 60: "60fps" }) + '<p class="hint" id="exportFit"></p>' + row("Không gian màu", "<output>Rec. 709 SDR</output>"), none)}
       ${block("gif", "Ảnh động GIF", select("gifSize", "Cỡ GIF", { 240: "240P", 320: "320P", 480: "480P" }) + select("gifFps", "Khung GIF", { 8: "8fps", 12: "12fps", 15: "15fps" }) + '<p class="hint">GIF không có tiếng và nặng hơn video, hợp với đoạn dưới 10 giây.</p>', none)}
       ${block("audio", "Âm thanh", select("sound", "Loại âm thanh", SOUNDS), none)}
@@ -85,6 +86,7 @@ export function initExport(api) {
       <div class="ex-foot"><p id="exportSum" role="status"></p><button type="button" class="go" id="exportGo">Xuất</button></div>`;
     for (const s of body.querySelectorAll("select[data-key]")) s.addEventListener("change", () => { keep({ [s.dataset.key]: s.value }); if (s.dataset.key === "box" && !CONTAINERS[pick.box].codecs.includes(pick.codec)) keep({ codec: CONTAINERS[pick.box].codecs[0] }); check(); });
     for (const b of body.querySelectorAll("[data-on]")) b.addEventListener("change", () => { keep({ [b.dataset.on]: b.checked }); b.closest(".ex-block").querySelector(".ex-in").hidden = !b.checked; sum(); });
+    $("exportMute").addEventListener("change", e => { mute = e.target.checked; sum(); if ($("exportReady")) api.checkReady($("exportReady")); });
     $("exportLut")?.addEventListener("change", e => { lutId = e.target.value; });
     $("lutNow")?.addEventListener("click", () => saveLut(lutPick()));
     $("exportName").addEventListener("input", e => { title = e.target.value.trim(); sum(); });
@@ -119,7 +121,7 @@ export function initExport(api) {
     const bytes = (list.includes("video") ? (bitrate + 192000) * length / 8 : 0) + (list.includes("gif") ? gw * gh * 0.32 * length * Number(pick.gifFps) : 0) + (list.includes("audio") ? length * { wav: 192000, mp3: 24000, m4a: 24000 }[pick.sound] : 0);
     if (!$("exportSum")) return;
     const ext = { video: pick.box, gif: "gif", audio: pick.sound, captions: pick.caption, still: pick.stillType, lut: "cube" };
-    $("exportFile").textContent = list.length ? "Sẽ lưu thành: " + list.map(k => `${name()}.${ext[k]}`).join(", ") : "";
+    $("exportFile").textContent = list.length ? "Sẽ lưu thành: " + list.map(k => `${fileOf(k)}.${ext[k]}`).join(", ") : "";
     $("exportSum").textContent = list.length ? `Thời lượng: ${lengthText(length)}${list.includes("video") ? ` | ${width}×${height}` : ""}${bytes ? ` | Khoảng ${megabytes(bytes)}` : ""}` : "Hãy chọn ít nhất một mục để xuất.";
     $("exportGo").disabled = !list.length;
   }
@@ -177,13 +179,16 @@ export function initExport(api) {
   }
 
   /* ---------- Âm thanh ---------- */
+  /* Tắt nhạc nền cho riêng lần xuất này. Mở lại trang thì trở về bình thường, để không ai quên mà đăng nhầm bản thiếu nhạc. */
+  let mute = false;
+  const isMusic = c => c.kind === "audio" && !c.sfx && !c.vo && !c.split, fileOf = k => name() + (mute && ["video", "audio"].includes(k) && state.clips.some(isMusic) ? " - khong nhac" : "");
   async function mixAudio(length, signal, raw = false) {
     const spoken = api.voice.spans(), depth = api.voice.depth();
     const rate = 48000, ctx = new OfflineAudioContext(2, Math.ceil(length * rate), rate), kept = new Map();
     let used = 0;
     for (const c of state.clips) {
       const track = api.getTrack(c.trackId), file = api.getFile(c.fileId);
-      if (!["audio", "video"].includes(c.kind) || c.muted || track.muted || track.hidden || !file) continue;
+      if (!["audio", "video"].includes(c.kind) || c.muted || track.muted || track.hidden || !file || mute && isMusic(c)) continue;
       if (signal.aborted) return null;
       if (!kept.has(file.id)) kept.set(file.id, await file.blob.arrayBuffer().then(b => ctx.decodeAudioData(b)).catch(() => null));
       const buffer = kept.get(file.id);
@@ -206,7 +211,8 @@ export function initExport(api) {
     }
     if (!used) return null;
     const mix = await ctx.startRendering(), m = modeOf(state.format);
-    if (m && !raw) normalize(Array.from({ length: mix.numberOfChannels }, (_, i) => mix.getChannelData(i)), mix.sampleRate, { target: m.lufs, peak: m.peak });
+    /* Chỉ còn tiếng động thì không kéo lên -14 LUFS, kẻo tiếng gió lướt to như nhạc. */
+    if (m && !raw && !(mute && !spoken.length)) normalize(Array.from({ length: mix.numberOfChannels }, (_, i) => mix.getChannelData(i)), mix.sampleRate, { target: m.lufs, peak: m.peak });
     return mix;
   }
   /* Máy chưa có bộ mã hóa AAC hoặc MP3 thì dùng bộ đi kèm LisCine. */
@@ -330,7 +336,7 @@ export function initExport(api) {
     return new Promise((ok, no) => preview.canvas.toBlob(b => b ? ok(b) : no(new Error("Không tạo được ảnh.")), pick.stillType === "png" ? "image/png" : "image/jpeg", 0.93));
   }
   async function run() {
-    const jobs = chosen(), playhead = state.playhead, called = name(), made = [], add = (data, ext, type) => made.push(new File([data], `${called}.${ext}`, { type }));
+    const jobs = chosen(), playhead = state.playhead, made = [], add = (data, ext, type, key = "") => made.push(new File([data], `${key ? fileOf(key) : name()}.${ext}`, { type }));
     if (!jobs.length || state.busy) return;
     problem = "";
     dialog.close();
@@ -344,9 +350,9 @@ export function initExport(api) {
         if (jobs.includes("still")) add(await stillFile(playhead), pick.stillType, pick.stillType === "png" ? "image/png" : "image/jpeg");
         if (jobs.includes("lut")) { say("Đang tạo LUT…"); await new Promise(r => setTimeout(r)); made.push(...lutFiles(lutPick())); }
         if (jobs.includes("captions")) add(captionText(state.clips, pick.caption), pick.caption, CAPTIONS[pick.caption][1]);
-        if (jobs.includes("audio")) { if (sound) { say("Đang ghi âm thanh…"); add(await soundFile(sound, pick.sound), pick.sound, SOUNDS[pick.sound][1]); } else problem = "Phim chưa có tiếng nên không có file âm thanh."; }
+        if (jobs.includes("audio")) { if (sound) { say("Đang ghi âm thanh…"); add(await soundFile(sound, pick.sound), pick.sound, SOUNDS[pick.sound][1], "audio"); } else problem = "Phim chưa có tiếng nên không có file âm thanh."; }
         if (jobs.includes("gif")) add(await gifFile(ui), "gif", "image/gif");
-        if (jobs.includes("video")) add(await videoFile(sound, ui), pick.box, CONTAINERS[pick.box].type);
+        if (jobs.includes("video")) add(await videoFile(sound, ui), pick.box, CONTAINERS[pick.box].type, "video");
       } catch (e) { if (signal.aborted) { stopped = true; throw e; } problem = "Chưa xuất được: " + e.message; }
     });
     lock?.release?.().catch(() => {});
@@ -363,5 +369,5 @@ export function initExport(api) {
   $("exportOpen").addEventListener("click", () => { api.stopPlayback(); problem = ""; render(); dialog.showModal(); });
   shut.addEventListener("click", () => dialog.close());
   dialog.addEventListener("close", () => { for (const m of body.querySelectorAll("video, audio")) m.pause(); });
-  return { mix: mixAudio, preset: keep, saveLut, restore(files) { if (!results.length && files?.length) results = files; }, forget() { results = []; } };
+  return { mix: mixAudio, musicOff: () => mute && state.clips.some(isMusic), preset: keep, saveLut, restore(files) { if (!results.length && files?.length) results = files; }, forget() { results = []; } };
 }

@@ -101,23 +101,35 @@ export function pickFine(inside, outside, kin, kout) {
 
 /* ---------- Nhạc ---------- */
 /* Mỗi phách: độ to và độ nhấn. lift: phách nhạc vỡ ra mạnh nhất. bar: phách đầu ô nhịp. */
-export function musicMap(x, rate, { bpm, phase }) {
+export function musicMap(x, rate, { bpm, phase, beats = null }) {
   if (!bpm) return null;
-  const period = 60 / bpm, count = Math.floor((x.length / rate - phase) / period), rms = (from, to) => { let e = 0, n = 0; for (let i = Math.max(0, Math.floor(from * rate)); i < Math.min(x.length, to * rate); i += 4, n++) e += x[i] * x[i]; return n ? Math.sqrt(e / n) : 0; };
+  const period = beats?.length > 4 ? (beats.at(-1) - beats[0]) / (beats.length - 1) : 60 / bpm, count = beats?.length > 4 ? beats.length - 1 : Math.floor((x.length / rate - phase) / period), rms = (from, to) => { let e = 0, n = 0; for (let i = Math.max(0, Math.floor(from * rate)); i < Math.min(x.length, to * rate); i += 4, n++) e += x[i] * x[i]; return n ? Math.sqrt(e / n) : 0; };
   if (count < 4) return null;
   const loud = [], accent = [];
-  for (let k = 0; k < count; k++) { const t = phase + k * period; loud.push(rms(t, t + period)); accent.push(Math.max(0, rms(t - 0.02, t + 0.12) - rms(t - 0.14, t - 0.02))); }
+  for (let k = 0; k < count; k++) { const t = beats?.[k] ?? phase + k * period; loud.push(rms(t, beats?.[k + 1] ?? t + period)); accent.push(Math.max(0, rms(t - 0.02, t + 0.12) - rms(t - 0.14, t - 0.02))); }
   const scale = l => { const hi = Math.max(...l), lo = Math.min(...l); return hi - lo < hi * 0.12 ? l.map(() => 0.5) : l.map(v => (v - lo) / (hi - lo)); }, L = scale(loud), A = scale(accent);
   const mean = (l, a, b) => { const s = l.slice(Math.max(0, a), b); return s.length ? s.reduce((p, v) => p + v, 0) / s.length : 0; };
   let lift = -1, swell = 0.18;
   for (let k = 4; k < count - 3; k++) { const v = mean(L, k, k + 8) - mean(L, k - 8, k) + 0.12 * A[k] + 0.1 * (L[k] - L[k - 1]); if (v > swell) { swell = v; lift = k; } }
   const sums = [0, 1, 2, 3].map(p => A.reduce((s, v, k) => s + (k % 4 === p ? v : 0), 0)), bar = lift >= 0 ? lift % 4 : sums.indexOf(Math.max(...sums));
-  return { period, phase, loud: L.map(v => Math.round(v * 100) / 100), accent: A.map(v => Math.round(v * 100) / 100), lift, bar };
+  return { period, phase, loud: L.map(v => Math.round(v * 100) / 100), accent: A.map(v => Math.round(v * 100) / 100), lift, bar, ...(beats?.length > 4 && { beats }), peak: peakOf(L, lift) };
+}
+/* Phách mở đầu đoạn cao trào: chỗ nhạc vỡ ra, không có thì tám phách to nhất. */
+function peakOf(L, lift) {
+  if (lift >= 0 || L.length < 9) return lift;
+  let best = 0, top = -1;
+  for (let k = 0; k + 8 <= L.length; k++) { let s = 0; for (let i = k; i < k + 8; i++) s += L[i]; if (s > top + 0.05) { top = s; best = k; } }
+  return best;
 }
 /* Bài dài hơn video: lấy đoạn có cao trào, đặt cao trào ở khoảng hai phần ba. */
 export function songStart(map, seconds) {
   const n = Math.floor(seconds / map.period), last = Math.max(0, map.loud.length - n);
-  if (map.lift < 0) return Math.min(last, map.bar);
+  if (map.lift < 0) {
+    /* Không có chỗ vỡ ra rõ: lấy khúc đầy đặn nhất, mở ở đầu ô nhịp. */
+    let best = Math.min(last, map.bar), top = -1;
+    for (let k = map.bar; k <= last; k += 4) { let s = 0; for (let i = k; i < k + n; i++) s += map.loud[i] || 0; if (s > top * 1.04 + 1e-6) { top = s; best = k; } }
+    return best;
+  }
   const s = map.lift - Math.round(n * 0.64 / 4) * 4;
   return clamp(s, 0, last);
 }

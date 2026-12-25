@@ -1,9 +1,12 @@
 /* Đọc khung hình và âm thanh từ tệp trên thiết bị để phân tích. */
-import { FRAME_W, FRAME_H, frameFeature, pixelChange, frameDistance, sharpness, sharpSpread, profiles, cameraStep, cameraPath, detectCuts, cutsToScenes, detectBeat, beatAlignment, loudness } from "./analysis.js";
+import { FRAME_W, FRAME_H, frameFeature, pixelChange, frameDistance, sharpness, sharpSpread, profiles, cameraStep, cameraPath, detectCuts, cutsToScenes, beatAlignment, loudness } from "./analysis.js";
 import { globalShift, findMoments, guessRamp } from "./story.js";
 import { peopleFinder } from "./people.js";
 import { musicMap } from "./cuts.js";
+import { readBeats } from "./beats.js";
 const THUMB_W = 240, AUDIO_LIMIT = 400e6;
+/* Đổi cách dò phách thì tăng số này, kết quả đã lưu của bản cũ sẽ được dò lại. */
+export const BEAT_V = 1;
 export class Cancelled extends Error {}
 const check = signal => { if (signal?.aborted) throw new Cancelled("Đã dừng"); };
 const canvas = (w, h) => Object.assign(document.createElement("canvas"), { width: w, height: h });
@@ -65,9 +68,9 @@ export async function decodeMono(blob) {
 }
 export async function beatOf(blob) {
   const audio = await decodeMono(blob);
-  if (!audio) return { bpm: 0, phase: 0, confidence: 0 };
-  const beat = detectBeat(audio.samples, audio.rate);
-  return { ...beat, loud: loudness(audio.samples, audio.rate), map: musicMap(audio.samples, audio.rate, beat) };
+  if (!audio) return { v: BEAT_V, bpm: 0, phase: 0, confidence: 0 };
+  const beat = readBeats(audio.samples, audio.rate);
+  return { v: BEAT_V, bpm: beat.bpm, phase: beat.phase, confidence: beat.confidence, loud: loudness(audio.samples, audio.rate), map: musicMap(audio.samples, audio.rate, beat) };
 }
 
 export async function analyzeSample(file, url, progress, signal) {

@@ -387,6 +387,9 @@ test("nhạc nền: chọn thể loại, ba bản nghe thử đủ 4 chặng, đ
   test.setTimeout(120000);
   await start(page, ["clip-a.webm", "clip-b.webm", "clip-c.webm"]);
   await page.locator("#editorSong").click();
+  await expect(page.locator("#songLib")).toBeVisible();
+  await page.locator("#srcMake").click();
+  await page.locator("#songTaste").click();
   await expect(page.locator("#musicGenre option")).toHaveCount(17);
   await page.locator("#musicGenre").selectOption("food");
   await page.locator('#musicArc [data-arc="climax"]').click();

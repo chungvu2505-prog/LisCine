@@ -119,6 +119,5 @@ export function initSongs(api) {
   function open() { api.stopPlayback(); render(); dialog.showModal(); }
   dialog.addEventListener("close", () => { work?.abort(); clear(); });
   $("musicClose").addEventListener("click", () => dialog.close());
-  $("editorSong").addEventListener("click", open);
   return { open, conf, choose: set, produce, entry, guess };
 }

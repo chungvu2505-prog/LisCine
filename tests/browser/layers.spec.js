@@ -197,14 +197,14 @@ test("nhạc: của tôi, AI tạo, bỏ nhạc; thấy điểm cắt, khớp h�
   await open(page);
   await importFiles(page, ["clip-c.webm", "clip-a.webm", "clip-d.webm"]);
   await page.locator('[data-layer="music"]').click();
-  for (const id of ["#srcMine", "#srcMake", "#srcSample", "#srcNone", "#songStyle", "#songVolume", "#songApply"]) await expect(page.locator(id)).toBeVisible();
+  for (const id of ["#srcMine", "#srcMake", "#srcSample", "#srcNone", "#songLib", "#songVolume", "#songApply"]) await expect(page.locator(id)).toBeVisible();
   /* Bài của tôi: 24 giây, 120 BPM, to lên từ giây 8. */
   const song = await page.evaluate(() => { const rate = 22050, n = rate * 24, b = new DataView(new ArrayBuffer(44 + n * 2)), s = (o, t) => [...t].forEach((c, i) => b.setUint8(o + i, c.charCodeAt(0))); s(0, "RIFF"); b.setUint32(4, 36 + n * 2, true); s(8, "WAVEfmt "); b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true); b.setUint32(24, rate, true); b.setUint32(28, rate * 2, true); b.setUint16(32, 2, true); b.setUint16(34, 16, true); s(36, "data"); b.setUint32(40, n * 2, true); for (let i = 0; i < n; i++) { const t = i / rate, k = t % 0.5, a = t < 8 ? 0.2 : 0.8; b.setInt16(44 + i * 2, 32767 * a * (Math.exp(-k * 30) * Math.sin(2 * Math.PI * (t % 2 < 0.5 ? 70 : 180) * k) + 0.15 * Math.sin(2 * Math.PI * 220 * t)), true); } let out = ""; const u = new Uint8Array(b.buffer); for (let i = 0; i < u.length; i += 8192) out += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(out); });
   await pick(page, "#srcMine", { name: "bai cua toi.wav", mimeType: "audio/wav", buffer: Buffer.from(song, "base64") });
   await idle(page);
   /* Mới chọn thì chưa đổi gì; bấm Áp dụng mới đặt nhạc và khớp hình. */
   const apply = async () => { await page.locator("#songApply [data-apply]").click(); await idle(page); };
-  await expect(page.locator("[data-song]")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#songLib [data-song]")).toHaveAttribute("aria-pressed", "true");
   await expect(track(page, "a1")).toHaveCount(0);
   await setRange(page, "#songVolume", 40);
   await setRange(page, "#songOut", 2);

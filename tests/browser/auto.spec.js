@@ -16,6 +16,7 @@ test("học mẫu, xếp cảnh đúng phách, có nhạc, mốc nhịp, ghi ch�
   await expect(page.locator("#sampleFacts")).toContainText("5 cảnh, trung bình 1.0 giây");
   await expect(page.locator("#sampleFacts")).toContainText("Chớp sáng ×1");
   await expect(page.locator("#sampleFacts")).toContainText(/1(19|20|21)(\.\d)? BPM/);
+  await page.locator("#autoMusic").selectOption("make");
   await run(page);
   await expect(track(page, "v1")).toHaveCount(5);
   for (const [i, want] of [0, 1, 1.5, 3, 4].entries()) expect(Math.abs((await starts(page))[i] - want)).toBeLessThan(0.08);
@@ -156,6 +157,7 @@ test("cắt điện ảnh không cần video mẫu: bỏ đoạn thừa, uốn t
   await mode(page, "story");
   await page.locator("#autoType").selectOption("advert");
   await page.locator("#autoLines").fill("Cà phê rang mộc\nMở cửa từ 7 giờ\nGhé quán hôm nay");
+  await page.locator("#autoMusic").selectOption("make");
   await run(page);
   await expect(page.locator("#autoReport")).toContainText(/giây thừa/);
   await pane(page, "why");
@@ -311,6 +313,7 @@ test("kịch bản: viết trước, sửa rồi dựng theo; 16 thể loại; c
   await expect(page.locator("#autoType option")).toHaveCount(17);
   await page.locator("#autoType").selectOption("zen");
   await expect(page.locator("#genreNote")).toContainText("Tĩnh lặng → Bàn tay");
+  await page.locator("#autoMusic").selectOption("make");
   await page.locator("#autoSongPick").selectOption("zen|spa ambient");
   await page.locator("#autoScript").click();
   await expect(page.locator("#scriptBox .part")).toHaveCount(5, { timeout: 60000 });
