@@ -39,7 +39,7 @@ export async function sortWithAi(files, signal) {
 }
 export async function writeWithAi({ idea, story, stone, signal }) {
   const schema = { type: "OBJECT", properties: { hook: str, lines: { type: "ARRAY", items: str }, cta: str, caption: str, tags: { type: "ARRAY", items: str } }, required: ["hook", "lines", "cta", "caption", "tags"] };
-  const text = `Bạn viết chữ cho clip dọc 20 giây của "Miên Gems", tiệm đá nhỏ trên tầng cao, mở đèn về đêm, làm vòng bằng tay. Hình: vòng hoàn thành, bật đèn tủ, tay chọn đá, cận cảnh xâu đá, rót trà, vòng cạnh cửa sổ thành phố.
+  const text = `Bạn viết chữ cho clip dọc ngắn của "Miên Gems", tiệm đá nhỏ trên tầng cao, mở đèn về đêm, làm vòng bằng tay. Hình: vòng hoàn thành, bật đèn tủ, tay chọn đá, cận cảnh xâu đá, rót trà, vòng cạnh cửa sổ thành phố.
 Chủ đề: ${idea}.${story ? ` Chuyện thật của khách: """${story.slice(0, 500)}"""` : ""}${stone ? ` Đá dùng: ${stone}.` : ""}
 Giọng thủ thỉ, chân thành, tiếng Việt tự nhiên có dấu, xưng "mình", gọi "bạn".
 - hook: tối đa 12 chữ, chạm vào một cảm xúc cụ thể, làm người lướt dừng lại. ${story ? "Trích ý của chuyện, không thêm chi tiết không có." : "Nói thẳng với người xem, không giả vờ là có khách nhắn."}
@@ -136,7 +136,7 @@ async function audioCodec(mb, list) {
 /* Dựng trọn clip. blobs(id) trả về file gốc. Trả về { file, plan, ext }. */
 export async function render(job, info, { song = null, live = false, past = [], blobs, say = () => {}, bar = () => {}, signal }) {
   if (typeof VideoEncoder === "undefined") throw new Error("Trình duyệt này chưa dựng được video. Hãy cập nhật iPadOS rồi mở bằng Safari.");
-  const plan = planOf(job, info, song, past), mb = await media(), size = { width: W, height: H, bitrate: 5.8e6 };
+  const plan = planOf(job, info, song, past), mb = await media(), size = { width: W, height: H, bitrate: Math.round(Math.min(5.8e6, 148e6 / Math.max(1, plan.length))) };
   if (!plan.shots.length) throw new Error("Chưa có cảnh nào.");
   await readyFonts(plan.texts);
   say("Đang ghép tiếng…");

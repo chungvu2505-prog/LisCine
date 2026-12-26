@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { jobFrom } from "../mien/queue.js";
 import { ORDER, SHOTS, THEMES, advice, captionText, guessSlot, layout, newJob, retime, risky, scriptFromStory, status, titles, tooFast } from "../mien/kit.js";
 const clip = (duration, fps = 60, good = () => 0.6, more = {}) => ({ duration, fps, moments: Array.from({ length: Math.floor(duration * 10) }, (_, i) => ({ t: i / 10, score: good(i / 10), steady: 0.8, crisp: 0.9, light: 0.4, motion: 0.3, spread: 0.4, ...more })) });
 const full = () => { const job = newJob(THEMES[0]), info = {}; for (const k of ORDER) { info[k] = clip(k === "xau" ? 12 : 7); job.files[k] = [k]; } return { job, info }; };
@@ -50,4 +51,15 @@ test("bản ngoại tuyến có đủ file, mọi cảnh có hướng dẫn quay
   walk(new URL("../mien/app.js", import.meta.url));
   const have = new Set(list.map(f => new URL(f, new URL("../mien/", import.meta.url)).href)); for (const f of seen) assert.ok(have.has(f), f);
   for (const k of ORDER) assert.ok(SHOTS[k].how && SHOTS[k].sec && SHOTS[k].name);
+});
+test("khung 30 giây: 12 cảnh, bốn dòng chữ đọc kịp, không lặp hình", () => {
+  const plan = { title: "Kể chuyện", seconds: 30, script: { hook: "Kể mình nghe một chuyện, mình xâu cho bạn một chiếc vòng", lines: ["Tiệm mình nhỏ, nằm trên một tầng cao", "Chuyện vui, chuyện buồn đều được", "Mình đọc rồi chọn đá theo chuyện đó", "Bạn cho phép thì mình mới kể lại"], cta: "Chuyện của bạn là gì?" } }, job = jobFrom({ id: "x" }, 0, plan, newJob(THEMES[0]));
+  for (const fps of [30, 60]) {
+    const info = { v1: clip(8, fps), v2: clip(8, fps), d: clip(10, fps), c: clip(15, fps), x1: clip(12, fps), x2: clip(12, fps), t: clip(8, fps) };
+    job.files = { vong: ["v1", "v2"], den: ["d"], chon: ["c"], xau: ["x1", "x2"], tra: ["t"] };
+    const l = layout(job, info), end = l.at(-1).start + l.at(-1).duration, t = titles(l, job.script);
+    assert.equal(l.length, 12); assert.ok(Math.abs(end - 30) < 0.5, end); assert.equal(t.length, 6); assert.deepEqual(tooFast(t).map(x => x.text), []);
+    for (const [i, a] of l.entries()) for (const b of l.slice(0, i)) if (a.fileId === b.fileId) assert.ok(Math.min(a.sourceIn + a.duration * a.speed, b.sourceIn + b.duration * b.speed) - Math.max(a.sourceIn, b.sourceIn) < 0.35, `${b.i} và ${a.i} trùng hình ở ${fps}`);
+  }
+  assert.equal(titles(layout({ ...full().job, seconds: 30 }, full().info), newJob(THEMES[0]).script).length, 5);
 });

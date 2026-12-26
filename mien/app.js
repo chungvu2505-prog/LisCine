@@ -2,7 +2,7 @@
 import { $, dropZone, esc, fileName, download, pickFiles, toast, uid } from "../editor/ui.js";
 import { initLibrary } from "../editor/library.js";
 import { AiError, aiOn, getKey, setAiOn, setKey, testKey } from "../editor/gemini.js";
-import { ORDER, SHOTS, THEMES, advice, captionText, gapDays, newJob, risky, scriptFromStory, scriptOf, status, tooFast } from "./kit.js";
+import { ORDER, SHOTS, isLong, THEMES, advice, captionText, gapDays, newJob, risky, scriptFromStory, scriptOf, status, tooFast } from "./kit.js";
 import { cloud, connect, drawHub, drawStats, inClaude, queueFilm, reportHtml, saveFile, saveStats, typing } from "./cloud.js";
 import { jobFrom } from "./queue.js";
 import { Cancelled, planOf, render, sortWithAi, still, study, writeWithAi } from "./make.js";
@@ -58,10 +58,11 @@ function drawToday() {
   const j = job(), s = j.script, st = status(j, state.files), bad = risky(s), a = advice(state.jobs);
   $("today").innerHTML = `${reportHtml()}<div class="hero"><div><p class="note">Clip ${state.jobs.indexOf(j) + 1}: ${esc(nameOf(j))}</p><h1>${esc(s.hook)}</h1></div>${ring(j)}</div>
     <button type="button" class="go big" id="toDrop">${st.files ? "Tiếp tục thả clip" : "Có clip rồi, thả vào đây"}</button>
-    <div><h2>Quay 5 cảnh này</h2><p class="note">Khoảng 10 phút. Cầm máy dọc, 60 khung hình mỗi giây nếu máy có. Thiếu vài cảnh vẫn dựng được.</p></div>
-    <ul class="shelf">${ORDER.map(k => `<li class="${st.full.includes(k) ? "lit" : ""}"><svg viewBox="0 0 64 84" aria-hidden="true">${SKETCH[k]}</svg><div><h3>${SHOTS[k].name}</h3><p class="sec">${st.full.includes(k) ? "Đã có clip" : SHOTS[k].sec}</p><p>${SHOTS[k].how}</p></div></li>`).join("")}</ul>
-    <div><h2>Chữ sẽ hiện trên clip</h2></div><div class="tale"><p>${esc(s.hook)}</p>${s.lines.map(l => `<p>${esc(l)}</p>`).join("")}<p><span>${esc(s.cta)}</span></p></div>
+    <div><h2>Quay 5 cảnh này</h2><p class="note">Clip dài khoảng ${isLong(j) ? 30 : 20} giây. Quay chừng 10 đến 15 phút. Cầm máy dọc, 60 khung hình mỗi giây nếu máy có. Thiếu vài cảnh vẫn dựng được.</p></div>
+    <ul class="shelf">${ORDER.map(k => `<li class="${st.full.includes(k) ? "lit" : ""}"><svg viewBox="0 0 64 84" aria-hidden="true">${SKETCH[k]}</svg><div><h3>${SHOTS[k].name}</h3><p class="sec">${st.full.includes(k) ? "Đã có clip" : esc(j.guide?.[k]?.sec || SHOTS[k].sec)}</p><p>${esc(j.guide?.[k]?.how || SHOTS[k].how)}</p></div></li>`).join("")}</ul>
+    <div><h2>Chữ sẽ hiện trên clip</h2></div><div class="tale"><p>${esc(s.hook)}</p>${s.lines.filter(Boolean).map(l => `<p>${esc(l)}</p>`).join("")}<p><span>${esc(s.cta)}</span></p></div>
     ${bad.length ? `<p class="warn">Nên bỏ “${esc(bad.join("”, “"))}”: hứa chữa bệnh hay đổi vận dễ bị TikTok hạn chế và làm khách mất tin.</p>` : ""}
+    <label class="field"><span>Độ dài clip</span><select id="length"><option value="20">Khoảng 20 giây</option><option value="30"${isLong(j) ? " selected" : ""}>Khoảng 30 giây</option></select></label>
     <details id="storyBox"><summary>Đổi câu chuyện</summary><div><div class="themes" role="group" aria-label="Chủ đề">${THEMES.map(t => `<button type="button" data-theme="${t.id}" aria-pressed="${!j.story && t.id === j.theme}">${esc(t.title)}</button>`).join("")}</div>
       <label class="field"><span>Hoặc một chuyện thật, đã được người kể đồng ý</span><textarea id="story" rows="3" maxlength="500" placeholder="Em vừa nghỉ việc, chưa dám nói với mẹ.">${esc(j.story)}</textarea></label>
       <label class="field"><span>Đá bạn dùng (không bắt buộc)</span><input type="text" id="stone" maxlength="40" value="${esc(j.stone)}" placeholder="thạch anh hồng"></label>
@@ -72,7 +73,8 @@ function drawToday() {
   for (const b of $("today").querySelectorAll("[data-goto]")) b.addEventListener("click", () => show(b.dataset.goto));
   const keep = id => { const was = $(id); was.addEventListener("toggle", () => { opened[id] = was.open; }); was.open = !!opened[id]; };
   keep("storyBox"); keep("planBox");
-  for (const b of $("today").querySelectorAll("[data-theme]")) b.addEventListener("click", () => { j.theme = b.dataset.theme; j.title = ""; j.story = ""; j.script = scriptOf(themeOf(j), { stone: j.stone }); touched(); drawToday(); });
+  for (const b of $("today").querySelectorAll("[data-theme]")) b.addEventListener("click", () => { j.theme = b.dataset.theme; j.title = ""; j.guide = null; j.story = ""; j.script = scriptOf(themeOf(j), { stone: j.stone }); touched(); drawToday(); });
+  $("length").addEventListener("change", e => { j.seconds = Number(e.target.value); j.swap = {}; touched(); drawToday(); });
   $("story").addEventListener("change", e => { j.story = e.target.value.trim(); save(); });
   $("stone").addEventListener("change", e => { j.stone = e.target.value.trim(); save(); });
   $("rewrite").addEventListener("click", rewrite);
@@ -153,7 +155,7 @@ async function drawReview() {
   if (film && !filmUrl) filmUrl = URL.createObjectURL(film.file);
   host.innerHTML = `<h1 style="padding-top:16px">${film ? "Xem lại rồi đăng" : "Sẵn sàng dựng"}</h1><div class="stage"><div>${film ? `<video id="film" class="film" controls playsinline preload="metadata" src="${filmUrl}"></video>` : '<div class="film empty"><button type="button" class="go" id="firstBuild">Dựng clip</button></div>'}</div>
     <div style="display:grid;gap:18px">${film ? `${stale ? '<button type="button" class="go big" id="again">Dựng lại với thay đổi mới</button>' : `${cloud.on ? '<button type="button" class="go big" id="queue">Đưa sang Duyệt</button><button type="button" class="quiet" id="keep">Lưu video</button>' : '<button type="button" class="go big" id="keep">Lưu video</button>'}`}<pre id="caption">${esc(captionText(s))}</pre><div class="row"><button type="button" class="quiet" id="copy">Chép caption</button><button type="button" class="quiet" id="posted">Tôi đã đăng</button></div>` : ""}
-    <details id="textBox"><summary>Sửa chữ</summary><div>${[["hook", "Câu mở", s.hook], ["0", "Dòng 1", s.lines[0]], ["1", "Dòng 2", s.lines[1]], ["2", "Dòng 3", s.lines[2]], ["cta", "Câu hỏi cuối", s.cta]].map(([k, n, v]) => `<label class="field"><span>${n}</span><input type="text" maxlength="90" data-text="${k}" value="${esc(v)}"></label>`).join("")}<label class="field"><span>Caption</span><textarea rows="3" maxlength="400" data-text="caption">${esc(s.caption)}</textarea></label>${fast.length ? `<p class="warn">Dòng này hơi dài, người xem khó đọc kịp: “${esc(fast[0].text)}”</p>` : ""}</div></details>
+    <details id="textBox"><summary>Sửa chữ</summary><div>${[["hook", "Câu mở", s.hook], ...Array.from({ length: isLong(j) ? 4 : 3 }, (_, i) => [String(i), `Dòng ${i + 1}`, s.lines[i] || ""]), ["cta", "Câu hỏi cuối", s.cta]].map(([k, n, v]) => `<label class="field"><span>${n}</span><input type="text" maxlength="90" data-text="${k}" value="${esc(v)}"></label>`).join("")}<label class="field"><span>Caption</span><textarea rows="3" maxlength="400" data-text="caption">${esc(s.caption)}</textarea></label>${fast.length ? `<p class="warn">Dòng này hơi dài, người xem khó đọc kịp: “${esc(fast[0].text)}”</p>` : ""}</div></details>
     <details id="shotBox"><summary>Đổi đoạn hình</summary><div><p class="note">Chạm vào cảnh để lấy đoạn khác.</p><div class="strip">${plan.shots.map((x, i) => `<button type="button" data-swap="${i}"${x.choices < 2 ? " disabled" : ""}><span class="blank"></span>${SHOTS[x.slot].name}</button>`).join("")}</div></div></details>
     <details id="songBox"><summary>Nhạc: ${state.noSong ? "không dùng" : esc(song()?.name.replace(/\.[^.]+$/, "") || "chưa chọn")}</summary><div><label class="check"><input type="checkbox" id="noSong"${state.noSong ? " checked" : ""}><span>Không ghép nhạc, để gắn nhạc trend trong TikTok</span></label><label class="check"><input type="checkbox" id="live"${state.live ? " checked" : ""}><span>Giữ tiếng thật lúc chọn đá và xâu đá</span></label><div id="songs" class="library"${state.noSong ? " hidden" : ""}></div></div></details></div></div>`;
   $("firstBuild")?.addEventListener("click", build);

@@ -10,6 +10,9 @@ export const SHOTS = {
 export const ORDER = ["vong", "den", "chon", "xau", "tra"];
 /* Khung 9 cảnh. line: dòng chữ hiện từ cảnh này. */
 const FRAME = [["vong", 2.2, "hook"], ["den", 2.2], ["chon", 2.2, 0], ["chon", 1.8], ["xau", 2.2, 1], ["xau", 1.8], ["xau", 1.6], ["tra", 3.1, 2], ["vong", 3.6, "cta"]];
+/* Khung 30 giây: 12 cảnh, thêm một dòng chữ. */
+const LONG = [["vong", 2.4, "hook"], ["xau", 2.2], ["den", 2.6, 0], ["den", 2.2], ["chon", 2.6, 1], ["chon", 2.2], ["chon", 1.8], ["xau", 2.6, 2], ["xau", 2.4], ["xau", 2], ["tra", 3.4, 3], ["vong", 3.6, "cta"]];
+export const isLong = job => job.seconds >= 28;
 /* Thiếu cảnh nào thì mượn cảnh gần nghĩa nhất. */
 const BORROW = { vong: ["xau", "chon", "den", "tra"], den: ["tra", "vong", "chon", "xau"], chon: ["xau", "vong", "tra", "den"], xau: ["chon", "vong", "tra", "den"], tra: ["den", "vong", "chon", "xau"] };
 const TAGS = ["#miengems", "#vongda", "#datunhien", "#handmade", "#tiemdabandem"];
@@ -69,7 +72,7 @@ export function layout(job, info, past = []) {
   const have = k => (job.files[k] || []).filter(id => info[id]?.moments?.length), any = ORDER.filter(k => have(k).length), used = [], out = [];
   if (!any.length) return [];
   const count = {};
-  for (const [i, [slot, length, line]] of FRAME.entries()) {
+  for (const [i, [slot, length, line]] of (isLong(job) ? LONG : FRAME).entries()) {
     const from = have(slot).length ? slot : BORROW[slot].find(k => have(k).length), lent = from !== slot;
     /* Không có cảnh riêng thì chỉ mượn cho những chỗ bắt buộc: mở, kết và chỗ có chữ. */
     if (lent && line === undefined) continue;

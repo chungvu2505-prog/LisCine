@@ -30,4 +30,6 @@ test("Đọc kênh, số liệu, mã bài ở nhiều dạng trả về", () => 
 test("Clip trong kế hoạch thành việc quay", () => {
   const j = jobFrom({ id: "w1" }, 0, { title: "Đêm ở Miên", script: { hook: "H", lines: ["a"] } }, { files: { vong: [] }, theme: "me" });
   assert.equal(j.id, "plan-w1-0"); assert.equal(j.script.lines.length, 3); assert.equal(j.theme, "");
+  const l = jobFrom({ id: "w" }, 0, { title: "x", seconds: 30, guide: { chon: { how: "Quay tay" } }, script: { lines: ["1", "2", "3", "4", "5"] } }, {});
+  assert.equal(l.seconds, 30); assert.deepEqual(l.script.lines, ["1", "2", "3", "4"]); assert.equal(l.guide.chon.how, "Quay tay");
 });

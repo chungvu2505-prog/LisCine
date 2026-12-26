@@ -41,7 +41,8 @@ export function readMetrics(m) {
 }
 /* Clip trong kế hoạch của Claude thành một việc quay ở màn hình Hôm nay. */
 export function jobFrom(plan, i, clip, base) {
-  const s = clip.script || {}, lines = Array.isArray(s.lines) ? s.lines.map(String).slice(0, 3) : [];
-  while (lines.length < 3) lines.push("");
-  return { ...base, id: `plan-${plan.id}-${i}`, title: String(clip.title || "Clip mới"), theme: "", script: { hook: String(s.hook || clip.title || ""), lines, cta: String(s.cta || ""), caption: String(s.caption || ""), tags: (Array.isArray(s.tags) ? s.tags : []).map(String).slice(0, 8) } };
+  const s = clip.script || {}, long = clip.seconds >= 28, most = long ? 4 : 3, lines = Array.isArray(s.lines) ? s.lines.map(String).slice(0, most) : [], guide = {};
+  while (lines.length < most) lines.push("");
+  for (const [k, g] of Object.entries(clip.guide || {})) if (g?.how) guide[k] = { how: String(g.how), sec: String(g.sec || "") };
+  return { ...base, id: `plan-${plan.id}-${i}`, title: String(clip.title || "Clip mới"), theme: "", seconds: long ? 30 : 20, guide, script: { hook: String(s.hook || clip.title || ""), lines, cta: String(s.cta || ""), caption: String(s.caption || ""), tags: (Array.isArray(s.tags) ? s.tags : []).map(String).slice(0, 8) } };
 }
